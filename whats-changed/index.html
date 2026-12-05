@@ -6,9 +6,13 @@
 		<meta name="text-scale" content="scale" />
 		<!--12qhfyh--><link rel="icon" href="data:image/svg+xml,%3c?xml%20version='1.0'%20encoding='UTF-8'?%3e%3csvg%20id='a'%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20200'%3e%3cpath%20d='M68.81,70.2c0-8.55,2.5-15.4,7.5-20.57,4.79-5.24,12.02-7.91,21.68-7.99,7.68,0,14.23,1.73,19.64,5.2,5.41,3.55,8.2,9.56,8.36,18.03,0,4.83-1.26,8.94-3.78,12.33-2.64,3.47-6.44,5.74-11.4,6.82v.25c6.32,.54,11.3,3.03,14.93,7.49,3.64,4.42,5.45,10.02,5.45,16.79-.08,7.93-2.35,14.23-6.81,18.89-4.59,4.79-10.84,7.23-18.77,7.31-3.72,0-7.23-.74-10.53-2.23-3.39-1.53-6.13-3.86-8.24-7h-.31v32.83h-17.72V70.2Zm27.26,8.61h2.54c3.14,0,5.68-1.05,7.62-3.16,1.86-2.11,2.79-4.89,2.79-8.36s-.97-6.3-2.91-8.49c-1.94-2.11-4.65-3.16-8.12-3.16-7.89,.08-11.71,4.61-11.46,13.57v31.72c.12,13.01,4.92,19.39,14.37,19.14,4.05,0,7.17-1.44,9.35-4.33,2.15-2.6,3.22-5.8,3.22-9.6-.17-9.25-4.91-13.96-14.25-14.12-1.07,0-2.13,.19-3.16,.56v-13.75Z'%20fill='%232359a8'/%3e%3c/svg%3e"/><!----><!--qdqiul--><!----><title>What's changed — SLAM v2 prototype</title>
 		<link href="../_app/immutable/assets/0.Cjx79BnH.css" rel="stylesheet">
+		<!-- Visit counting (README, "Visit counting"): GoatCounter, no cookies, no ?query or #hash.
+		     slam-count.js must come first: it switches the counter to counting by hand. -->
+		<script defer src="../slam-count.js"></script>
+		<script defer src="../betanyc-count.js"></script>
 	</head>
 	<body data-sveltekit-preload-data="hover">
-		<div style="display: contents"><!--[--><!--[--><!--[0--><!--[--><!--[-1--><a class="skip" href="#main">Skip to content</a> <header class="site"><a class="brand" href="../">SLAM 2.0</a><span class="tag">prototype</span> <nav class="site-nav" aria-label="Site"><a href="../">Districts</a> <a href="../about">About</a> <a href="../glossary">Glossary</a> <a href="../rules">Rules</a></nav></header> <section class="subbar no-print svelte-12qhfyh" aria-label="Data date"><div class="wrap svelte-12qhfyh"><!--[-1--><!--]--> <p class="updated svelte-12qhfyh">Data from <a href="https://data.cityofnewyork.us/">NYC Open Data</a> and <a href="https://data.ny.gov/">data.ny.gov</a>, updated <time datetime="2026-12-01T10:29:42+00:00">Dec 1, 2026, 5:29 AM</time>.</p></div></section> <main id="main" class="wrap"><!--[--><!--[-1--><!--[--><h1>What's changed</h1> <!----><div class="whats-changed" data-whats-changed>
+		<div style="display: contents"><!--[--><!--[--><!--[0--><!--[--><!--[-1--><a class="skip" href="#main">Skip to content</a> <header class="site"><a class="brand" href="../">SLAM 2.0</a><span class="tag">prototype</span> <nav class="site-nav" aria-label="Site"><a href="../">Districts</a> <a href="../about">About</a> <a href="../glossary">Glossary</a> <a href="../rules">Rules</a></nav></header> <section class="subbar no-print svelte-12qhfyh" aria-label="Data date"><div class="wrap svelte-12qhfyh"><!--[-1--><!--]--> <p class="updated svelte-12qhfyh">Data from <a href="https://data.cityofnewyork.us/">NYC Open Data</a> and <a href="https://data.ny.gov/">data.ny.gov</a>, updated <time datetime="2026-12-05T04:18:12+00:00">Dec 4, 2026, 11:18 PM</time>.</p></div></section> <main id="main" class="wrap"><!--[--><!--[-1--><!--[--><h1>What's changed</h1> <!----><div class="whats-changed" data-whats-changed>
 <style>
 .whats-changed{color:#414141;font-size:1.0625rem;line-height:1.76;max-width:750px;overflow-wrap:anywhere}
 .whats-changed a{color:#2359a8;text-decoration:underline}
@@ -43,7 +47,14 @@
 <label class="wc-option"><input type="checkbox" name="wc-corrections" value="Correction"> Corrections only</label>
 </fieldset>
 </div>
-<p class="wc-status" role="status" aria-live="polite" aria-atomic="true">Showing all 28 changes.</p>
+<p class="wc-status" role="status" aria-live="polite" aria-atomic="true">Showing all 29 changes.</p>
+<article class="wc-entry" id="2026-12-04-slam-counts-visits-without-cookies-and-without-addresses" data-tags="Site" aria-labelledby="2026-12-04-slam-counts-visits-without-cookies-and-without-addresses-title">
+<h2 id="2026-12-04-slam-counts-visits-without-cookies-and-without-addresses-title">SLAM counts visits, without cookies and without addresses</h2>
+<p class="wc-meta"><time datetime="2026-12-04">December 4, 2026</time></p>
+<p class="wc-tags"><span class="wc-visually-hidden">Tags: </span><span class="wc-tag">Site</span></p>
+<p>SLAM now counts visits with GoatCounter, an open-source counter that sets no cookies, so BetaNYC can see which pages and districts people use. For each page it sends the page address without anything after a ? or #, the page title, the site you came from and your screen width. Every address page counts as the same page, with the title &quot;Address&quot;, so no address you look up is sent. GoatCounter works out the country from your IP address and does not store it. The About page explains it under &quot;What we measure about visits&quot;.</p>
+<p class="wc-permalink"><a href="#2026-12-04-slam-counts-visits-without-cookies-and-without-addresses">Link to this change<span class="wc-visually-hidden">: SLAM counts visits, without cookies and without addresses</span></a></p>
+</article>
 <article class="wc-entry" id="2026-11-24-the-second-map-opens-on-a-gray-street-map-with-a-choice-of-three" data-tags="Site" aria-labelledby="2026-11-24-the-second-map-opens-on-a-gray-street-map-with-a-choice-of-three-title">
 <h2 id="2026-11-24-the-second-map-opens-on-a-gray-street-map-with-a-choice-of-three-title">The second map opens on a gray street map, with a choice of three</h2>
 <p class="wc-meta"><time datetime="2026-11-24">November 24, 2026</time></p>
@@ -315,7 +326,7 @@
   });
 })();
 </script>
-</div><!----><!--]--><!--]--><!--]--><!----></main> <footer class="site wrap"><p>Data from 13 City and State open datasets, updated <time datetime="2026-12-01T10:29:42+00:00">Dec 1, 2026, 5:29 AM</time>. See <a href="../about">About</a> for every source and the <a href="../glossary">Glossary</a> for every term.
+</div><!----><!--]--><!--]--><!--]--><!----></main> <footer class="site wrap"><p>Data from 13 City and State open datasets, updated <time datetime="2026-12-05T04:18:12+00:00">Dec 4, 2026, 11:18 PM</time>. See <a href="../about">About</a> for every source and the <a href="../glossary">Glossary</a> for every term.
 		Street map: NYC Basemap (SOURCE: NYC OTI, powered by Esri), or <a href="https://openfreemap.org/">OpenFreeMap</a> (<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> contributors) if it does not load.</p> <p>Facts only, as published by the City and State. This page does not make legal determinations.
 		A <a href="https://beta.nyc/">BetaNYC</a> prototype. Not an official City of New York product.</p> <p><a href="../whats-changed" data-sveltekit-reload="">What's changed</a>: new data, fixes
 		and corrections, newest first.</p></footer><!--]--><!--]--><!--]--><!--]--><!----> <!--[-1--><!--]--><!--]--></div>

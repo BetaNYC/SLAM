@@ -33,9 +33,8 @@ mn-cd1,333C KING AVE GOVERNORS ISLAND,10004,unmatched,,liquor_inactive,1
 mn-cd1,416 clayton road,10004,low_confidence,"518 CLAYTON ROAD, New York, NY, USA",liquor_active;liquor_inactive,2
 mn-cd1,515 HAY RD,10004,low_confidence,"513D HAY ROAD, New York, NY, USA",liquor_inactive,1
 mn-cd1,62 66 THOMAS ST AKA137 41DUANE,10007,low_confidence,"66 THOMAS STREET, New York, NY, USA",liquor_inactive,1
-mn-cd1,825 Gresham Rd,10004,low_confidence,"920 GRESHAM ROAD, New York, NY, USA",liquor_active;liquor_pending,2
+mn-cd1,825 Gresham Rd,10004,low_confidence,"920 GRESHAM ROAD, New York, NY, USA",liquor_inactive;liquor_pending,2
 mn-cd1,8789 GREENWICH STREET,10006,low_confidence,"37 GREENWICH STREET, New York, NY, USA",dining_out,1
-mn-cd1,GOVERNEUR LN SOUTH ST PIER 11,10007,low_confidence,"7430 PARK LA SOUTH, Woodhaven, NY, USA",liquor_active,4
 mn-cd6,1390 & 1/2 2ND AVE,10017,low_confidence,"1390 1/2 2 AVENUE, New York, NY, USA",liquor_inactive,1
 mn-cd6,25 WATERSIDE PL,10010,low_confidence,"25 WATERSIDE PLAZA, New York, NY, USA",liquor_active,1
 mn-cd6,2610 FDR DR,10010,low_confidence,"339 FDR DRIVE, New York, NY, USA",liquor_active,1
