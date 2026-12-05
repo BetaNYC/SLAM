@@ -48,6 +48,7 @@
 <nav class="toc" aria-label="On this page">
 	<ul>
 		<li><a href="#data-h">Where the data comes from</a></li>
+		<li><a href="#measure-h">What we measure about visits</a></li>
 		<li><a href="#history-h">History</a></li>
 		<li><a href="#ai-h">How we used AI tools</a></li>
 		<li><a href="#tools-h">Open-source tools</a></li>
@@ -99,7 +100,35 @@
 	</ul>
 	<p>
 		SLAM is a folder of web pages and data files. Nothing you type is sent anywhere except address
-		searches, which go to the City's GeoSearch service.
+		searches, which go to the City's GeoSearch service. No address you look up is part of the visit
+		count (see <a href="#measure-h">What we measure about visits</a>).
+	</p>
+</section>
+
+<section aria-labelledby="measure-h">
+	<h2 id="measure-h">What we measure about visits</h2>
+	<p>
+		SLAM counts visits with <a href="https://www.goatcounter.com/">GoatCounter</a>, an open-source
+		counter that sets no cookies. For each page you open, it sends:
+	</p>
+	<ul>
+		<li>the page address, without anything after a <code>?</code> or <code>#</code>;</li>
+		<li>the page title;</li>
+		<li>the site you came from;</li>
+		<li>your screen width.</li>
+	</ul>
+	<p>
+		GoatCounter works out the country from your IP address and does not store the IP address.
+	</p>
+	<p>
+		<strong>Addresses stay with you.</strong> Every address page is counted as the same page,
+		<code>/address/</code>, with the title "Address", because the page's own title is the street.
+		The code for the address, the map's position and what you type in the search box are never sent.
+		If you came from another site, only that site's name is sent, not the page.
+	</p>
+	<p>
+		We look at these numbers only in total, to see whether SLAM is useful. More detail is in BetaNYC's
+		<a href="https://www.beta.nyc/privacy-policy/">privacy policy</a>.
 	</p>
 </section>
 

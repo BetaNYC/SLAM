@@ -2,6 +2,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import { fmtStamp } from '#lib/format.js';
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import './app.css';
@@ -16,6 +17,15 @@
 	const current = (id) => (page.route.id === id ? 'page' : undefined);
 	// The second district map (#134) fills the whole window with its own header, panel and stats bar.
 	const bare = $derived(page.route.id === '/[district]/map2');
+
+	// Visit counting (README, "Visit counting"; static/slam-count.js). The first page is counted by
+	// slam-count.js itself, so only later client-side navigations are counted here. A change of the
+	// #hash alone (the map's view, an in-page link) is not a new page.
+	afterNavigate((nav) => {
+		if (!nav.from || !nav.to) return;
+		if (nav.from.url.pathname === nav.to.url.pathname && nav.from.url.search === nav.to.url.search) return;
+		/** @type {any} */ (window).slamCount?.();
+	});
 </script>
 
 <svelte:head>
