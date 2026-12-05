@@ -5,6 +5,10 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
 		%sveltekit.head%
+		<!-- Visit counting (README, "Visit counting"): GoatCounter, no cookies, no ?query or #hash.
+		     slam-count.js must come first: it switches the counter to counting by hand. -->
+		<script defer src="%sveltekit.assets%/slam-count.js"></script>
+		<script defer src="%sveltekit.assets%/betanyc-count.js"></script>
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>

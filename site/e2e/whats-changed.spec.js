@@ -43,12 +43,15 @@ test('whats-changed: one h1, landmarks, skip link, dates as <time>', async ({ pa
 
 test('whats-changed: ships with no SvelteKit client, and the fragment script runs', async ({ page }) => {
 	await page.goto(PATH);
-	// csr = false: no SvelteKit client script on the page.
-	expect(await page.locator('script[src], script[type=module]').count()).toBe(0);
+	// csr = false: no SvelteKit client script on the page. The only scripts with a src are the two
+	// visit-counting files from app.html (README, "Visit counting").
+	expect(await page.locator('script[type=module]').count()).toBe(0);
+	const srcs = await page.locator('script[src]').evaluateAll((els) => els.map((e) => new URL(/** @type {HTMLScriptElement} */ (e).src).pathname));
+	expect(srcs).toEqual(['/slam-count.js', '/betanyc-count.js']);
 	if (HAS_FILTER) {
-		// The only script is the fragment's filter script. The filter starts hidden; only that
-		// script reveals it, so visible means the script ran.
-		await expect(page.locator('script')).toHaveCount(1);
+		// The only inline script is the fragment's filter script. The filter starts hidden; only
+		// that script reveals it, so visible means the script ran.
+		await expect(page.locator('script:not([src])')).toHaveCount(1);
 		await expect(page.getByRole('group', { name: 'Show changes to' })).toBeVisible();
 		await expect(page.getByRole('status')).toHaveText(`Showing all ${ENTRIES.length} changes.`);
 	}

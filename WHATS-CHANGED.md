@@ -7,6 +7,11 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-04: SLAM counts visits, without cookies and without addresses
+
+- **Tags:** Site
+- **What changed:** SLAM now counts visits with GoatCounter, an open-source counter that sets no cookies, so BetaNYC can see which pages and districts people use. For each page it sends the page address without anything after a ? or #, the page title, the site you came from and your screen width. Every address page counts as the same page, with the title "Address", so no address you look up is sent. GoatCounter works out the country from your IP address and does not store it. The About page explains it under "What we measure about visits".
+
 ## 2026-11-24: The second map opens on a gray street map, with a choice of three
 
 - **Tags:** Site

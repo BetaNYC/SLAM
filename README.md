@@ -74,6 +74,18 @@ cd build && python3 -m http.server 4173 --bind 127.0.0.1
 
 `site/static/data/`, `site/build/` and `pipeline/.cache/` are not committed.
 
+## Visit counting (GoatCounter)
+
+SLAM counts visits with [GoatCounter](https://www.goatcounter.com/), an open-source counter that sets no cookies, on BetaNYC's shared account (`betanyc.goatcounter.com`). The About page ("What we measure about visits") says the same in plain language.
+
+- `site/static/betanyc-count.js` is BetaNYC's counter, copied **unchanged** from `BetaNYC/betanyc-ai-workspace` (`team/engineering/goatcounter/betanyc-count.js`). Change that copy first, then this one. It posts to `https://betanyc.goatcounter.com/count` with only host + path (never the `?query` or `#hash`), the title, the referring site (its origin only, unless it is SLAM), and screen width. It counts only on live hosts (`*.beta.nyc`, `betanyc.github.io`): never on localhost, `vite preview`, the Playwright server or in a frame. It never loads GoatCounter's own `count.js`, which always sends the query string.
+- `site/static/slam-count.js` holds SLAM's settings. It switches the counter to counting by hand (SvelteKit changes pages without a full load) and counts the first page at load. **Every address page counts as `/address/` with the title `Address — SLAM v2 prototype`**, because its real title is the street, and an old `/address/<id>/` link carries an id that maps to a street through the public data files. Everything else is counted as its path and title.
+- Both load from `site/src/app.html` with `defer`, `slam-count.js` first. Later pages are counted from `afterNavigate` in `site/src/routes/+layout.svelte`; a change of the `#hash` alone (the map moving, an in-page link) is not a new page.
+- The address search sends what you type only to GeoSearch, never to the counter.
+- SLAM sets no Content-Security-Policy. If one is added, it must allow `https://betanyc.goatcounter.com` in `img-src` and `connect-src`.
+
+Tests: `npm test` (`site/tests/visitCount.test.js`: the counter's own tests, SLAM's address rules, and what a page load sends) and `npm run test:a11y` (`site/e2e/visit-count.spec.js`: on the test server nothing goes to GoatCounter).
+
 ## Updating the data
 
 The workflow (`.github/workflows/v2-deploy.yml`) rebuilds and publishes the site on every push to `v2`, by hand from the Actions tab, and nightly at 10:17 UTC (about 5 to 6 am in New York). `v2` is the default branch, so the nightly run is on: it has run every morning since 2026-11-06 (#90). It needs no secrets; every source is open and keyless.
