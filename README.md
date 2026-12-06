@@ -4,10 +4,11 @@ SLAM, the Street License and Activity Map, puts the open data a New York City co
 
 - **Live:** https://slam.beta.nyc (a prototype covering Manhattan Community Districts 1 and 6, Bronx Community District 2, and Brooklyn Community Districts 1, 4 and 9)
 - **On the site:** an About page (sources, history, how we used AI tools) and a Glossary of every term and calculation.
+- **What's changed:** [`WHATS-CHANGED.md`](WHATS-CHANGED.md), new data, fixes and corrections since 2018, newest first; on the site at https://slam.beta.nyc/whats-changed/ (built from the file by `npm run whats-changed` in `site/`, and checked in CI).
 - **Detailed build notes:** [`PROTOTYPE.md`](PROTOTYPE.md), section by section, with the numbers from each run.
 - **Plans and work:** [epic #56](https://github.com/BetaNYC/SLAM/issues/56), [what v1 had, #58](https://github.com/BetaNYC/SLAM/issues/58), [citywide, #93](https://github.com/BetaNYC/SLAM/issues/93).
 - **The name:** SLAM began in 2018 as the SLA Mapper, named for the State Liquor Authority. In 2026 it became the Street License and Activity Map, because it now covers more than liquor licenses.
-- **The first SLAM (2018-2023)** lives on the `main` branch (`v2` is now the default branch), along with its leftover files in this branch (`src/`, `public/`, the root `package.json`). It ran on Carto, which is gone; v2 is `pipeline/` and `site/`.
+- **The first SLAM (2018-2023)** lives on the `main` branch (`v2` is now the default branch), Its old source (`src/`, `public/`) is kept in this branch for reference only; its build files were removed (#129). It ran on Carto, which is gone; v2 is `pipeline/` and `site/`.
 
 ## How it works
 
@@ -20,6 +21,10 @@ A small Python program (`pipeline/`) downloads open data, places every record in
 | Site | [SvelteKit](https://svelte.dev) (static adapter), [MapLibre GL](https://maplibre.org) |
 | Street map | The City's NYC Basemap (SOURCE: NYC OTI, powered by Esri); OpenFreeMap if it does not load |
 | Hosting | GitHub Pages, `slam.beta.nyc` |
+
+### The map's 311 chips, flat and in 3D
+
+The district map draws 311 complaints three ways (Layers box): stacked chips (the default, as the first SLAM did), circles sized by count, or one dot per complaint. Stacked chips pile the complaints at one point into a column, oldest at the bottom, 3 screen pixels apart, stopping at 12 with the total written above (`site/src/lib/c311Display.js`). Tilt the map (right-drag or Ctrl-drag, two fingers on a phone) past 10° and each chip stands up as a real 3D disc, a MapLibre `fill-extrusion`, so each stack becomes a column that turns with the map; at 5° or less they lie flat again, and the compass button lays the map flat. Same chips, colors, order, cap and clicks as the flat view. Each disc starts a little darker than its chip so its lit top comes out the chip's color (the lighting math is ported from MapLibre GL JS 6.16 and tested for 3:1 contrast). A tilted or turned map keeps its tilt and turn in the link (`&pitch=55&bearing=-20`), only when they are not zero. Ported from Crash Mapper's 3D chips ([BetaNYC/crash-mapper-nyc#77](https://github.com/BetaNYC/crash-mapper-nyc/pull/77)), which had borrowed SLAM's chips in the first place (#132).
 
 ### Matching addresses to buildings
 
@@ -69,11 +74,34 @@ cd build && python3 -m http.server 4173 --bind 127.0.0.1
 
 `site/static/data/`, `site/build/` and `pipeline/.cache/` are not committed.
 
+## Visit counting (GoatCounter)
+
+SLAM counts visits with [GoatCounter](https://www.goatcounter.com/), an open-source counter that sets no cookies, on BetaNYC's shared account (`betanyc.goatcounter.com`). The About page ("What we measure about visits") says the same in plain language.
+
+- `site/static/betanyc-count.js` is BetaNYC's counter, copied **unchanged** from `BetaNYC/betanyc-ai-workspace` (`team/engineering/goatcounter/betanyc-count.js`). Change that copy first, then this one. It posts to `https://betanyc.goatcounter.com/count` with only host + path (never the `?query` or `#hash`), the title, the referring site (its origin only, unless it is SLAM), and screen width. It counts only on live hosts (`*.beta.nyc`, `betanyc.github.io`): never on localhost, `vite preview`, the Playwright server or in a frame. It never loads GoatCounter's own `count.js`, which always sends the query string.
+- `site/static/slam-count.js` holds SLAM's settings. It switches the counter to counting by hand (SvelteKit changes pages without a full load) and counts the first page at load. **Every address page counts as `/address/` with the title `Address — SLAM v2 prototype`**, because its real title is the street, and an old `/address/<id>/` link carries an id that maps to a street through the public data files. Everything else is counted as its path and title.
+- Both load from `site/src/app.html` with `defer`, `slam-count.js` first. Later pages are counted from `afterNavigate` in `site/src/routes/+layout.svelte`; a change of the `#hash` alone (the map moving, an in-page link) is not a new page.
+- The address search sends what you type only to GeoSearch, never to the counter.
+- SLAM sets no Content-Security-Policy. If one is added, it must allow `https://betanyc.goatcounter.com` in `img-src` and `connect-src`.
+
+Tests: `npm test` (`site/tests/visitCount.test.js`: the counter's own tests, SLAM's address rules, and what a page load sends) and `npm run test:a11y` (`site/e2e/visit-count.spec.js`: on the test server nothing goes to GoatCounter).
+
 ## Updating the data
 
 The workflow (`.github/workflows/v2-deploy.yml`) rebuilds and publishes the site on every push to `v2`, by hand from the Actions tab, and nightly at 10:17 UTC (about 5 to 6 am in New York). `v2` is the default branch, so the nightly run is on: it has run every morning since 2026-11-06 (#90). It needs no secrets; every source is open and keyless.
 
-Every pull request to `v2` runs the site tests and the accessibility checks (`.github/workflows/v2-site-a11y.yml`) on the data last published to `gh-pages`. The checks are axe-core against WCAG 2.0, 2.1 and 2.2 A and AA on the home, district, address, map, About, Glossary and Rules pages, at desktop size and at 360 x 800 and 390 x 844; keyboard use of the map page; and phone layout. Any serious or critical axe violation fails the run, and the deploy workflow runs the same checks before it publishes.
+Every pull request to `v2` runs the site tests and the accessibility checks (`.github/workflows/v2-site-a11y.yml`) on the data last published to `gh-pages`. The checks are axe-core against WCAG 2.0, 2.1 and 2.2 A and AA on the home, district, address, map, second map (`/bk-cd9/map2/`, #134), About, Glossary and Rules pages, at desktop size and at 360 x 800 and 390 x 844; keyboard use of the map page; and phone layout. Any serious or critical axe violation fails the run, and the deploy workflow runs the same checks before it publishes.
+
+### Gray street map (second map)
+
+The second map (`/bk-cd9/map2/`) can show the gray street map BoardStat uses: Protomaps' `grayscale` style of OpenStreetMap data. BoardStat's copy lives on beta.nyc, which cannot let another site read it (DreamPress allows no CORS header), so SLAM keeps its own small extract per district in `site/static/basemap/<district>.pmtiles`, built from Protomaps' daily build of 2026-11-23. Fonts and icons load from Protomaps' public assets. Refresh it a few times a year (needs `brew install pmtiles`):
+
+```sh
+pmtiles extract https://build.protomaps.com/YYYYMMDD.pmtiles site/static/basemap/bk-cd9.pmtiles \
+  --bbox=-74.013,40.605,-73.878,40.722 --maxzoom=14   # Brooklyn 9 plus a margin; about 6 MB
+```
+
+A district with no file keeps the Gray button off.
 
 ## Data sources
 

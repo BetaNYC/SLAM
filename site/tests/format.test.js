@@ -103,14 +103,17 @@ test('built restaurant data: district buckets add up and address pages agree', a
 });
 
 test('built address pages: 185 Greenwich and 44 Wilson carry BIN, CO block and restaurants', async () => {
+	// Any restaurant placed by BIN will do. A named one (CAMIS) breaks the build when the City drops
+	// it from the inspection data: 50162301 (Polar Pub) left 43nn-pn8j around 2026-12-02 and this
+	// test stopped every deploy until 2026-12-04.
 	const { readFileSync } = await import('node:fs');
-	for (const [bin, camis] of [['1089309', '50162301'], ['3071959', '50048523']]) {
+	for (const bin of ['1089309', '3071959']) {
 		const a = JSON.parse(readFileSync(`static/data/address/${bin}.json`, 'utf8'));
 		assert.equal(a.co.bin, bin);
 		assert.equal(a.co.bin_source, 'geosearch');
-		const r = a.restaurants.find((/** @type {any} */ x) => x.camis === camis);
-		assert.ok(r, `${camis} at ${bin}`);
-		assert.equal(r.placed, 'bin');
-		for (let i = 1; i < r.history.length; i++) assert.ok(r.history[i - 1].date >= r.history[i].date, 'newest first');
+		const placed = a.restaurants.filter((/** @type {any} */ x) => x.placed === 'bin');
+		assert.ok(placed.length > 0, `a restaurant placed by BIN at ${bin}`);
+		for (const r of a.restaurants)
+			for (let i = 1; i < r.history.length; i++) assert.ok(r.history[i - 1].date >= r.history[i].date, 'newest first');
 	}
 });

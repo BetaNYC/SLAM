@@ -2,6 +2,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import { fmtStamp } from '#lib/format.js';
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import './app.css';
@@ -9,14 +10,31 @@
 	/** @type {{children: import('svelte').Snippet, data: any}} */
 	let { children, data } = $props();
 	const m = $derived(data.manifest);
+	// The What's changed page ships with no SvelteKit client (csr = false in its +page.js), so the
+	// address search, which needs the client, would be a dead control there. Leave it out.
+	const noClient = $derived(page.route.id === '/whats-changed');
 	/** @param {string} id */
 	const current = (id) => (page.route.id === id ? 'page' : undefined);
+	// The second district map (#134) fills the whole window with its own header, panel and stats bar.
+	const bare = $derived(page.route.id === '/[district]/map2');
+
+	// Visit counting (README, "Visit counting"; static/slam-count.js). The first page is counted by
+	// slam-count.js itself, so only later client-side navigations are counted here. A change of the
+	// #hash alone (the map's view, an in-page link) is not a new page.
+	afterNavigate((nav) => {
+		if (!nav.from || !nav.to) return;
+		if (nav.from.url.pathname === nav.to.url.pathname && nav.from.url.search === nav.to.url.search) return;
+		/** @type {any} */ (window).slamCount?.();
+	});
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
+{#if bare}
+	{@render children()}
+{:else}
 <a class="skip" href="#main">Skip to content</a>
 <!-- Same structure and styles as BoardStat 2.0 (beta.nyc/boardstat/v2): brand, tag, nav on the right. -->
 <header class="site">
@@ -29,9 +47,9 @@
 	</nav>
 </header>
 <!-- A named section, so the date line sits in a landmark like the rest of the page (#53, axe "region"). -->
-<section class="subbar no-print" aria-label="Find an address and data date">
+<section class="subbar no-print" aria-label={noClient ? 'Data date' : 'Find an address and data date'}>
 	<div class="wrap">
-		<AddressSearch />
+		{#if !noClient}<AddressSearch />{/if}
 		<p class="updated">
 			Data from <a href="https://data.cityofnewyork.us/">NYC Open Data</a> and
 			<a href="https://data.ny.gov/">data.ny.gov</a>, updated
@@ -57,7 +75,13 @@
 		Facts only, as published by the City and State. This page does not make legal determinations.
 		A <a href="https://beta.nyc/">BetaNYC</a> prototype. Not an official City of New York product.
 	</p>
+	<p>
+		<!-- A full page load: that page runs without the SvelteKit client (whats-changed/+page.js). -->
+		<a href={resolve('/whats-changed', {})} data-sveltekit-reload>What's changed</a>: new data, fixes
+		and corrections, newest first.
+	</p>
 </footer>
+{/if}
 
 <style>
 	.subbar { background: var(--bg-soft); border-bottom: 1px solid var(--line); padding: 0.6rem 0; }
