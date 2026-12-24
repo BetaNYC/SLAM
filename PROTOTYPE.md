@@ -55,8 +55,8 @@ The site build reads `site/static/data/`, so run the pipeline before the first b
 - **No history, so no "new this week" badge** and no weekly digest (#52). Each run is a snapshot.
 - **Deploy** (#49, partly): `.github/workflows/v2-deploy.yml` runs the pipeline tests, a live
   pipeline build, the site tests, svelte-check and the site build, then publishes `site/build` to
-  the `gh-pages` branch, which GitHub Pages serves at **slam.beta.nyc** (this replaced SLAM v1 on
-  2026-11-04). It runs on every push to `v2` and by hand (Actions > "SLAM v2 build and deploy" >
+  GitHub Pages at **slam.beta.nyc** (this replaced SLAM v1 on 2026-11-04; until #89 it went through
+  the `gh-pages` branch). It runs on every push to `v2` and by hand (Actions > "SLAM v2 build and deploy" >
   Run workflow). The nightly `schedule` only fires from the default branch (`main`), so it is not
   active yet. The GeoSearch caches are carried between runs with `actions/cache`; raw pulls are
   fresh each run. If a step fails, nothing is published and the last good site stays up. No

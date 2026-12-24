@@ -1,5 +1,5 @@
 # SLAM v2: site tests and accessibility checks on every pull request to v2 (#53).
-# The site is built from the data last published to gh-pages, so a pull request does not run the
+# The site is built from the data last published (#89), so a pull request does not run the
 # pipeline's live download. The deploy workflow runs the same checks on fresh data before publishing.
 name: SLAM v2 site and accessibility checks
 
@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # to download the last published site
 
 concurrency:
   group: slam-v2-a11y-${{ github.ref }}
@@ -37,11 +38,21 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
 
+      # From the last good deploy run. The gh-pages branch, where the site was published until #89,
+      # is the fallback when no run from the past week has one; its data stops at that day.
       - name: Data from the last published site
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git fetch --no-tags --depth 1 origin gh-pages
           mkdir -p site/static
-          git archive origin/gh-pages data | tar -x -C site/static
+          run=$(gh run list --workflow v2-deploy.yml --branch v2 --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if gh run download "$run" --name github-pages --dir "$RUNNER_TEMP/last"; then
+            tar -xf "$RUNNER_TEMP/last/artifact.tar" -C site/static ./data
+          else
+            echo "::warning::No published site from the past week to download; using the gh-pages branch"
+            git fetch --no-tags --depth 1 origin gh-pages
+            git archive origin/gh-pages data | tar -x -C site/static
+          fi
 
       - name: Site tests and build
         working-directory: site
