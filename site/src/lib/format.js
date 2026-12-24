@@ -284,6 +284,9 @@ export function boundariesUrl(lon, lat) {
 	return `https://boundaries.beta.nyc/?lng=${r(lon)}&lat=${r(lat)}`;
 }
 
+/** Said on a license the State gives no usable map point, placed by the City's address file (#92). */
+export const CITY_PLACED = "The State's data has no usable map spot for this one. SLAM placed it with the City's address file.";
+
 /**
  * LAMP, SLA's map, centered on a license's point (#63). Esri Web AppBuilder's documented
  * `center` (geographic x,y: longitude first) and `level` parameters,

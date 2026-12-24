@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
 	import { mapLinkFor, mapLinkState, mapLinkNote } from '#lib/mapLink.js';
-	import { SOURCE_LABEL, SOURCE_SHORT, SOURCE_COLOR, addressLine, coBisUrl, abcEatsUrl, DOB_NOW_PORTAL, GRADE_LABEL, fmtStamp, SW_KIND, sameStreetLabel, swName, SLA_SOURCES, lampUrl, lampRecordUrl, slaRecordLines, boundariesUrl, statusLabel } from '#lib/format.js';
+	import { SOURCE_LABEL, SOURCE_SHORT, SOURCE_COLOR, addressLine, coBisUrl, abcEatsUrl, DOB_NOW_PORTAL, GRADE_LABEL, fmtStamp, SW_KIND, sameStreetLabel, swName, SLA_SOURCES, CITY_PLACED, lampUrl, lampRecordUrl, slaRecordLines, boundariesUrl, statusLabel } from '#lib/format.js';
 	import SlaLicenseNote from '#lib/SlaLicenseNote.svelte';
 	import DistanceNote from '#lib/DistanceNote.svelte';
 	import CountTable311 from '#lib/CountTable311.svelte';
@@ -111,6 +111,7 @@
 					<td><span class="badge" style="background:{SOURCE_COLOR[r.source]}">{SOURCE_SHORT[r.source]}</span></td>
 					<td>{r.name}{#if r.dba && r.legal_name && r.dba !== r.legal_name}<br /><span class="muted">{r.legal_name}</span>{/if}
 						{#if r.street2}<br /><span class="muted">{addressLine(r)}</span>{/if}
+						{#if r.geocoded && SLA_SOURCES.includes(r.source)}<br /><span class="muted">{CITY_PLACED}</span>{/if}
 						{#each slaRecordLines(r, ['aka']) as x (x.key)}<br /><span class="muted">{x.label}: {x.value}</span>{/each}</td>
 					<td>{r.type}{#if SLA_SOURCES.includes(r.source)}<br /><span class="muted">Type {r.ltype ?? '?'} · Class {r.lclass ?? '?'}</span>{:else if r.cls && r.cls !== '/'}<br /><span class="muted">{r.cls}</span>{/if}</td>
 					<td>{statusLabel(r)}</td>

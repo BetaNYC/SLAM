@@ -60,6 +60,15 @@
 			(see <a href="#on-a-line">On a district line</a>).
 		</dd>
 
+		<dt id="no-location">No location</dt>
+		<dd>
+			A liquor license the State's data gives no usable map spot, or puts outside the city. SLAM looks its
+			address up in <a href="#address-file">the City's address file</a>. If that puts it in a district, SLAM
+			uses the City's point and says so on the license. If not, SLAM does not guess: the license is on no
+			district's list and not on the map, and is listed under
+			<a href={resolve('/no-location', {})}>Liquor licenses with no location</a>.
+		</dd>
+
 		<dt id="on-a-line">On a district line (listed in both districts)</dt>
 		<dd>
 			District lines mostly run down the middle of a street, so the buildings on each side are in

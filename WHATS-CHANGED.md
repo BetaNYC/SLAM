@@ -7,6 +7,12 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-23: Liquor licenses with no map spot are listed
+
+- **Tags:** Data, Site
+- **What changed:** The State's data gives some liquor licenses no map spot, or one outside the city. SLAM used to leave those out without saying so. Now it looks each address up in the City's address file. If that puts it in a district, the license is listed there, with a note saying SLAM placed it. If not, the license is on a new page, "Liquor licenses with no location." Each district's liquor list says how many there are in its borough.
+- **More detail:** [Issue 92](https://github.com/BetaNYC/SLAM/issues/92)
+
 ## 2026-12-04: SLAM counts visits, without cookies and without addresses
 
 - **Tags:** Site

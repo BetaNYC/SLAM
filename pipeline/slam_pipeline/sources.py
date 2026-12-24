@@ -24,9 +24,10 @@ NYC = "data.cityofnewyork.us"
 NYS = "data.ny.gov"
 
 # The districts SLAM builds today: the two pilots (101, 304), plus boards added on request
-# (Noel 2026-11-08: boards are added as they ask, not citywide yet): BK 9 (#124); BK 1, MN 6, BX 2 (#126). `boro_cd` is the field on NYC 5crt-au7u.
+# in November 2026: BK 9 (#124); BK 1, MN 6, BX 2 (#126). Since 2026-12-23 the plan is all 59
+# districts and the 12 Joint Interest Areas, one borough at a time (#92). `boro_cd` is the field on NYC 5crt-au7u.
 # Every entry comes from districts.info(), so a Joint Interest Area (#87) is added the same way
-# as a community district: put its boro_cd in PILOT_BORO_CDS. Turning on more districts is #92.
+# as a community district: put its boro_cd in PILOT_BORO_CDS.
 PILOT_BORO_CDS = (101, 106, 202, 301, 304, 309)
 DISTRICTS = {_districts.slug(c): _districts.info(c) for c in PILOT_BORO_CDS}
 

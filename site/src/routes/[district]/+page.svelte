@@ -36,6 +36,7 @@
 
 	const L = $derived(data.lists);
 	const lampLevel = $derived(data.manifest.sla_license.lamp.level);
+	const noPlace = $derived(data.manifest.no_location?.active_by_borough[data.district.borough] ?? 0);
 	const lampQuery = $derived(data.manifest.sla_license.lamp_query);
 	const pending = $derived(filt(L.liquor_pending));
 	const active = $derived(filt(L.liquor_active));
@@ -119,6 +120,13 @@
 		<label class="no-print"><input type="checkbox" bind:checked={showInactive} /> Show inactive licenses ({L.liquor_inactive.length})</label>
 		{#if showInactive}
 			<RecordTable rows={inactive} caption="Inactive licenses (SLA)" {lampLevel} {lampQuery} />
+		{/if}
+		{#if noPlace}
+			<p class="note">
+				<strong>Not on this list:</strong> {noPlace} active license{noPlace === 1 ? '' : 's'} in {data.district.borough}
+				with no location. The State's data does not say where they are on the map, so SLAM can't tell which
+				district they are in. <a href={resolve('/no-location', {})}>See the licenses with no location</a>.
+			</p>
 		{/if}
 		<SlaLicenseNote manifest={data.manifest} keys={showInactive ? ['liquor_pending', 'liquor_active', 'liquor_inactive'] : ['liquor_pending', 'liquor_active']} />
 		<p class="note">No "new this week" badge yet: the prototype keeps no history between runs.</p>
