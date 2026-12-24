@@ -90,6 +90,18 @@ def _num(s: str) -> str:
     return re.sub(r"\s+", " ", s.upper().strip())
 
 
+def _two_numbers(a: str, b: str, street: str) -> list[tuple[str, str, str]]:
+    """What two numbers before a street can mean: a range (237 243 AVENUE U), or, when the second is
+    smaller, one number written in two parts (81 01 7TH AVE is 8101) or a short range (1475 77 1ST AVE
+    is 1475 to 1477, never 77 1st Ave) (#92)."""
+    first, second = (a, street, "first number of a range"), (b, street, "second number of a range")
+    if not (a + b).isdigit() or int(b) >= int(a):
+        return [first, second]
+    end = a[:-len(b)] + b
+    return ([(a + b, street, "number written in two parts")] if len(b) == 2 and len(a) <= 3 else []) + (
+        [first] if len(a) > 2 else []) + ([(end, street, "second number of a range")] if int(end) > int(a) else [])
+
+
 def candidates(text: str | None, boro: str) -> list[tuple[str, str, str]]:
     """Readings of one address worth looking up, best first: (house number, street key, rule).
     `boro` is the borough digit ('1'..'5'). Pure function; see tests for the patterns."""
@@ -124,7 +136,7 @@ def candidates(text: str | None, boro: str) -> list[tuple[str, str, str]]:
         texts.append((floor, "floor text removed"))
         raw = floor  # the cuts below work on the text without floor words
     # Trailing text after " - ", "(", "#": "1185 BROADWAY- ZAYTINYA", "210 W 55 ST (ENTIRE BLDG)".
-    cut = re.split(r"\s*-\s+(?=[A-Z])|\s+-\s*|(?<=[A-Z]{2})-(?=[A-Z]{3})|\s*\(|\s+#", raw)[0].strip()
+    cut = re.split(r"\s*-\s+(?=[A-Z])|\s+-\s*|(?<=[A-Z]{2})-(?=[A-Z]{3})|\s*\(|\s+#|\s*;", raw)[0].strip()
     if cut and cut != raw:
         texts.append((cut, "trailing text removed"))
     # A corner or place note after " AT ", " BETWEEN ", or a slash that is not a fraction:
@@ -189,16 +201,14 @@ def candidates(text: str | None, boro: str) -> list[tuple[str, str, str]]:
                        + ([(f"{m.group(1)}-{m.group(2)}", m.group(4), "number without its letter")]
                           if m.group(3) else [])
                        + ([(m.group(1) + m.group(2) + m.group(3), m.group(4), "hyphen removed outside Queens"),
-                           (m.group(1), m.group(4), "first number of a range"),
-                           (m.group(2), m.group(4), "second number of a range")] if boro != "4" else [])),
+                           *_two_numbers(m.group(1), m.group(2), m.group(4))] if boro != "4" else [])),
             # Fractions: 216 1/2 GREENE AVE (the file has "216 1/2"), else the whole number
             (r"^(\d+)\s+(1/2)\s+(.*)$", lambda m: [(m.group(1) + " 1/2", m.group(3), "half number"),
                                                     (m.group(1), m.group(3), "half number as whole")]),
             # Ranges with a hyphen or slash: 113-117 W 24 ST / 64-54/56 DRY HARBOR RD
             (r"^(\d{1,3}-\d{1,3})/\d+\s+(.*)$", lambda m: [(m.group(1), m.group(2), "first of a slash range")]),
             (r"^(\d+[A-Z]?)\s*[-/]\s*(\d+[A-Z]?)\s+(.*)$",
-             lambda m: [(m.group(1), m.group(3), "first number of a range"),
-                        (m.group(2), m.group(3), "second number of a range")]),
+             lambda m: _two_numbers(m.group(1), m.group(2), m.group(3))),
             # Two numbers with a space: in Queens a hyphenated number (104 30 -> 104-30),
             # elsewhere a range (237 243 AVENUE U -> 237).
             (r"^(\d{1,3})\s+(\d{1,3}[A-Z]?)\s+(.*)$",
@@ -206,11 +216,9 @@ def candidates(text: str | None, boro: str) -> list[tuple[str, str, str]]:
                          (m.group(1) + "-" + re.sub(r"[A-Z]$", "", m.group(2)), m.group(3),
                           "Queens number without the hyphen")]
                         if boro == "4" else [])
-                       + [(m.group(1), m.group(3), "first number of a range"),
-                          (m.group(2), m.group(3), "second number of a range")]),
+                       + _two_numbers(m.group(1), m.group(2), m.group(3))),
             (r"^(\d+[A-Z]?)\s+(\d+[A-Z]?)\s+(.*)$",
-             lambda m: [(m.group(1), m.group(3), "first number of a range"),
-                        (m.group(2), m.group(3), "second number of a range")]),
+             lambda m: _two_numbers(m.group(1), m.group(2), m.group(3))),
             # Plain number with an optional letter: 238A SHERMAN AVE; also try without the letter.
             (r"^(\d+)([A-Z])\s+(.*)$", lambda m: [(m.group(1) + m.group(2), m.group(3), ""),
                                                    (m.group(1), m.group(3), "number without its letter")]),
@@ -242,7 +250,7 @@ def candidates(text: str | None, boro: str) -> list[tuple[str, str, str]]:
 # a match from one of these must be within RISKY_MAX_FT of it, or it is skipped. Measured
 # 2026-11-05 on SLA licenses: "21 37 BROADWAY" (21-37 Broadway, Queens) read as a range
 # matched 21 Broadway, Manhattan, 44,844 ft from SLA's point.
-RISKY_RULES = ("first number of a range", "second number of a range", "first of a slash range",
+RISKY_RULES = ("number written in two parts", "first number of a range", "second number of a range", "first of a slash range",
                "hyphen removed outside Queens", "nearest listed house number", "street name completed",
                "letter written apart",
                "named place", "borough from the ZIP", "words after the street type removed",

@@ -25,8 +25,8 @@ NYS = "data.ny.gov"
 
 # The districts SLAM builds: the whole city since 2026-12-24 (#92), all 59 community districts and
 # the 12 Joint Interest Areas (#87). `boro_cd` is the field on NYC 5crt-au7u. Because every district
-# is built, no source below is filtered by community board, so a row whose publisher left the board
-# out is not lost.
+# is built, no source below is filtered by community board, so a row with a point or an address still
+# finds its district when its publisher left the board out.
 BUILT_BORO_CDS = tuple(sorted([b * 100 + n for b, top in _districts.MAX_CD.items()
                                for n in range(1, top + 1)] + list(_districts.JIA_NAMES)))
 DISTRICTS = {_districts.slug(c): _districts.info(c) for c in BUILT_BORO_CDS}
@@ -50,12 +50,12 @@ CITY_ZIPS = ("100", "101", "102", "103", "104", "11004", "11005", "111", "112", 
 
 
 def county_where(county: str, zipcode: str) -> str:
-    """SoQL for a State list's rows in the city: by county, or by ZIP when the county is blank.
-    On 2026-12-24, 29 active liquor licenses, 6 inactive and 41 cannabis rows had a city ZIP and
-    no county (0343-23-107027, 215 Chrystie St)."""
+    """SoQL for a State list's rows in the city: by county, or by ZIP. The county is blank on some
+    (0343-23-107027, 215 Chrystie St) and wrong on others: 0267-25-125236, 247 W 42nd St, is filed
+    under Westchester (2026-12-24)."""
     zips = " OR ".join(f"starts_with({zipcode}, '{z}')" for z in CITY_ZIPS)
     return (f"(upper({county}) in ({','.join(repr(c.upper()) for c in COUNTY_NAMES)})"
-            f" OR ({county} is null AND ({zips})))")
+            f" OR {zips})")
 
 
 

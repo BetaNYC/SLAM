@@ -34,6 +34,7 @@ from slam_pipeline.sources import (
     COMPLAINTS_311_END,
     DISTRICT_SOURCE,
     DISTRICTS,
+    CITY_ZIPS,
     COUNTY_NAMES,
     LICENSE_COUNT_EXTRA_COUNTIES,
     PLACE_OF_WORSHIP_CLASSES,
@@ -309,10 +310,48 @@ def geocode_addresses(groups: dict[str, dict], offline: bool,
 
 
 def record_boro(r: dict, pad: "padmatch.PadIndex | None") -> str | None:
-    """The borough digit of a State record: its county's, or its ZIP's when the county is blank."""
-    if r.get("county"):
-        return padmatch.BORO_DIGIT.get(r["county"].upper())
-    return pad.zip_boro.get((r.get("zip") or "")[:5]) if pad else None
+    """The borough digit of a State record: its county's, or its ZIP's when the county is blank or
+    not in the city. ZIPs shared with Nassau (11001, 11040) do not count."""
+    z = (r.get("zip") or "")[:5]
+    return padmatch.BORO_DIGIT.get((r.get("county") or "").upper()) or (
+        pad.zip_boro.get(z) if pad and z.startswith(CITY_ZIPS) else None)
+
+
+def shop_addresses(recs: list[dict], pad) -> list[dict]:
+    """Put each cannabis shop where its license is. The State's retail-dealer list often has the
+    owner's address, even an apartment: on 2026-12-24, 22 of 282 rows were not at the place the
+    Office of Cannabis Management licensed (OCM-CAURD-24-000176 is at 151 Dyckman St; the dealer list
+    has it on W 24th St), and a dozen had a cut-off or cluttered address. When the City's address file knows the licensed address and the row is
+    somewhere else, the row takes the license's address. Rows licensed outside the city are dropped."""
+    if not pad:
+        return recs
+
+    def outside(r) -> bool:
+        return bool(r.get("zip")) and not r["zip"].startswith((*CITY_ZIPS, "110"))  # 110: both sides of the line
+
+    def hit(r) -> dict | None:
+        boro = pad.zip_boro.get((r.get("zip") or "")[:5]) or record_boro(r, pad)
+        return pad.lookup(r["street"], boro, r["zip"]) if boro else None
+
+    licensed: dict[str, list] = {}
+    for r in recs:
+        if r["source"] == "cannabis_license" and r.get("license_number") and r["street"]:
+            licensed.setdefault(r["license_number"], []).append(r)
+    moved, out = [], []
+    for r in recs:
+        lic = licensed.get(r["rid"], []) if r["source"] == "cannabis_retail" else []
+        if r["source"] in CANNABIS_SOURCES and (outside(r) or lic and all(map(outside, lic))):
+            moved.append(f"{r['rid']} {r['street']}: outside the city")
+            continue
+        out.append(r)
+        here, there = lic and hit(r), [(x, h) for x in lic if (h := hit(x))]
+        if there and not (here and any(h["bbl"] == here["bbl"] for _, h in there)):
+            x, h = there[0]
+            moved.append(f"{r['rid']} {r['street']}: {x['street']}")
+            r.update({k: x[k] for k in ("street", "street2", "city", "zip", "county", "akey", "aid") if k in x},
+                     lon=h["lon"], lat=h["lat"], geocoded=True)
+    log("cannabis_at_licensed_address", rows=moved)
+    return out
 
 
 def place_without_point(con, recs: list[dict], pad: "padmatch.PadIndex | None") -> tuple[list[dict], dict]:
@@ -350,6 +389,8 @@ def place_without_point(con, recs: list[dict], pad: "padmatch.PadIndex | None") 
                        for k in SLA_LICENSE["fields"]}
     for i, r, boro in todo:
         why = "outside" if i in outside else "none"
+        if why == "outside" and i not in on_map and r["county"] and r["county"].upper() not in padmatch.BORO_DIGIT:
+            continue  # another county's license, pulled only for a mistyped ZIP (East Meadow, 111554)
         st = stats[r["source"]]
         st["outside_city" if why == "outside" else "no_point"] += 1
         if i in on_map:
@@ -360,6 +401,7 @@ def place_without_point(con, recs: list[dict], pad: "padmatch.PadIndex | None") 
             st["in_airport_zip"] += 1
         else:
             r["why"] = why
+            boro = boro or padmatch.BORO_DIGIT.get(r.get("city", "").upper())  # 10163 is only mailboxes
             r["borough"] = dmod.BOROUGHS[int(boro)] if boro else r["county"]
             left.append(r)
             st["listed"] += 1
@@ -401,8 +443,14 @@ def place_by_city_file(con, recs: list[dict], city_hit, pad=None) -> list[str]:
                 no_point or hit["zip"] == (r.get("zip") or "")[:5]
                 or (hit["bbl"] or "")[:1] == padmatch.BORO_DIGIT.get(r["county"].upper())):
             hits[i] = hit
-        elif i in near and (hit := wrong_borough_hit(r, {str(dmod.BORO_OF[s[:2]]) for s, _ in near[i]}, pad)):
-            hits[i] = hit
+        elif i in near and pad:
+            at = {str(dmod.BORO_OF[s[:2]]) for s, _ in near[i]}
+            if hit := wrong_borough_hit(r, at, pad):
+                hits[i] = hit
+            elif r["source"] in SLA_LICENSE["fields"]:
+                says = {record_boro(r, pad), padmatch.BORO_DIGIT.get((r.get("city") or "").upper()),
+                        pad.zip_boro.get((r.get("zip") or "")[:5])}
+                r["wrong_borough"] = len(says) == 1 and None not in says and not says & at
     placed = []
     for i, ds in spatial.districts_near(con, [(i, h["lon"], h["lat"]) for i, h in hits.items()], 0.01).items():
         if ds[0][0] in built and ds[0][0] not in {s for s, _ in near.get(i, [])}:
@@ -527,6 +575,8 @@ def main(argv=None) -> int:
         lsrc.domain, lsrc.id, select=lsrc.fields, where=extra_county_where(license_box),
         order=lsrc.order, page_size=lsrc.page_size))
     check_rows("liquor_active_extra_counties", extra_liq, REQUIRED_IN_ROWS["liquor_active"])
+    in_city = {r["licensepermitid"] for r in raw["liquor_active"]}  # filed under Nassau, with a city ZIP
+    extra_liq = [r for r in extra_liq if r["licensepermitid"] not in in_city]
     log("fetched", source="liquor_active_extra_counties", rows=len(extra_liq))
 
     if not args.offline:
@@ -544,6 +594,9 @@ def main(argv=None) -> int:
     # same ZIP or county. The two lists put a few licenses in different boroughs (#92:
     # OCM-CAURD-26-000371 is on Adam Clayton Powell Jr Blvd in one and in the Bronx in the other).
     # The retail list can also name one shop twice, with its address written two ways (587 5th Ave).
+    pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
+    pad = padmatch.PadIndex(pad_pq) if pad_pq else None
+    recs = shop_addresses(recs, pad)
     retail, before = {}, len(recs)
     for r in recs:
         if r["source"] == "cannabis_retail" and r["rid"]:
@@ -568,8 +621,6 @@ def main(argv=None) -> int:
     spatial.load_districts(con, dgeo_all["features"], dmod.slug)
     con.execute("CREATE TABLE districts AS SELECT * FROM districts_all WHERE slug IN "
                 + _sql_list(DISTRICTS))
-    pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
-    pad = padmatch.PadIndex(pad_pq) if pad_pq else None
     no_place, no_place_stats = place_without_point(con, recs, pad)
     city_points: dict[tuple, dict | None] = {}
 
@@ -586,6 +637,15 @@ def main(argv=None) -> int:
         return city_points[k]
 
     placed_by_city = place_by_city_file(con, recs, city_hit, pad)
+    # A license whose county, city and ZIP all name one borough and whose point is in another, at an
+    # address no file knows (Whitehall Ferry Terminal, on Staten Island): no usable point.
+    for r in recs:
+        if r.pop("wrong_borough", False):
+            r["lon"], r["lat"], r["why"] = None, None, "none"
+            r["borough"] = dmod.BOROUGHS[int(record_boro(r, pad))]
+            no_place.append(r)
+            no_place_stats[r["source"]]["no_point"] += 1
+            no_place_stats[r["source"]]["listed"] += 1
 
     con.execute("CREATE TABLE recs (i INT, lon DOUBLE, lat DOUBLE)")
     spatial.insert_points(con, "recs", [[i, r["lon"], r["lat"]] for i, r in enumerate(recs) if r["lon"] is not None])
@@ -609,7 +669,7 @@ def main(argv=None) -> int:
             r["district"] = dining_placed[r["rid"]]
             continue
         do_agree += r["district"] == city_slug
-        r["district"] = city_slug
+        r["district"] = city_slug or r["district"]
 
     # Boundary candidates (#88): records whose own point is outside every district we build but
     # within BOUNDARY_CANDIDATE_FT of one. Their address may still be on the line, which only the
@@ -799,6 +859,8 @@ def main(argv=None) -> int:
         named = board_311_slug(r["board"], DISTRICTS)
         c_named += bool(named and r["district"])
         c_agree += bool(named) and r["district"] == named
+        if r["lon"] is not None:  # 27 complaints at 399 Ellis St, Staten Island are just past the shoreline
+            r["district"] = r["district"] or named
     # Listed in: the address page's districts for a complaint at an address on a line (#88),
     # else the district its point is in.
     for r in c311:
