@@ -39,10 +39,10 @@ The site build reads `site/static/data/`, so run the pipeline before the first b
 |---|---|---|
 | Pull and schema-check 8 sources + district polygons. Every selected field is checked against the portal's `/api/views/<id>.json` before rows are fetched; the run fails loudly if one is missing. Paged SoQL (`$limit`/`$offset`/`$order`). | `pipeline/slam_pipeline/sources.py`, `net.py`, `transform.py` | #47 |
 | Geocode OCM licenses (`jskf-tt3q`, no coordinates) with NYC GeoSearch v2, at most 4 req/s, cached in `pipeline/.cache/geocode.json`. A hit is accepted only if confidence >= 0.8, accuracy `point`, and the house number matches. License rows already in the retail-dealer list (`gttd-5u6y`) are deduped by license number. | `build.py` `geocode_cannabis`, `transform.accept_geosearch` | #48 |
-| District join with DuckDB spatial (`ST_Contains`), per-address grouping, nearby within 150 m (`ST_Distance_Sphere`), `manifest.json` with per-source counts and each portal's `rowsUpdatedAt`. Safe to re-run: outputs rewritten whole, geocode cache only grows, stale address files are moved to `.cache/orphaned-address/`. | `build.py` | #49 (partly) |
+| District join with DuckDB spatial (`ST_Contains`), per-address grouping, nearby within 500 ft (EPSG:2263; it was 150 m until #148), `manifest.json` with per-source counts and each portal's `rowsUpdatedAt`. Safe to re-run: outputs rewritten whole, geocode cache only grows, stale address files are moved to `.cache/orphaned-address/`. | `build.py` | #49 (partly) |
 | Home, "My district" list with tabs (Liquor: pending, active, inactive on request; Cannabis; Dining Out; Street events; 311 complaints), filter box, client-side CSV of the current tab, address page with "at this address" + "nearby", links to SLA LAMP, Dining Out NYC and each dataset, print stylesheet. | `site/src/routes/` | #50 |
 | Map: MapLibre GL JS 6 on the City's own vector basemap (NYC OTI), with OpenFreeMap "liberty" as the fallback; district outline, one toggle per layer, click a point to open its address page, "View as list" link, attribution shown by MapLibre. See "City basemap" below. | `site/src/routes/[district]/map/`, `site/src/lib/basemap.js` | #51 |
-| 311 complaints at bar/club/restaurant locations: district tab (count by type x year plus the 200 most recent, filter + CSV), address-page section (by type x year and the 10 most recent at the address; counts by type within 150 m), map layer off by default and fetched only when switched on. See "311 complaints" below. | `sources.py` `complaints_311`, `transform.py` `normalize_311` etc., `site/src/lib/CountTable311.svelte`, `Complaints311Table.svelte`, `popup311.js` | #47 (source), #50, #51 |
+| 311 complaints at bar/club/restaurant locations: district tab (count by type x year plus the 200 most recent, filter + CSV), address-page section (by type x year and the 10 most recent at the address; counts by type within 500 ft), map layer off by default and fetched only when switched on. See "311 complaints" below. | `sources.py` `complaints_311`, `transform.py` `normalize_311` etc., `site/src/lib/CountTable311.svelte`, `Complaints311Table.svelte`, `popup311.js` | #47 (source), #50, #51 |
 | Address search (one box in the header of every page) and address pages keyed on BIN. See "Address search" below. | `site/src/lib/AddressSearch.svelte`, `addressSearch.js`; `build.py` `geocode_addresses`; `transform.py` `pick_address_hit`, `key_pages` | #59 |
 | Restaurant health grades: "Health inspections" on the address page (latest grade, grade history, ABC Eats link per restaurant), "Health grades" tab on the district page (counts by current grade, grade filter, table, CSV). See "Health inspections" below. | `sources.py` `restaurant_inspections`, `transform.py` `reduce_inspections`, `grade_bucket`, `place_restaurant` | #61 |
 | Certificate of occupancy: the address page shows the BIN (or "No BIN found"), links DOB BIS's CO listing for that BIN, points to DOB NOW for COs since March 2021, and lists DOB NOW CO records for the BIN. No Geoclient. See "Certificate of occupancy" below. | `sources.py` `co_dobnow`, `transform.py` `normalize_co`, `page_co_bin`; `site/src/lib/format.js` `coBisUrl` | #62 |
@@ -180,7 +180,7 @@ Run of 2026-11-04 (live, then `--offline`, same numbers):
   `address_key` the license layers use). Chosen over a 25 m radius because 25 m reaches the next
   buildings on a dense block: across the run, 5,108 complaints match an address page by key, while
   7,561 sit within 25 m of some address page point. Tested in `test_311_address_matches_license_address_key`.
-- **Nearby** = complaints whose point is within 150 m of the address page's point, minus the ones
+- **Nearby** = complaints whose point is within 500 ft of the address page's point (150 m until #148), minus the ones
   counted at the address; shown as counts by type only.
 - **Map**: 311 dots live in `site/static/data/<district>/points-311.geojson` (650 to 860 KB), loaded on
   first toggle. A dot opens the address page it is matched to (by the key above), otherwise a popup with
@@ -501,7 +501,7 @@ responses.
   online service, transcribed the 2018 SDSC talk; no AI on the site), Open-source tools.
 - `/glossary/` has 48 terms in eight `<dl>` sections, each with an `id` anchor, including "How the
   numbers are counted" (311 at this address vs nearby, the 200-ft list, same street, the 500-ft
-  count, building points). `nearby_m` and the 311 start date come from the manifest. Datasets point
+  count, building points). `nearby_ft` and the 311 start date come from the manifest. Datasets point
   to the About table instead of repeating it.
 - Header nav: Districts · About · Glossary · Rules, with `aria-current`. The footer says "Not an
   official City of New York product."

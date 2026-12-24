@@ -1,4 +1,5 @@
 // #71 About page, #72 BetaNYC palette, #73 311 types aligned with v1.
+import { nearbyFt } from '../src/lib/addressGroups.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -36,7 +37,7 @@ test('about and glossary pages: no verdict words; built pages list every source 
 	for (const f of ['src/routes/about/+page.svelte', 'src/routes/glossary/+page.svelte'])
 		assert.equal(readFileSync(f, 'utf8').match(verdict), null, f);
 	// Glossary numbers come from the manifest, not typed into the page.
-	assert.match(glossarySrc, /m\.nearby_m/);
+	assert.match(glossarySrc, /nearbyFt\(m\)/);
 	assert.match(glossarySrc, /c311\.start/);
 	assert.doesNotMatch(glossarySrc, /2024-01-01|\b150 m(eters)?\b/);
 	if (!existsSync('build/about/index.html')) return; // site not built yet (npm test runs before build in CI)
@@ -54,6 +55,6 @@ test('about and glossary pages: no verdict words; built pages list every source 
 		assert.ok(ids.includes(id), id);
 	// Every in-page link on the glossary points at an anchor that exists.
 	for (const [, id] of g.matchAll(/href="#([^"]+)"/g)) assert.ok(g.includes(`id="${id}"`), `#${id}`);
-	assert.ok(g.includes(`${m.nearby_m} meters`), 'nearby distance from the manifest');
+	assert.ok(g.includes(`within about ${nearbyFt(m)} feet`), 'nearby distance from the manifest');
 	assert.ok(g.includes(m.complaints_311.start), '311 start date from the manifest');
 });

@@ -1,4 +1,5 @@
 <script>
+	import { nearbyFt } from '#lib/addressGroups.js';
 	import { resolve } from '$app/paths';
 	import { fmtStamp, GRADE_LABEL, sameStreetLabel } from '#lib/format.js';
 	import { LAW_105, SLA_QA } from '#lib/liquorKind.js';
@@ -8,7 +9,7 @@
 	let { data } = $props();
 	const m = $derived(data.manifest);
 	const c311 = $derived(m.complaints_311);
-	const nearbyFt = $derived(Math.round((m.nearby_m * 3.28084) / 10) * 10);
+	const aroundFt = $derived(nearbyFt(m));
 	const about = resolve('/about', {});
 	const rules = resolve('/rules', {});
 	const groupRings = $derived(LICENSE_GROUPS.map((g) => ({ g, rings: groupRingSpecs(data.ring_ft, g.key) })));
@@ -417,12 +418,17 @@
 
 		<dt id="c311-nearby">311 nearby</dt>
 		<dd>
-			Complaints whose map point is within {m.nearby_m} meters (about {nearbyFt} feet) of the address
+			Complaints whose map point is within about {aroundFt} feet of the address
 			page's point, not counting the ones at the address. They are shown as counts by complaint type.
 		</dd>
 
-		<dt id="nearby">Nearby addresses</dt>
-		<dd>Other address pages within {m.nearby_m} meters of this one, in the same district's data.</dd>
+		<dt id="nearby">Around this address</dt>
+		<dd>
+			What is within about {aroundFt} feet of the address page's point. Liquor and cannabis licenses are
+			listed even when they are across a district line, in a district SLAM does not cover yet; those have
+			no page to link to. Outdoor dining and 311 complaints come only from the districts SLAM covers, and
+			the address page says when some are left out.
+		</dd>
 
 		<dt id="count-200">Within about 200 feet</dt>
 		<dd>
@@ -447,8 +453,8 @@
 		<dd>
 			The number of other addresses with an active on-premises liquor license (SLA type 1, classes
 			0340 to 0421) within about 500 feet of the address page's point. Licenses at the address itself,
-			pending applications and inactive licenses are not counted. Licenses in Manhattan, Brooklyn and
-			Queens are counted, because the Brooklyn pilot district borders Queens.
+			pending applications and inactive licenses are not counted. Licenses across a
+			district or borough line are counted.
 		</dd>
 
 		<dt id="premises">Premises (for counting)</dt>

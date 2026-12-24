@@ -79,7 +79,15 @@ th { background: var(--bg-soft); }
 	.badge { color: #000; border: 1px solid #000; }
 }
 .nowrap { white-space: nowrap; }
-.restaurant { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 0.25rem; }
+/* Address page (#148): rows with the name on the left and the date, grade or distance on the right. */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+.rows b, .rows code { overflow-wrap: anywhere; }
+.rows .r { text-align: right; font-size: 0.9rem; max-width: 11rem; }
+.rows .d { grid-column: 1 / -1; font-size: 0.9rem; }
+.rows .links, .page-links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; font-size: 0.9rem; }
+.rows .links > *, .page-links > * { display: inline-flex; align-items: center; min-height: 44px; }
+@media print { .rows > li { break-inside: avoid; } }
 .rule { border: 2px solid var(--line); border-radius: 6px; padding: 0.25rem 1rem 0.5rem; margin: 1rem 0; background: #fff; }
 .rule h3 { margin-top: 0.75rem; }
 .rule blockquote { margin: 0.5rem 0; padding-left: 0.75rem; border-left: 4px solid var(--line); }

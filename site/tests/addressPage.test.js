@@ -77,7 +77,7 @@ test('404.html forwards old /address/<id>/ links to the one address page', () =>
 test('the nearest-page note renders from ?q=&m=', async () => {
 	const html = await renderAddress(readAddress('1000003'), { q: '12 South St, Manhattan', m: '18' });
 	assert.match(html, /You searched for 12 South St, Manhattan\. There is no page for that building/);
-	assert.match(html, /about 18 m away/);
+	assert.match(html, /about 59 ft away/);
 	assert.doesNotMatch(await renderAddress(readAddress('1000003')), /You searched for/);
 });
 
@@ -85,11 +85,10 @@ test('AddressView keeps every section, its headings and the Boundaries Map link'
 	const a = readAddress('3071959');
 	const html = (await renderAddress(a)).replace(/\s+/g, ' ');
 	assert.match(html, new RegExp(`<h1>${a.street}</h1>`));
-	for (const h of ['At this address', 'Nearby, within about', 'Schools and houses of worship nearby', '311 complaints', 'Health inspections', 'Certificate of occupancy', 'Look it up at the source'])
+	for (const h of ['Quick answers', 'At this address', 'Waiting for a decision', 'Licensed now', 'Licensed before', '311 complaints', 'Health inspections', 'Certificates of occupancy', 'Around this address', 'Schools and houses of worship, within about', 'Places that serve liquor, within about', 'Other licenses, within about', 'How to read this page', 'Look it up at the source'])
 		assert.ok(html.includes(h), h);
 	assert.ok(html.includes('https://boundaries.beta.nyc/'));
 	assert.ok(html.includes('Print this page'));
-	assert.ok(html.includes('<th scope="col">'));
 	// links to other addresses use the one page
 	assert.doesNotMatch(html, /href="\/address\/[^?"]/);
 	if (a.nearby.length) assert.match(html, /href="\/address\/\?id=/);

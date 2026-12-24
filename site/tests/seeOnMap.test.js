@@ -146,9 +146,9 @@ test('built data: the link is on address pages in each district, with the right 
 		assert.equal(h.sel, id);
 		assert.ok(h.view && Math.abs(h.view.lat - a.lat) < 1e-5 && Math.abs(h.view.lon - a.lon) < 1e-5, id);
 		assert.ok(html.includes(note), `${id}: ${note}`);
-		// Near the top, with the other address actions: after the heading, before the records table.
+		// Near the top, with the other address actions: after the heading, before the quick answers.
 		const at = html.indexOf('on the map</a>');
-		assert.ok(at > html.indexOf('</h1>') && at < html.indexOf('At this address ('), `${id}: placement`);
+		assert.ok(at > html.indexOf('</h1>') && at < html.indexOf('Quick answers'), `${id}: placement`);
 	}
 });
 

@@ -60,6 +60,7 @@ from slam_pipeline.transform import (
     SW_LIST_FT,
     accept_geosearch,
     address_query,
+    building_street,
     bbox_with_margin,
     board_311_slug,
     verify_lamp_layers,
@@ -97,7 +98,7 @@ GEOCODE_CACHE = CACHE / "geocode.json"
 ADDRESS_GEOCODE_CACHE = CACHE / "geocode-address.json"  # address pages, keyed by query text
 OUT = HERE.parent / "site" / "static" / "data"
 
-NEARBY_M = 150
+NEARBY_FT = LIQUOR_COUNT_FT  # one distance for everything "around" an address (#148)
 C311_RECENT_DISTRICT = 200  # rows in the district tab
 C311_RECENT_ADDRESS = 10  # rows listed on an address page
 C311_COMPARE_M = 25  # reported only: how many complaints a 25 m radius would have matched
@@ -672,20 +673,13 @@ def main(argv=None) -> int:
         """Pages whose proximity facts are computed."""
         return a["point"]["measured"]
 
-    con.execute("CREATE TABLE addrs (id VARCHAR, lon DOUBLE, lat DOUBLE)")
-    con.executemany("INSERT INTO addrs VALUES (?, ?, ?)",
-                    [[a["id"], a["lon"], a["lat"]] for a in addrs.values() if measured(a)])
-    near = con.execute(f"""
-        SELECT a.id, b.id,
-               ST_Distance_Sphere(ST_Point(a.lon, a.lat), ST_Point(b.lon, b.lat)) AS m
-          FROM addrs a JOIN addrs b ON a.id <> b.id
-           AND abs(a.lat - b.lat) < 0.002 AND abs(a.lon - b.lon) < 0.003  -- cheap prefilter
-         WHERE ST_Distance_Sphere(ST_Point(a.lon, a.lat), ST_Point(b.lon, b.lat)) <= {NEARBY_M}
-         ORDER BY a.id, m
-    """).fetchall()
+    page_xy = [(a["id"], a["lon"], a["lat"]) for a in addrs.values() if measured(a)]
+    # Feet in EPSG:2263, like the schools and the 500 ft license count, so one place never shows two
+    # distances on a page (#148). Places with no page of their own are added further down.
     nearby: dict[str, list] = {}
-    for a_id, b_id, m in near:
-        nearby.setdefault(a_id, []).append((b_id, round(m)))
+    for a_id, b_id, ft in spatial.pairs_within(con, page_xy, page_xy, NEARBY_FT):
+        if a_id != b_id:
+            nearby.setdefault(a_id, []).append((ft, b_id, addrs[b_id]))
 
     # ---- 311 complaints: district by point-in-polygon; 311's own board only for agreement
     c311 = [normalize_311(r) for r in raw["complaints_311"]]
@@ -720,21 +714,16 @@ def main(argv=None) -> int:
     for r in c311:
         if r["aid"] in addrs:
             c_at.setdefault(r["aid"], []).append(r)
-    # Nearby: within NEARBY_M of the address point, excluding complaints counted "at" it.
-    c_near_rows = con.execute(f"""
-        SELECT a.id, c.i,
-               ST_Distance_Sphere(ST_Point(a.lon, a.lat), ST_Point(c.lon, c.lat)) AS m
-          FROM addrs a JOIN c311 c
-            ON abs(a.lat - c.lat) < 0.002 AND abs(a.lon - c.lon) < 0.003  -- cheap prefilter
-         WHERE ST_Distance_Sphere(ST_Point(a.lon, a.lat), ST_Point(c.lon, c.lat)) <= {NEARBY_M}
-    """).fetchall()
+    # Nearby: within NEARBY_FT of the address point, excluding complaints counted "at" it.
     c_near: dict[str, list] = {}
     c_within_compare = set()
-    for a_id, ci, m in c_near_rows:
-        if m <= C311_COMPARE_M:
+    for a_id, ci, ft in spatial.pairs_within(con, page_xy, [(str(i), r["lon"], r["lat"]) for i, r in enumerate(c311)
+                                                          if r["lon"] is not None], NEARBY_FT):
+        r = c311[int(ci)]
+        if ft * 0.3048 <= C311_COMPARE_M:
             c_within_compare.add(ci)
-        if c311[ci]["aid"] != a_id:
-            c_near.setdefault(a_id, []).append(c311[ci])
+        if r["aid"] != a_id:
+            c_near.setdefault(a_id, []).append(r)
     c_matched = sum(len(v) for v in c_at.values())
     c_through = max((r["date"] for r in c311), default="")
     # Year columns run from the configured start through the newest complaint's year.
@@ -839,11 +828,59 @@ def main(argv=None) -> int:
          WHERE ft <= {SW_BUFFER_FT}
     """).fetchall():
         fac_ft[(slug, fid)] = ft
-    page_pts = [(a["id"], a["lon"], a["lat"]) for a in addrs.values() if measured(a)]
+    page_pts = page_xy
     sw_near: dict[str, list] = {}
     for pid, fid, ft in spatial.pairs_within(sw_con, page_pts,
                                              [(f["id"], f["lon"], f["lat"]) for f in facs], SW_LIST_FT):
         sw_near.setdefault(pid, []).append((fac_by_id[fid], ft))
+    def in_license_box(lon, lat) -> bool:
+        return (lon is not None and license_box[0] <= lon <= license_box[2]
+                and license_box[1] <= lat <= license_box[3])
+
+    city_points: dict[tuple, dict | None] = {}
+
+    def city_hit(r) -> dict | None:
+        """The City's address file's answer for a record with a point; None when it has none."""
+        boro = padmatch.BORO_DIGIT.get(r.get("county", "").upper())
+        if not (pad and boro and r["lon"] is not None):
+            return None
+        k = (r.get("street"), boro, r.get("zip"), r["lon"], r["lat"])
+        if k not in city_points:
+            city_points[k] = pad.lookup(k[0], boro, k[2], k[3:])
+        return city_points[k]
+
+    # Around an address, across the district line (#148): licenses SLAM pulls by county that no
+    # built district lists, one place per building. They have no address page, so no id. Outdoor
+    # dining and 311 are pulled by board, so across the line they are missing: `near_unbuilt` below
+    # names the districts, and the page says what is left out.
+    listed = {id(r) for r in inside}
+    places: dict[str, dict] = {}
+    for r in ([r for r in recs if id(r) not in listed and r["source"] != "dining_out"]
+              + [normalize_record(lsrc, row) for row in extra_liq]):
+        if not in_license_box(r["lon"], r["lat"]):
+            continue
+        hit = city_hit(r)
+        lon, lat = (hit["lon"], hit["lat"]) if hit else (r["lon"], r["lat"])
+        if in_box(lon, lat):
+            key = (hit and hit["bin"]) or r["aid"] or f"pt:{lon:.5f},{lat:.5f}"
+            places.setdefault(key, {"id": "", "street": building_street(r["street"]),
+                                    "lon": lon, "lat": lat, "records": []})["records"].append(r)
+    # A place that is the building of an address page (the State's point for it is far off) belongs on
+    # that page, not around it.
+    for key in [k for k in places if k in addrs]:
+        page, p = addrs[key], places.pop(key)
+        page["records"] += p["records"]
+        page["listed_as"] = sorted({*page["listed_as"], *(f"{building_street(r['street'])} {(r['zip'] or '')[:5]}".strip()
+                                                         for r in p["records"])})
+        for r in p["records"]:
+            r["aid"], r["plon"], r["plat"] = key, page["lon"], page["lat"]
+    for pid, key, ft in spatial.pairs_within(sw_con, page_pts, [(k, p["lon"], p["lat"]) for k, p in places.items()],
+                                             NEARBY_FT):
+        nearby.setdefault(pid, []).append((ft, key, places[key]))
+    pulled_boros = {padmatch.BORO_DIGIT[c.upper()] for c in COUNTY_NAMES}
+    near_unbuilt = {pid: [{"label": DREG[s]["label"], "all_licenses": str(DREG[s]["boro_cd"])[0] in pulled_boros}
+                          for s, _ in ds if s not in DISTRICTS]
+                    for pid, ds in spatial.districts_near(con, page_pts, NEARBY_FT).items()}
     # Cannabis Law §72(6): schools within 500 ft (a) and houses of worship within 200 ft (b), for
     # pages with a cannabis record only. Same straight-line, building-point method.
     cann_pages = [p for p in page_pts if any(r["source"] in CANNABIS_SOURCES for r in addrs[p[0]]["records"])]
@@ -858,10 +895,6 @@ def main(argv=None) -> int:
     # one address page, or one street + ZIP key for licenses without a page.
     onprem = []
     onprem_points = {"address_page": 0, "city_address_file": 0, "sla_point": 0}
-    def in_license_box(lon, lat) -> bool:
-        return (lon is not None and license_box[0] <= lon <= license_box[2]
-                and license_box[1] <= lat <= license_box[3])
-
     city_placed = {r["rid"]: (r["lon"], r["lat"]) for r in recs
                    if r["source"] == "liquor_active" and r.get("geocoded")}
     for row in raw["liquor_active"] + extra_liq:
@@ -880,14 +913,11 @@ def main(argv=None) -> int:
         if on_page:
             r["lon"], r["lat"] = page["lon"], page["lat"]
             onprem_points["address_page"] += 1
-        elif pad and r.get("lon") is not None:
-            boro = padmatch.BORO_DIGIT.get(str(row.get("premisescounty", "")).strip().upper())
-            hit = pad.lookup(r.get("street"), boro, r.get("zip"), (r["lon"], r["lat"])) if boro else None
-            if hit:
-                r["lon"], r["lat"] = hit["lon"], hit["lat"]
-                onprem_points["city_address_file"] += 1
-            else:
-                onprem_points["sla_point"] += 1
+        elif hit := city_hit(r):
+            r["lon"], r["lat"] = hit["lon"], hit["lat"]
+            if hit["bin"] in addrs:
+                r["aid"] = hit["bin"]  # the building has a page
+            onprem_points["city_address_file"] += 1
         else:
             onprem_points["sla_point"] += 1
         if not in_box(r["lon"], r["lat"]):
@@ -1019,10 +1049,15 @@ def main(argv=None) -> int:
     for a in addrs.values():
         out = {k: v for k, v in a.items() if k != "keys"}
         out["records"] = [slim(r, full=True) for r in a["records"]]
-        out["nearby"] = [{"id": b, "m": m, "street": addrs[b]["street"],
-                          "records": [{k: r[k] for k in ("source", "name", "type", "status")
-                                      if r.get(k)} for r in addrs[b]["records"]]}
-                         for b, m in nearby.get(a["id"], [])]
+        # Everything else within NEARBY_FT: the licenses in sw.liq below are not repeated here.
+        in_liq = {r["rid"] for r, _ in liq_near.get(a["id"], [])}
+        out["nearby"] = []
+        for ft, _, place in sorted(nearby.get(a["id"], []), key=lambda n: n[:2]):
+            rows = [{k: r[k] for k in ("source", "name", "type", "cls", "status") if r.get(k)}
+                    for r in place["records"] if r["source"] != "liquor_active" or r["rid"] not in in_liq]
+            if rows:
+                out["nearby"].append({"id": place["id"], "ft": round(ft), "street": place["street"], "records": rows})
+        out["near_unbuilt"] = near_unbuilt.get(a["id"], [])
         at = c_at.get(a["id"], [])
         out["c311"] = {"n": len(at), "years": years, "through": c_through,
                        "by_type_year": count_by_type_year(at, years),
@@ -1114,7 +1149,7 @@ def main(argv=None) -> int:
         "generated": datetime.now(UTC).isoformat(timespec="seconds"),
         "data_fetched": fetched_at,
         "duration_s": round((datetime.now(UTC) - started).total_seconds(), 1),
-        "nearby_m": NEARBY_M,
+        "nearby_ft": NEARBY_FT,
         "fetched_live": not args.offline,
         "districts": {slug: {**d, "counts": counts[slug]} for slug, d in DISTRICTS.items()},
         # Every district in City Planning's dataset, built or not (#87), and the line rule (#88).
@@ -1225,7 +1260,7 @@ def main(argv=None) -> int:
           f"{ {k: v for k, v in line_stats.items() if k not in ('on_a_line', 'candidate_geocode')} }")
     for row in line_stats["on_a_line"]:
         print(f"  {row}")
-    print(f"addresses: {len(index)}  nearby pairs (<= {NEARBY_M} m): {len(near)}")
+    print(f"addresses: {len(index)}  nearby pairs (<= {NEARBY_FT} ft): {sum(map(len, nearby.values()))}")
     print(f"cannabis licenses deduped vs retail: {dup_dropped}; geocode: {geo_stats}")
     print(f"licenses with no usable State point: {no_place_stats}")
     print(f"dining out: City board vs DuckDB point-in-polygon agree {do_agree}/{do_total}")

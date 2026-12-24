@@ -95,7 +95,7 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if a.c311_near?.n}<p class="muted">{a.c311_near.n} more within about 150 m.</p>{/if}
+				{#if a.c311_near?.n}<p class="muted">{a.c311_near.n} more within about 500 ft.</p>{/if}
 
 				{#if a.restaurants?.length}
 					<h3>Health grades</h3>
