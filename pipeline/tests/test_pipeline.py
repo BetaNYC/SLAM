@@ -882,3 +882,48 @@ def test_get_json_retries_a_connection_reset(monkeypatch):
     monkeypatch.setattr(net.time, "sleep", lambda s: None)
     assert net.get_json("https://example.invalid/x.json") == [{"ok": 1}]
     assert calls["n"] == 2
+
+
+# ---------------------------------------------------------------- licenses with no usable point (#92)
+
+class _Pad:
+    """The two City address file answers the test needs, and its ZIP list."""
+    zip_boro = {"10023": "1", "10286": "1", "10004": "1"}
+    points = {"240 GREENWICH ST": (-74.01216, 40.71448), "1 HECKSCHER FIELDS": (-73.9776, 40.7690),
+              "ELLIS ISLAND": (-74.043153, 40.698200), "2638 Delaware Ave": (-74.01216, 40.71448)}
+
+    def lookup(self, street, boro, zipcode=None):
+        p = self.points.get(street)
+        return {"lon": p[0], "lat": p[1]} if p and boro in ("1", "2") else None
+
+
+def test_licenses_without_a_usable_point_are_placed_or_listed_never_dropped():
+    import build
+    from slam_pipeline import districts, spatial
+    con = spatial.connect()
+    spatial.load_districts(con, load("districts_101_304.geojson")["features"], districts.slug)
+    src = SOURCES_BY_KEY["liquor_active"]
+
+    def rec(street, zipcode, county="New York", lonlat=None):
+        row = {"licensepermitid": street, "premisescounty": county, "zipcode": zipcode,
+               "actualaddressofpremises": street}
+        if lonlat:
+            row["georeference"] = {"type": "Point", "coordinates": list(lonlat)}
+        return normalize_record(src, row)
+
+    recs = [rec("240 GREENWICH ST", "10286"),                       # no point, City knows it
+            rec("PIER 83 WEST 42ND ST", "10036"),                   # no point, City does not
+            rec("ELLIS ISLAND", "10004"),                           # City point in no district
+            rec("2638 Delaware Ave", "14216", "Bronx", (-78.87091, 42.95517)),  # really in Buffalo
+            rec("73 WARREN ST", "10007", lonlat=(-74.01011, 40.71513))]         # fine as it is
+    left, stats = build.place_without_point(con, recs, _Pad())
+    assert recs[0]["geocoded"] and (recs[0]["lon"], recs[0]["lat"]) == (-74.01216, 40.71448)
+    assert [(r["rid"], r["why"], r["borough"]) for r in left] == [
+        ("PIER 83 WEST 42ND ST", "none", "Manhattan"), ("ELLIS ISLAND", "none", "Manhattan"),
+        ("2638 Delaware Ave", "outside", "Bronx")]
+    assert (recs[4]["lon"], "geocoded" in recs[4]) == (-74.01011, False)
+    assert stats["liquor_active"] == {"no_point": 3, "outside_city": 1, "placed_by_address_file": 1,
+                                      "listed": 3}
+    # Without the address file nothing is placed, and nothing is lost.
+    left, _ = build.place_without_point(con, [rec("240 GREENWICH ST", "10286")], None)
+    assert len(left) == 1

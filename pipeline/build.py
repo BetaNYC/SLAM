@@ -306,6 +306,55 @@ def geocode_addresses(groups: dict[str, dict], offline: bool,
     return geo, stats
 
 
+def place_without_point(con, recs: list[dict], pad: "padmatch.PadIndex | None") -> tuple[list[dict], dict]:
+    """SLA licenses and applications the State gives no usable map point (#92): no
+    `georeference` at all, or one that lands outside the city.
+
+    Each is looked up in the City's address file. A match gives the record the City's point
+    (`geocoded`), and it is placed in a district like any other. A point outside the city is
+    second-guessed only when the ZIP is one the City's file knows, so a Buffalo store filed under
+    Bronx County stays outside the city. Returns (records still without a place, stats); each of
+    those carries `why`: "none" (no point) or "outside". They are listed, never dropped.
+    Needs `districts_all` and `districts_sp` (spatial.load_districts)."""
+    lic = {str(i): r for i, r in enumerate(recs) if r["source"] in SLA_LICENSE["fields"]}
+    con.execute("CREATE OR REPLACE TEMP TABLE _lic (id VARCHAR, lon DOUBLE, lat DOUBLE)")
+    pts = [[i, r["lon"], r["lat"]] for i, r in lic.items() if r["lon"] is not None]
+    if pts:
+        con.executemany("INSERT INTO _lic VALUES (?, ?, ?)", pts)
+    # In no district by simple containment, then not even near one (piers, shoreline).
+    off = con.execute("""SELECT id, lon, lat FROM _lic l WHERE NOT EXISTS (
+        SELECT 1 FROM districts_all d WHERE ST_Contains(d.geom, ST_Point(l.lon, l.lat)))""").fetchall()
+    near = spatial.districts_near(con, off, dmod.BOUNDARY_CANDIDATE_FT)
+    outside = {i for i, _, _ in off if i not in near}
+    todo, hits = [], {}
+    for i, r in lic.items():
+        if r["lon"] is not None and i not in outside:
+            continue
+        boro = padmatch.BORO_DIGIT.get(r["county"].upper())
+        todo.append((i, r, boro))
+        if pad and boro and (i not in outside or (r.get("zip") or "")[:5] in pad.zip_boro):
+            hits[i] = pad.lookup(r.get("street"), boro, r.get("zip"))
+    # A City point off every district (Ellis Island, 833 ft out) would drop the license again, so it does not count.
+    on_map = spatial.districts_near(con, [(i, h["lon"], h["lat"]) for i, h in hits.items() if h],
+                                    dmod.BOUNDARY_FT)
+    left, stats = [], {k: {"no_point": 0, "outside_city": 0, "placed_by_address_file": 0, "listed": 0}
+                       for k in SLA_LICENSE["fields"]}
+    for i, r, boro in todo:
+        why = "outside" if i in outside else "none"
+        st = stats[r["source"]]
+        st["outside_city" if why == "outside" else "no_point"] += 1
+        if i in on_map:
+            r["lon"], r["lat"], r["geocoded"] = hits[i]["lon"], hits[i]["lat"], True
+            st["placed_by_address_file"] += 1
+        else:
+            r["why"] = why
+            r["borough"] = dmod.BOROUGHS[int(boro)] if boro else r["county"]
+            left.append(r)
+            st["listed"] += 1
+    log("licenses_without_point", **stats)
+    return left, stats
+
+
 # ------------------------------------------------------------------ main
 
 
@@ -443,6 +492,9 @@ def main(argv=None) -> int:
     spatial.load_districts(con, dgeo_all["features"], dmod.slug)
     con.execute("CREATE TABLE districts AS SELECT * FROM districts_all WHERE slug IN "
                 + _sql_list(DISTRICTS))
+    pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
+    pad = padmatch.PadIndex(pad_pq) if pad_pq else None
+    no_place, no_place_stats = place_without_point(con, recs, pad)
 
     con.execute("CREATE TABLE recs (i INT, lon DOUBLE, lat DOUBLE)")
     con.executemany("INSERT INTO recs VALUES (?, ?, ?)",
@@ -479,8 +531,6 @@ def main(argv=None) -> int:
 
     # ---- addresses: group by street + ZIP, geocode each group once, key pages on BIN (#59)
     groups = group_addresses(inside)
-    pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
-    pad = padmatch.PadIndex(pad_pq) if pad_pq else None
     cand_gids = {gid for gid, g in groups.items() if all(r.get("candidate") for r in g["records"])}
     addr_geo, addr_geo_stats = geocode_addresses(
         {k: g for k, g in groups.items() if k not in cand_gids}, args.offline, pad, DREG)
@@ -714,9 +764,10 @@ def main(argv=None) -> int:
     # Restaurants the board filter missed: other boards (or none) whose point is inside.
     seen_missed = set()
     con.execute("CREATE TABLE rbox (camis VARCHAR, lon DOUBLE, lat DOUBLE)")
-    con.executemany("INSERT INTO rbox VALUES (?, ?, ?)",
-                    [[b["camis"], float(b["longitude"]), float(b["latitude"])] for b in rest_bbox
-                     if b.get("latitude") and b.get("longitude") and float(b["latitude"])])
+    rbox = [[b["camis"], float(b["longitude"]), float(b["latitude"])] for b in rest_bbox
+            if b.get("latitude") and b.get("longitude") and float(b["latitude"])]
+    if rbox:  # empty once every district is built: no other board is left to miss
+        con.executemany("INSERT INTO rbox VALUES (?, ?, ?)", rbox)
     for camis, slug in con.execute("""
         SELECT b.camis, d.slug FROM rbox b JOIN districts d ON ST_Contains(d.geom, ST_Point(b.lon, b.lat))
     """).fetchall():
@@ -811,10 +862,13 @@ def main(argv=None) -> int:
         return (lon is not None and license_box[0] <= lon <= license_box[2]
                 and license_box[1] <= lat <= license_box[3])
 
+    city_placed = {r["rid"]: (r["lon"], r["lat"]) for r in recs
+                   if r["source"] == "liquor_active" and r.get("geocoded")}
     for row in raw["liquor_active"] + extra_liq:
         if not is_on_premises_liquor(row.get("type"), row.get("class")):
             continue
         r = normalize_record(lsrc, row)
+        r["lon"], r["lat"] = city_placed.get(r["rid"], (r["lon"], r["lat"]))
         page = addrs.get(aid_remap.get(r["aid"], r["aid"]))
         on_page = bool(page and page["point"]["source"] == "geosearch" and page["lon"] is not None
                        and page["point"].get("matched_by") != "pad-nearest")
@@ -946,6 +1000,13 @@ def main(argv=None) -> int:
         dest = CACHE / "orphaned" / started.strftime("%Y%m%dT%H%M%S")
         dest.mkdir(parents=True, exist_ok=True)
         old_sw.replace(dest / old_sw.name)
+
+    # Licenses no district can list, because nothing says where they are (#92). `aid` is left out:
+    # they have no address page.
+    write_json(OUT / "no-location.json", {"rows": [
+        {**{k: v for k, v in slim(r).items() if k not in ("aid", "lon", "lat")},
+         "why": r["why"], "borough": r["borough"]}
+        for r in sorted(no_place, key=lambda r: (r["borough"], r["street"].upper(), r["name"], r["rid"]))]})
 
     write_json(OUT / "districts.geojson", {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": f["geometry"],
@@ -1093,6 +1154,8 @@ def main(argv=None) -> int:
             "not_yet_inspected_rule": "inspection_date 1900-01-01 (dataset column description)",
         },
         "sla_license": {**SLA_LICENSE, "lamp_query": lamp_query},
+        "no_location": {"stats": no_place_stats, "active_by_borough": dict(collections.Counter(
+            r["borough"] for r in no_place if r["source"] == "liquor_active" and r["why"] == "none"))},
         "schools_worship": {
             "rules": SLA_RULES,
             "cannabis_rules": CANNABIS_RULES,
@@ -1164,6 +1227,7 @@ def main(argv=None) -> int:
         print(f"  {row}")
     print(f"addresses: {len(index)}  nearby pairs (<= {NEARBY_M} m): {len(near)}")
     print(f"cannabis licenses deduped vs retail: {dup_dropped}; geocode: {geo_stats}")
+    print(f"licenses with no usable State point: {no_place_stats}")
     print(f"dining out: City board vs DuckDB point-in-polygon agree {do_agree}/{do_total}")
     print(f"311 since {COMPLAINTS_311_START} (through {c_through}): fetched {len(c311)}, "
           f"no point {c_nopoint}, outside both polygons {c_outside}; 311 community_board vs "

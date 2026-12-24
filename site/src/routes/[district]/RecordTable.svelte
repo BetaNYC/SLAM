@@ -2,7 +2,7 @@
 	import { scrollRegion } from '#lib/scrollRegion.js';
 	import { resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
-	import { addressLine, lampUrl, lampRecordUrl, statusLabel } from '#lib/format.js';
+	import { addressLine, CITY_PLACED, lampUrl, lampRecordUrl, statusLabel } from '#lib/format.js';
 
 	/** `lampLevel` set = SLA liquor rows (#63): show the license ID and a LAMP link.
 	 * @type {{rows: any[], caption: string, showClass?: boolean, empty?: string, lampLevel?: number, lampQuery?: any}} */
@@ -37,7 +37,7 @@
 						{#if r.aid}<a href={addressHref(r.aid)}>{addressLine(r)}</a>{:else}{addressLine(
 								r
 							)}{/if}
-						{#if !r.lon}<br /><span class="muted">(not mapped)</span>{/if}
+						{#if !r.lon}<br /><span class="muted">(not mapped)</span>{:else if sla && r.geocoded}<br /><span class="muted">{CITY_PLACED}</span>{/if}
 					</td>
 					<td>{r.type}{#if sla}<br /><span class="muted">Type {r.ltype ?? '?'} · Class {r.lclass ?? '?'}</span>{:else if showClass && r.cls && r.cls !== '/'}<br /><span class="muted">{r.cls}</span>{/if}</td>
 					<td>{statusLabel(r)}{#if r.operational}<br /><span class="muted">{r.operational}</span>{/if}</td>
