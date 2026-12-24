@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-24: All of Manhattan is in SLAM
+
+- **Tags:** Data, Site, Correction
+- **What changed:** SLAM now covers all 12 Manhattan community districts and Central Park. Before, it had only Manhattan 1 and 6. Brooklyn 1, 4 and 9 and Bronx 2 are still here, and the rest of the city comes next, one borough at a time. The home page now lists districts by borough. Parks and airports that are in no community district go by City Planning's own names, such as Central Park. We also fixed two mistakes. The State's map puts some licenses far from their real address, so 15 addresses would have been listed in the wrong district; when the City's address point is more than 500 feet from that district, SLAM now goes by the City's point. And a license the State lists twice is shown once.
+- **If you used the old numbers:** Two Midtown addresses, 7 West 51st Street and 127 West 28th Street, are no longer listed in Manhattan 1. Addresses on a district line now bring all their 311 complaints and outdoor dining with them, so counts went up where a neighboring district was added: 311 complaints since 2022 went from 5,732 to 5,908 in Manhattan 1 and from 4,875 to 5,418 in Manhattan 6. An address on a line is counted in both districts, so do not add districts together to get a borough total.
+- **More detail:** [Issue 92](https://github.com/BetaNYC/SLAM/issues/92)
+
 ## 2026-12-24: Address pages are grouped by place
 
 - **Tags:** Site, Correction

@@ -3,7 +3,7 @@
     uv run python build.py            # fetch live, build site/static/data/
     uv run python build.py --offline  # rebuild from .cache/raw (no network)
 
-Fetches NYC + NYS open data for the districts in sources.DISTRICTS (today the two pilots),
+Fetches NYC + NYS open data for the districts in sources.DISTRICTS,
 assigns points to districts with DuckDB spatial (an address on a district line is listed in
 every district it touches, #88), groups records by address, finds what is nearby,
 and writes static JSON/GeoJSON for the SvelteKit site. Safe to re-run: every
@@ -66,6 +66,7 @@ from slam_pipeline.transform import (
     verify_lamp_layers,
     check_columns,
     check_rows,
+    drop_repeats,
     count_by_type,
     count_by_type_year,
     events_for_district,
@@ -422,8 +423,12 @@ def main(argv=None) -> int:
         if s.key == "complaints_311" and not args.offline and rows:
             rows = top_up_311(s, where, rows)
         check_rows(s.key, rows, REQUIRED_IN_ROWS[s.key])
-        raw[s.key] = rows
         log("fetched", source=s.key, rows=len(rows))
+        if s.key.startswith(("liquor_", "cannabis_")):  # `order` is the license ID in all five
+            n, rows = len(rows), drop_repeats(rows, s.order)
+            if n > len(rows):
+                log("repeated_rows_dropped", source=s.key, rows=n - len(rows))
+        raw[s.key] = rows
 
     # DOHMH agreement check (#61): every restaurant point inside the two districts' bounding
     # box whose community_board is NOT one of ours. Point-in-polygon below tells how many of
@@ -548,12 +553,14 @@ def main(argv=None) -> int:
     city_pts = [(a["id"], a["lon"], a["lat"]) for a in addrs.values()
                 if a["point"]["source"] == "geosearch" and a["lon"] is not None
                 and a["point"].get("matched_by") != "pad-nearest"]
-    line_near = spatial.districts_near(con, city_pts, dmod.BOUNDARY_FT)
+    close = spatial.districts_near(con, city_pts, dmod.BOUNDARY_CANDIDATE_FT)
+    line_near = {pid: [(s, ft) for s, ft in ds if ft <= dmod.BOUNDARY_FT] for pid, ds in close.items()}
     line_stats = {"boundary_ft": dmod.BOUNDARY_FT, "candidate_ft": dmod.BOUNDARY_CANDIDATE_FT,
                   "candidate_records": sum(1 for r in inside if r.get("candidate")),
                   "candidate_addresses": len(cand_gids), "candidate_geocode": cand_geo_stats,
                   "candidate_pages_kept": 0, "candidate_pages_dropped": 0,
                   "pages_on_a_line": 0, "pages_listed_in_two_or_more": 0, "on_a_line": [],
+                  "far_from_state_point": [],
                   "rule": f"an address whose City point is within {dmod.BOUNDARY_FT:g} ft of a "
                           "district's line is listed in every district on that line that SLAM "
                           "builds; records outside every built district but within "
@@ -564,7 +571,10 @@ def main(argv=None) -> int:
         a = addrs[pid]
         published = [s for s, _ in collections.Counter(
             r["district"] for r in a["records"] if not r.get("candidate")).most_common()]
-        pl = dmod.place_on_lines(line_near.get(pid, []), published, DISTRICTS, DREG)
+        pl = dmod.place_on_lines(line_near.get(pid, []), published, DISTRICTS, DREG,
+                                 {s for s, _ in close[pid]} if pid in close else None)
+        if gone := [s for s in published if s not in pl["listed_in"]]:
+            line_stats["far_from_state_point"].append(f"{pid} {a['street']}: {gone} -> {pl['listed_in']}")
         if not pl["listed_in"]:
             line_stats["candidate_pages_dropped"] += 1
             del addrs[pid]

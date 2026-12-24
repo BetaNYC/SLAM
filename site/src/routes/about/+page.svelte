@@ -8,7 +8,7 @@
 	const m = $derived(data.manifest);
 	const sla = $derived(m.sla_license);
 	const c311 = $derived(m.complaints_311);
-	const districts = $derived(Object.values(m.districts).map((/** @type {any} */ d) => d.label));
+	const nDistricts = $derived(Object.values(m.districts).filter((/** @type {any} */ d) => !d.jia).length);
 
 	/** What each dataset is used for on this site. Keys match pipeline/slam_pipeline/sources.py. */
 	/** @type {Record<string, string>} */
@@ -59,8 +59,9 @@
 	<h2 id="data-h">Where the data comes from</h2>
 	<p>
 		Data last updated <time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>. 311
-		complaints run from {c311.start} through {c311.through}. This prototype covers
-		{districts.join(' and ')}.
+		complaints run from {c311.start} through {c311.through}. SLAM covers
+		{nDistricts} of the City's 59 community districts so far. They are listed on the
+		<a href={resolve('/', {})}>Districts</a> page.
 	</p>
 	<p>
 		SLAM shows facts as the City and State publish them. It does not decide whether a law or rule
@@ -207,11 +208,11 @@
 		data.ny.gov, places each record in today's community district lines, and saves it as web pages
 		and data files. It is hosted on GitHub Pages and is rebuilt from open data each time it is published. It is also rebuilt every night. It brings back
 		what boards used in the first SLAM (<a href={issue(58)}>#58</a>). It is a prototype: it is live
-		at slam.beta.nyc, and we are testing it with six districts: Manhattan Community Districts 1 and 6, Bronx Community
-		District 2, and Brooklyn Community Districts 1, 4 and 9. An address on a district line is listed in both districts
+		at slam.beta.nyc. We tested it with six districts first, and since December 2026 we are adding the rest of
+		the city one borough at a time (<a href={issue(92)}>#92</a>). An address on a district line is listed in both districts
 		(<a href={issue(88)}>#88</a>), and the pipeline knows the 12 Joint Interest Areas, the parks and
-		airports outside every community district, so each can be listed as its own district when SLAM
-		covers the whole city (<a href={issue(87)}>#87</a>, <a href={issue(93)}>#93</a>).
+		airports outside every community district, so each is listed as its own district when SLAM
+		reaches its borough (<a href={issue(87)}>#87</a>, <a href={issue(93)}>#93</a>).
 	</p>
 </section>
 

@@ -42,6 +42,20 @@ def check_rows(source_key: str, rows: list[dict], required: list[str]) -> None:
                           f"{missing}")
 
 
+def drop_repeats(rows: list[dict], id_field: str) -> list[dict]:
+    """Drop a license row that says nothing its twin does not: same ID, and every field it has is
+    the same in the other row. On 2026-12-24 SLA's active list had 0370-24-131229-01 (355 W 52nd St)
+    twice, once without its parent license. Rows that disagree are both kept, as published."""
+    by_id: dict = {}
+    for r in rows:
+        twins = by_id.setdefault(r.get(id_field), [])
+        if r.get(id_field) and any(r.items() <= t.items() for t in twins):
+            continue
+        twins[:] = [t for t in twins if not (r.get(id_field) and t.items() <= r.items())] + [r]
+    kept = {id(r) for twins in by_id.values() for r in twins}
+    return [r for r in rows if id(r) in kept]
+
+
 # ---------------------------------------------------------------- addresses
 
 _SUFFIX = {

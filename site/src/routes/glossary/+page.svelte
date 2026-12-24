@@ -80,7 +80,7 @@
 			records, its dots on the map and the district counts include it in each of those districts.
 			The distance is {m.district_lines?.boundary_ft ?? 100} feet, not just half a street, because the
 			City's point sits inside the lot, not at the curb: 906 Broadway in Brooklyn, on the line between
-			CD 3 and CD 4, is 92 feet from the CD 4 line. This prototype covers only some districts, so a page
+			CD 3 and CD 4, is 92 feet from the CD 4 line. SLAM does not cover the whole city yet, so a page
 			can name a district on the line that SLAM does not show yet.
 		</dd>
 
@@ -90,7 +90,7 @@
 			community districts and {m.citywide_districts?.joint_interest_areas ?? 12} Joint Interest Areas:
 			large parks, airports and similar places that are not part of any community district and have no
 			community board of their own. They are numbered like districts, with a number above the borough's
-			highest district (for example 164 in Manhattan and 355 in Brooklyn). SLAM lists each one as its
+			highest district (for example 164 is Central Park and 355 is Prospect Park). SLAM lists each one as its
 			own district, the way BetaNYC's BoardStat does. Airport bars and park concessions can hold liquor
 			licenses.
 		</dd>

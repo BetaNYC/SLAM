@@ -85,15 +85,14 @@ test('an address that is not measured never says "None" about what is around it'
 	assert.equal(t.split('ft Not measured').length - 1, 2, 'both distance answers at the top');
 });
 
-test('across the district line: 75 Varick St is around 200 Hudson St, with no link to a page', { skip: !manifest.nearby_ft }, async () => {
-	const a = readAddress('1002854');
-	const p = a.nearby.find((/** @type {any} */ n) => n.street === '75 VARICK ST');
-	assert.ok(p && p.id === '' && p.records.length);
-	// The same place in the 500 ft liquor list is the same distance away.
-	assert.ok(a.sw.liq.rows.filter((/** @type {any} */ r) => r.street.startsWith('75 VARICK')).every((/** @type {any} */ r) => r.ft === p.ft));
+test('across the line of a district SLAM does not cover, licenses are listed with no link to a page', { skip: !manifest.nearby_ft }, async () => {
+	// Any address by such a line, not a fixed one: districts are added borough by borough (#92).
+	const a = ids.map(readAddress).find((x) => x.near_unbuilt.length === 1 && x.near_unbuilt[0].all_licenses && x.nearby.some((/** @type {any} */ n) => n.id === ''));
+	const p = a.nearby.find((/** @type {any} */ n) => n.id === '');
+	assert.ok(p.records.length);
 	const html = await renderAddress(a);
-	assert.doesNotMatch(html, /<a [^>]*>75 VARICK ST/);
-	assert.match(await text(a), /Manhattan Community District 2, which SLAM does not cover yet\. Liquor and cannabis licenses there are listed below\. Outdoor dining and 311 complaints there are left out\./);
+	assert.ok(html.includes(p.street) && !html.includes(`>${p.street}</a>`), p.street);
+	assert.match(await text(a), /Community District \d+, which SLAM does not cover yet\. Liquor and cannabis licenses there are listed below\. Outdoor dining and 311 complaints there are left out\./);
 	// Bushwick next to Queens: SLAM pulls only active liquor licenses there.
 	const q = ids.map(readAddress).find((x) => x.near_unbuilt.some((/** @type {any} */ d) => !d.all_licenses));
 	assert.match(await text(q), /Queens Community District \d+, which SLAM does not cover yet\. Active liquor licenses there are listed below\. Pending and old/);

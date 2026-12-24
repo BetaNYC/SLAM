@@ -23,13 +23,14 @@ from slam_pipeline import districts as _districts
 NYC = "data.cityofnewyork.us"
 NYS = "data.ny.gov"
 
-# The districts SLAM builds today: the two pilots (101, 304), plus boards added on request
-# in November 2026: BK 9 (#124); BK 1, MN 6, BX 2 (#126). Since 2026-12-23 the plan is all 59
-# districts and the 12 Joint Interest Areas, one borough at a time (#92). `boro_cd` is the field on NYC 5crt-au7u.
-# Every entry comes from districts.info(), so a Joint Interest Area (#87) is added the same way
-# as a community district: put its boro_cd in PILOT_BORO_CDS.
-PILOT_BORO_CDS = (101, 106, 202, 301, 304, 309)
-DISTRICTS = {_districts.slug(c): _districts.info(c) for c in PILOT_BORO_CDS}
+# The districts SLAM builds today. The plan since 2026-12-23 is all 59 community districts and the
+# 12 Joint Interest Areas, one borough at a time (#92): all of Manhattan (12 districts and Central
+# Park, JIA 164) since 2026-12-24, plus the boards added on request in November 2026: BX 2, BK 1
+# (#126), BK 4 (a pilot), BK 9 (#124). `boro_cd` is the field on NYC 5crt-au7u. Every entry comes
+# from districts.info(), so a Joint Interest Area (#87) is added the same way as a community
+# district: put its boro_cd here.
+BUILT_BORO_CDS = (*range(101, 113), 164, 202, 301, 304, 309)
+DISTRICTS = {_districts.slug(c): _districts.info(c) for c in BUILT_BORO_CDS}
 
 DISTRICT_SOURCE = {
     "key": "districts",
@@ -302,7 +303,7 @@ SOURCES: list[Source] = [
         order="uid",
         lat_lon=("latitude", "longitude"),
         bbox=("latitude", "longitude"),
-        notes="School facilities in and within SW_BUFFER_FT of the two districts.",
+        notes="School facilities in and within SW_BUFFER_FT of the built districts.",
     ),
     Source(
         key="worship",
@@ -318,7 +319,7 @@ SOURCES: list[Source] = [
         order="bbl",
         lat_lon=("latitude", "longitude"),
         bbox=("latitude", "longitude"),
-        notes="Tax lots with a house-of-worship building class, in and near the two districts.",
+        notes="Tax lots with a house-of-worship building class, in and near the built districts.",
     ),
 ]
 

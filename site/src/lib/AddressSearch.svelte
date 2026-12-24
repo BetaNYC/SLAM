@@ -121,7 +121,7 @@
 						href: `${resolve('/[district]/map', { district: slug })}/?${new URLSearchParams({ lon: s.lon.toFixed(6), lat: s.lat.toFixed(6) })}`,
 						linkText: 'See this spot on the map'
 					}
-				: { text: `Nothing on file here yet for ${s.label}. This prototype covers only Manhattan Community District 1 and Brooklyn Community District 4.` };
+				: { text: `Nothing on file here yet for ${s.label}. SLAM does not cover this part of the city yet.` };
 		}
 	}
 

@@ -33,6 +33,14 @@ BORO_ABBR = {1: "MN", 2: "BX", 3: "BK", 4: "QN", 5: "SI"}
 # above it is a Joint Interest Area.
 MAX_CD = {1: 12, 2: 12, 3: 18, 4: 14, 5: 3}
 COMMUNITY_DISTRICTS = sum(MAX_CD.values())  # 59
+# Joint Interest Area names, from City Planning's "PLUTO DATA DICTIONARY August 2026 (26v2)", field
+# COMMUNITY DISTRICT, read 2026-12-24 from
+# https://s-media.nyc.gov/agencies/dcp/assets/files/pdf/data-tools/bytes/pluto_datadictionary.pdf
+JIA_NAMES = {164: "Central Park", 226: "Van Cortlandt Park", 227: "Bronx Park",
+             228: "Pelham Bay Park", 355: "Prospect Park", 356: "Gateway National Recreation Area",
+             480: "LaGuardia Airport", 481: "Flushing Meadow/Corona Park", 482: "Forest Park",
+             483: "JFK International Airport", 484: "Gateway National Recreation Area",
+             595: "Gateway National Recreation Area"}
 
 # ---- Addresses on a district line (#88)
 # District lines mostly run down the middle of a street, so a building on a boundary street
@@ -84,12 +92,14 @@ def info(boro_cd) -> dict:
 
     cb is the last two digits of boro_cd: the community board number for a community district,
     and the number 311 and street events use for a Joint Interest Area, which has no board.
-    `name` is the short form used inside a sentence: 'CD 4' or 'Joint Interest Area 355'."""
+    `name` is the short form used inside a sentence: 'CD 4' or 'Prospect Park'. The label keeps the
+    borough, because three areas share the name Gateway National Recreation Area."""
     boro, num = split(boro_cd)
     borough = BOROUGHS[boro]
     if is_jia(boro_cd):
-        name = f"Joint Interest Area {int(boro_cd)}"
-        return {"boro_cd": int(boro_cd), "label": f"{borough} {name}", "name": name,
+        name = JIA_NAMES[int(boro_cd)]
+        return {"boro_cd": int(boro_cd), "name": name,
+                "label": f"{name}, {borough} (Joint Interest Area {int(boro_cd)})",
                 "short": f"{BORO_ABBR[boro]} JIA {int(boro_cd)}", "borough": borough,
                 "cb": num, "jia": True}
     return {"boro_cd": int(boro_cd), "label": f"{borough} Community District {num}",
@@ -133,15 +143,20 @@ def line_note(slugs: list[str], reg: dict[str, dict]) -> str:
 
 
 def place_on_lines(near: list[tuple[str, float]], published: list[str], built,
-                   reg: dict[str, dict]) -> dict:
+                   reg: dict[str, dict], close=None) -> dict:
     """Which built districts list an address, and the note when it is on a line.
 
     near: every district within BOUNDARY_FT of the address's City point, [(slug, ft)] (empty
     when the address has no City point). published: the built districts its records were
-    placed in by their own points, most records first (the data as published). Returns
+    placed in by their own points, most records first (the data as published). close: every
+    district within BOUNDARY_CANDIDATE_FT of the City point. A published district not in it is
+    dropped when the City point is in or on the line of one we build: SLA's point for 2 Avenue of
+    the Americas (CD 1) is about 2 miles away, in CD 5 (#92). Returns
     {"listed_in": built slugs, records' districts first; "line": every district on the line,
     built or not, by number ([] when not on a line); "note": line_note() or None}."""
     listed = list(dict.fromkeys(published))
+    if close is not None and any(s in built for s, _ in near):
+        listed = [s for s in listed if s in close]
     listed += [s for s, _ in near if s in built and s not in listed]
     line = sorted({s for s, _ in near}, key=lambda s: reg[s]["boro_cd"]) if len(near) > 1 else []
     return {"listed_in": listed, "line": line, "note": line_note(line, reg) if line else None}
