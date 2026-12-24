@@ -94,7 +94,8 @@ test('page points: GeoSearch when matched, records otherwise; far-off pages are 
 	// 377 and 378 Greenwich St shared one SLA point; now about 53 m (174 ft) apart.
 	const a = JSON.parse(readFileSync('static/data/address/1087575.json', 'utf8'));
 	const near = a.nearby.find((/** @type {any} */ n) => n.id === '1083705');
-	assert.ok(near && near.m > 40 && near.m < 65, String(near?.m));
+	const ft = near?.ft ?? near?.m * 3.28084; // meters in data built before #148
+	assert.ok(near && ft > 131 && ft < 213, String(ft));
 	// 7 WEST 51ST ST: GeoSearch puts it in Midtown, outside every built district. Kept as published.
 	// Whether it is measured depends on the pulled area: with MN CD 6 built (#126) the area reaches
 	// Midtown. When it is not measured, it carries no proximity facts.

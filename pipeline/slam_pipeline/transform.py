@@ -217,6 +217,8 @@ def normalize_record(src: Source, row: dict) -> dict:
         raise ValueError(f"no normalizer for {k}")
     if k in SLA_LICENSE["fields"]:
         rec.update(sla_record_extras(k, row), county=row.get("premises_county") or row.get("premisescounty"))
+    elif k in ("cannabis_retail", "cannabis_license"):
+        rec["county"] = row.get("physical_county") or row.get("county")
     rec = {kk: _clean(v) for kk, v in rec.items()}
     rec["source"] = k
     rec["name"] = rec.get("dba") or rec.get("legal_name") or "(no name)"

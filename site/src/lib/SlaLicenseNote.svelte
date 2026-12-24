@@ -46,7 +46,7 @@
 		pins were within about 200 ft of the City's point when we checked on 2026-11-05.) It opens a map location, not the license record. LAMP
 		first shows a welcome box; close it. LAMP places each license at its own point, which can differ
 		from the link's center. Against SLA's open-data points (2026-11-04), most LAMP pins were within about
-		13 m, but 145 of 2,344 were more than 50 m away; against the City's address point we have checked
+		43 ft, but 145 of 2,344 were more than 164 ft away; against the City's address point we have checked
 		only four Queens licenses (2026-11-05), whose LAMP pins were 92 to 203 ft away. LAMP shows no pin
 		for "Additional Bar" permits. Check that the pin you
 		click has the same license ID. When we checked

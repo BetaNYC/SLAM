@@ -5,7 +5,7 @@
 	import { asset, resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
-	import { loadAddress, readAddressQuery } from '#lib/addressPage.js';
+	import { loadAddress, readAddressQuery, validId } from '#lib/addressPage.js';
 	import AddressView from './AddressView.svelte';
 
 	/** @type {{data: any}} */
@@ -19,24 +19,25 @@
 		mounted = true;
 	});
 	const query = $derived(mounted ? readAddressQuery(page.url.searchParams) : null);
+	const raw = $derived(query?.raw); // only a new address loads again, not a link to a part of this page (#148)
 
 	/** @typedef {{kind: 'loading'} | {kind: 'none'} | {kind: 'missing', id: string} | {kind: 'error', message: string} | {kind: 'ok', a: any}} View */
 	let view = $state(/** @type {View} */ ({ kind: 'loading' }));
 	let attempt = $state(0);
 
 	$effect(() => {
-		const q = query;
+		const want = raw;
 		void attempt;
-		if (!q) return;
-		if (!q.raw) {
+		if (want === undefined) return;
+		if (!want) {
 			view = { kind: 'none' };
 			return;
 		}
 		let stale = false;
 		view = { kind: 'loading' };
-		loadAddress(fetch, q.id, (p) => asset(/** @type {any} */ (p))).then(async (r) => {
+		loadAddress(fetch, validId(want), (p) => asset(/** @type {any} */ (p))).then(async (r) => {
 			if (stale) return;
-			view = r.kind === 'missing' ? { kind: 'missing', id: q.raw } : r;
+			view = r.kind === 'missing' ? { kind: 'missing', id: want } : r;
 			// A shared link to a section (#health, #sw, ...) can only scroll once the section exists.
 			if (r.kind !== 'ok') return;
 			await tick();
@@ -48,8 +49,10 @@
 					target = null; // a malformed #hash: ignore it (code review nit 4)
 				}
 			}
-			if (target) target.scrollIntoView();
-			else {
+			if (target) {
+				target.closest('details')?.setAttribute('open', ''); // a link to a folded part (#148)
+				target.scrollIntoView();
+			} else {
 				// Tell screen-reader users the address has loaded (code review nit 6).
 				const h1 = document.querySelector('main h1');
 				if (h1 instanceof HTMLElement) {

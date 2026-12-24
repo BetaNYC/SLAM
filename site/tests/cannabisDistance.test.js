@@ -29,7 +29,7 @@ test('every address page that shows a distance carries the approximate, not-door
 	let checked = 0;
 	for (const f of pages()) {
 		const html = await renderAddress(JSON.parse(readFileSync(`static/data/address/${f}`, 'utf8')));
-		if (!html.includes('Approx. distance') && !html.includes('id="sw"')) continue;
+		if (!html.includes('id="sw"')) continue;
 		checked++;
 		assert.ok(html.includes('Distances are approximate.') && html.includes('cannot measure door to door'), String(f));
 	}

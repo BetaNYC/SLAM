@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-24: Address pages are grouped by place
+
+- **Tags:** Site, Correction
+- **What changed:** Address pages now open with quick answers, then what is at the address, then what is around it. Old licenses, past health grades and older certificates are one tap away, and the long notes are together at the bottom. Every distance is in feet. "Nearby" is now 500 feet for everything; it was 150 meters, about 492 feet. We also fixed two mistakes. The nearby list left out liquor and cannabis licenses across the line of a district SLAM does not cover yet, such as 75 Varick Street near 200 Hudson Street; now it lists them. Outdoor dining and 311 complaints there are still left out, and the page says so. Five pages were also missing licenses at the same building that the State's map puts somewhere else.
+- **If you used the old numbers:** Counts of nearby 311 complaints can be a little higher, because 500 feet is a little farther. At 32 White Street, Manhattan, the count of other addresses with an on-premises liquor license within about 500 feet went from 18 to 17, because one of them is the same building.
+- **More detail:** [Issue 148](https://github.com/BetaNYC/SLAM/issues/148)
+
 ## 2026-12-23: Which liquor licenses the 200-foot rule is about
 
 - **Tags:** Site, Correction
