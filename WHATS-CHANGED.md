@@ -7,6 +7,12 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-24: Near me: what is around you
+
+- **Tags:** Site
+- **What changed:** The front page and every district map have a "Near me" button. On the front page it shows the community district you are in. On a district map it counts what is within 1,000 feet of you in that district: liquor licenses and applications, cannabis, outdoor dining and 311 complaints, with the closest of each. SLAM asks for your location only when you press the button, once each time. It never saves your location, sends it, or puts it in the link. If you say no, you can still type an address.
+- **More detail:** [Issue 156](https://github.com/BetaNYC/SLAM/issues/156)
+
 ## 2026-12-24: The front page is a map of the whole city
 
 - **Tags:** Site

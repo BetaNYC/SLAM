@@ -10,6 +10,9 @@
 	import { replaceState } from '$app/navigation';
 	import logo from '#lib/assets/betanyc-logo.svg';
 	import AddressSearch from '#lib/AddressSearch.svelte';
+	import NearMe from '#lib/NearMe.svelte';
+	import { cachedLoader } from '#lib/addressSearch.js';
+	import { AIM, FINDING, NOT_KEPT, drawYou, roughWords, whereAmI } from '#lib/nearMe.js';
 	import { fmtStamp } from '#lib/format.js';
 	import { scrollRegion } from '#lib/scrollRegion.js';
 	import { chooseBasemap, grayCityStyle, basemapSwitcher, carryOverlays, basemapNote, FALLBACK_STYLE_URL, LABEL_FONT } from '#lib/basemap.js';
@@ -32,7 +35,9 @@
 	const measure = $derived(MEASURES[k]);
 	/** @type {string | null} */
 	let picked = $state(null);
-	/** The address looked up, if that is how the district was picked. @type {{label: string, lon: number, lat: number, href?: string} | undefined} */
+	/** How the district was picked, if not by name: an address (`label`), or where someone is (`m`, `maybe`: #lib/nearMe.js Here).
+	 * @typedef {{lon: number, lat: number, label?: string, href?: string, m?: number, maybe?: boolean}} Spot */
+	/** @type {Spot | undefined} */
 	let at = $state();
 	const area = $derived(picked ? by[picked] : null);
 	/** @type {number | null} */
@@ -87,6 +92,7 @@
 		});
 		return () => {
 			cancelled = true;
+			ask++;
 			clearTimeout(slow);
 			small.removeEventListener('change', resized);
 			map?.remove();
@@ -127,6 +133,7 @@
 			ready = true;
 			paint();
 			outline();
+			mark();
 			if (picked) show(picked);
 			failed = false;
 			status = 'Map loaded.';
@@ -185,16 +192,25 @@
 		map.fitBounds(bounds(slug ? [shapes[slug]] : Object.values(shapes)), { padding: room(), maxZoom: 13, duration: calm ? 0 : 700 });
 	}
 
-	/** @param {string} slug @param {{label: string, lon: number, lat: number, href?: string}} [spot] */
+	/** The pin on a found address, or the dot where someone is. */
+	function mark() {
+		pin?.remove();
+		pin = null;
+		if (!at || !ready) return;
+		pin = at.m === undefined ? new Marker({ color: '#c2410c' }).setLngLat([at.lon, at.lat]).addTo(map) : drawYou(map, Marker, { ...at, m: at.m });
+	}
+
+	/** @param {string} slug @param {Spot} [spot] */
 	async function choose(slug, spot) {
+		ask++; // a location still on its way must not take this card's place
+		nearSay = '';
 		if (!picked) cameFrom = document.activeElement;
 		picked = slug;
 		at = spot;
 		searchOpen = false; // the card takes its place; the button beside the zoom brings it back
 		if (sheet) panelOpen = false;
 		if (onList) location.hash = '#map';
-		pin?.remove();
-		pin = spot && Marker && ready ? new Marker({ color: '#c2410c' }).setLngLat([spot.lon, spot.lat]).addTo(map) : null;
+		mark();
 		outline();
 		await show(slug);
 		card?.focus({ preventScroll: true });
@@ -203,7 +219,7 @@
 	async function closeCard() {
 		picked = null;
 		at = undefined;
-		pin?.remove();
+		mark();
 		outline();
 		await show(null);
 		const back = /** @type {HTMLElement | null} */ (cameFrom);
@@ -216,7 +232,7 @@
 		if (on && sheet && picked) {
 			picked = null;
 			at = undefined;
-			pin?.remove();
+			mark();
 			outline();
 		}
 		await tick();
@@ -229,6 +245,31 @@
 		await tick();
 		if (on) document.getElementById('addr-search-input')?.focus({ preventScroll: true });
 		else findButton?.focus({ preventScroll: true });
+	}
+
+	/** Counts the taps on Near me: only the last one may answer. */
+	let ask = 0;
+	let nearSay = $state('');
+	const load = cachedLoader((path) => fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
+
+	/** Near me (#156): find someone once and show their district's card. */
+	async function near() {
+		const n = ++ask;
+		const box = async () => {
+			if (!panelOpen) searchOpen = true; // the words and the search box, side by side
+			await tick();
+			document.getElementById('near-me')?.focus({ preventScroll: true });
+		};
+		await box();
+		nearSay = FINDING;
+		try {
+			const here = await whereAmI(load);
+			if (n === ask) choose(here.slug, here);
+		} catch (err) {
+			if (n !== ask) return;
+			await box();
+			nearSay = /** @type {Error} */ (err).message;
+		}
 	}
 
 	/** @param {number} i */
@@ -269,6 +310,7 @@
 
 {#snippet search()}
 	<AddressSearch label="Find an address or neighborhood" placeholder="Like 1650 Bedford Ave" areas={all} onarea={choose} />
+	<NearMe say={nearSay} onclick={near} />
 {/snippet}
 
 {#snippet sources()}
@@ -360,6 +402,7 @@
 					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>
 					{#if mounted && !searchIn && !panelOpen}
 						<button type="button" class="find" bind:this={findButton} aria-label="Find an address or neighborhood" title="Find an address or neighborhood" onclick={() => setSearch(true)}>{@render icon('M16.5 10a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0M15 15l6 6')}</button>
+						<button type="button" class="aim" aria-label="Near me" title="Near me" onclick={near}>{@render icon(AIM)}</button>
 					{/if}
 				</div>
 				{#if searchIn === 'map'}
@@ -372,9 +415,10 @@
 				{#if area}
 					<section class="card" aria-labelledby="card-h" tabindex="-1" bind:this={card}>
 						<button type="button" class="x" aria-label="Close" onclick={closeCard}>{@render icon(X)}</button>
-						{#if at}<p><b>{at.label}</b> is in:</p>{/if}
-						<h2 id="card-h">{area.name}</h2>
+						{#if at?.label}<p><b>{at.label}</b> is in:</p>{/if}
+						<h2 id="card-h">{at?.m === undefined ? '' : `You are ${at.maybe ? 'probably ' : ''}in `}{area.name}</h2>
 						<p>{area.hood}{#if !area.cb}. Not in any community district.{/if}</p>
+						{#if at?.m !== undefined}<p>{roughWords({ m: at.m })} In the whole {area.cb ? 'district' : 'area'}:</p>{/if}
 						<dl>
 							{#each MEASURES as x, i (x.key)}<div><dt>{x.words}</dt><dd>{fmt(area.n[i])}</dd></div>{/each}
 						</dl>
@@ -383,6 +427,7 @@
 							<a href={resolve('/[district]', { district: area.slug })}>See it as a list</a>
 							{#if at?.href}<a href={at.href}>What is at this address</a>{/if}
 						</p>
+						{#if at?.m !== undefined}<p class="kept">{NOT_KEPT}</p>{/if}
 					</section>
 				{/if}
 				{#if !panelOpen}
@@ -484,6 +529,8 @@
 	.app :global(.addr-search) { max-width: none; }
 	.app :global(.addr-search label) { margin-bottom: 4px; padding-right: 40px; font: 700 15px var(--font-head); }
 	.float :global(.addr-search label) { color: var(--blue); }
+	.app :global(.near-me) { margin-top: 8px; }
+	aside :global(.near-me button) { background: #fff; color: var(--blue); }
 	.app :global(.addr-search input) { height: 44px; padding: 0 10px; font-size: 16px; }
 	.app :global(.addr-search ul) { max-height: min(230px, 36dvh); overflow-y: auto; }
 	.app :global(.addr-search li) { display: flex; align-items: center; min-height: 44px; font-size: 14px; }
@@ -498,6 +545,7 @@
 	.go { display: flex; align-items: center; min-height: 44px; padding: 4px 14px; border-radius: 4px; background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; }
 	.card > .more { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 4px 0 -8px; }
 	.more a { display: flex; align-items: center; min-height: 44px; }
+	.card > .kept { margin: 10px 0 0; font-size: 13px; }
 	.open { position: absolute; z-index: 4; right: 10px; bottom: 10px; min-height: 44px; padding: 0 18px; border: 2px solid #fff; border-radius: 22px; background: var(--blue); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
 
 	.strip { position: relative; z-index: 5; display: flex; align-items: center; gap: 8px 24px; min-height: 52px; padding: 8px 76px 8px 14px; border-top: 3px solid var(--blue); background: #fff; }
@@ -564,8 +612,8 @@
 		.row { padding: 6px 12px 0; }
 		.tools { top: 10px; left: auto; right: calc(10px + var(--r)); }
 		.float { top: 10px; left: 10px; right: calc(64px + var(--r)); width: auto; max-width: 340px; }
-		/* Never as tall as the buttons beside it: 3 buttons and their gaps are 164px. */
-		.card { bottom: 64px; right: calc(10px + var(--r)); width: auto; max-width: 360px; max-height: max(100px, min(56%, 100% - 236px)); }
+		/* Never as tall as the buttons beside it: 4 buttons and their gaps are 214px. */
+		.card { bottom: 64px; right: calc(10px + var(--r)); width: auto; max-width: 360px; max-height: max(100px, min(56%, 100% - 286px)); }
 		aside { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: auto; max-height: 50dvh; border: 0; border-top: 3px solid var(--blue); border-radius: 12px 12px 0 0; box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.4); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 		.app:not(.mounted) aside { display: none; }
 		aside { padding-right: calc(14px + var(--r)); }
@@ -578,10 +626,19 @@
 		.strip ul { font-size: 12px; gap: 2px 10px; }
 		.page { padding: 16px calc(12px + var(--r)) 40px 12px; }
 	}
-	/* Short phones: the find button goes beside the +, so an open card cannot cover it. */
-	@media (max-width: 767px) and (max-height: 599px) {
+	/* Shorter phones: find and Near me go beside the zoom buttons, so an open card cannot cover them. */
+	@media (max-width: 767px) and (max-height: 699px) {
 		.tools button { grid-column: 2; }
 		.tools .find { grid-area: 1 / 1; }
+		.tools .aim { grid-area: 2 / 1; }
+		/* Near me sits beside the search box, so the whole city still fits under them. */
+		.float :global(.addr-search input) { width: calc(100% - 116px); }
+		.float :global(.near-me) { margin-top: 4px; }
+		.float :global(.near-me button) { position: absolute; top: 31px; right: 10px; width: 110px; padding: 0; gap: 6px; }
+		.float > p { display: none; }
+		.card { max-height: max(100px, min(56%, 100% - 186px)); }
+	}
+	@media (max-width: 767px) and (max-height: 599px) {
 		/* The key gives its room to an open card, so the card's button shows without scrolling. */
 		.app:has(.card) .strip { display: none; }
 		.card { max-height: max(100px, 100% - 186px); }

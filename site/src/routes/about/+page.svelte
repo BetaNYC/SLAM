@@ -131,6 +131,14 @@
 		If you came from another site, only that site's name is sent, not the page.
 	</p>
 	<p>
+		<strong>"Near me" stays with you.</strong> SLAM asks for your location only when you press
+		"Near me", once each time. The page itself finds your district and counts what is close. SLAM
+		never saves your location, puts it in the link, or sends it to BetaNYC or the visit counter. The
+		page does load your district's files and the street map for the area on screen, so the servers
+		they come from can tell roughly where the map is looking. Your phone or browser may use its own
+		location service to find you.
+	</p>
+	<p>
 		We look at these numbers only in total, to see whether SLAM is useful. More detail is in BetaNYC's
 		<a href="https://www.beta.nyc/privacy-policy/">privacy policy</a>.
 	</p>
