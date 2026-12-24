@@ -36,6 +36,38 @@ for (const [width, height] of SIZES) {
 	});
 }
 
+// iPhone Duo, closed, with Safari's toolbar shrunk: Safari's own buttons cover the page's right 84px.
+test('city map: at 466x678, nothing to tap or read is under Safari\'s own buttons', async ({ browser }, info) => {
+	test.skip(info.project.name !== 'desktop', 'sets its own size');
+	const size = { width: 466, height: 678 };
+	const context = await browser.newContext({ viewport: size, screen: size, hasTouch: true, isMobile: true });
+	const page = await context.newPage();
+	// The tabs and the table scroll sideways inside their own box, so the box is what counts.
+	const under = () =>
+		page.evaluate(() =>
+			[...document.querySelectorAll('.app :is(a, button, select, input, p, h2, h3, li, dd, summary, label, nav, .table-scroll)')]
+				.filter((e) => e.checkVisibility() && !e.closest('.map, .skip, .sr-only') && (e.matches('nav, .table-scroll') || !e.closest('nav, .table-scroll')))
+				.filter((e) => e.getBoundingClientRect().right > innerWidth - 84)
+				.map((e) => `${e.tagName} ${e.className} ${e.textContent?.trim().slice(0, 30)}`)
+		);
+	await page.goto('/');
+	await page.locator('#addr-search-input').waitFor();
+	expect(await under()).toEqual([]);
+	await page.getByRole('button', { name: 'Close search' }).tap();
+	await page.locator('#area').selectOption(d);
+	await expect(page.locator('.card a.go')).toBeInViewport();
+	expect(await under()).toEqual([]);
+	expect(await onTop(page.getByRole('button', FIND))).toBe(true);
+	await page.getByRole('button', { name: 'Map options' }).tap();
+	await page.locator('aside summary').first().tap();
+	expect(await under()).toEqual([]);
+	await page.getByRole('button', { name: 'Close map options' }).tap();
+	await page.locator('#tab-list').tap();
+	await expect(page.locator('#list')).toBeVisible();
+	expect(await under()).toEqual([]);
+	await context.close();
+});
+
 test('city map: the list sorts, keeps the map out of the way, and passes axe with the card and options open', async ({ page }) => {
 	await page.goto('/');
 	await waitForMap(page);

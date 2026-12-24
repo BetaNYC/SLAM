@@ -173,7 +173,8 @@
 	/** Room around what the map shows, for whatever floats over it now. */
 	function room() {
 		if (!sheet) return { top: 110, left: 70, right: 30, bottom: 40 };
-		return { top: (floating?.offsetHeight ?? 0) + 24, left: 14, right: 60, bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.7) };
+		const edge = parseFloat(getComputedStyle(container).getPropertyValue('--r')) || 0; // what Safari's own buttons cover
+		return { top: (floating?.offsetHeight ?? 0) + 24, left: 14, right: 60 + edge, bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.7) };
 	}
 	/** @param {string | null} slug the district to show, or null for the whole city */
 	async function show(slug) {
@@ -433,8 +434,12 @@
 </div>
 
 <style>
-	.app { --h: 32px; position: fixed; inset: 0; height: 100dvh; display: flex; overflow: hidden; background: #fff; font-size: 15px; line-height: 1.4; }
+	.app { --h: 32px; --r: 0px; position: fixed; inset: 0; height: 100dvh; display: flex; overflow: hidden; background: #fff; font-size: 15px; line-height: 1.4; }
 	@media (pointer: coarse) { .app { --h: 44px; } }
+	/* iPhone Duo, closed: when Safari shrinks its toolbar the page gets the whole 466x678 screen, and
+	   Safari's own buttons sit on its right 84px (seen on a real phone, 2026-12-24;
+	   env(safe-area-inset-right) is not reliable there). Only the map runs under them. */
+	@media (device-width: 466px) and (min-width: 450px) and (max-width: 500px) { .app { --r: 84px; } }
 	h1, h2, h3, p { margin: 0; }
 	h1, h2 { color: var(--blue); line-height: 1.25; }
 	button, select { font: inherit; color: inherit; cursor: pointer; }
@@ -469,7 +474,7 @@
 	.stage { position: relative; flex: 1; min-height: 0; isolation: isolate; }
 	.map { position: absolute; inset: 0; background: #e8eef4; font: inherit; }
 	/* Always readable: the credit wraps beside the Map options button. */
-	.map :global(.maplibregl-ctrl-attrib) { max-width: calc(100vw - 170px); font-size: 11px; }
+	.map :global(.maplibregl-ctrl-attrib) { max-width: calc(100vw - 170px - var(--r)); font-size: 11px; }
 	.status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 	.status.shown { z-index: 2; inset: 45% 20px auto; width: auto; height: auto; clip: auto; margin: auto; max-width: 360px; padding: 8px 12px; background: #fff; border-left: 4px solid #b71a03; }
 	.tools { position: absolute; z-index: 3; top: 104px; left: 10px; display: grid; gap: 6px; }
@@ -553,20 +558,25 @@
 	/* Phones: a plain header on top, and the options come up from the bottom, half the screen at most. */
 	@media (max-width: 767px) {
 		.app { flex-direction: column; }
-		header { position: static; border-radius: 0; }
+		header { position: static; border-radius: 0; padding-right: var(--r); }
 		.logo { display: none; }
 		nav a { padding: 0 6px; }
 		.row { padding: 6px 12px 0; }
-		.tools { top: 10px; left: auto; right: 10px; }
-		.float { top: 10px; left: 10px; right: 64px; width: auto; max-width: 340px; }
+		.tools { top: 10px; left: auto; right: calc(10px + var(--r)); }
+		.float { top: 10px; left: 10px; right: calc(64px + var(--r)); width: auto; max-width: 340px; }
 		/* Never as tall as the buttons beside it: 3 buttons and their gaps are 164px. */
-		.card { bottom: 64px; right: 10px; width: auto; max-width: 360px; max-height: max(100px, min(56%, 100% - 236px)); }
+		.card { bottom: 64px; right: calc(10px + var(--r)); width: auto; max-width: 360px; max-height: max(100px, min(56%, 100% - 236px)); }
 		aside { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: auto; max-height: 50dvh; border: 0; border-top: 3px solid var(--blue); border-radius: 12px 12px 0 0; box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.4); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 		.app:not(.mounted) aside { display: none; }
-		.strip { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px 12px max(8px, env(safe-area-inset-bottom)); }
+		aside { padding-right: calc(14px + var(--r)); }
+		.top { margin-right: calc(-14px - var(--r)); padding-right: calc(4px + var(--r)); }
+		.open { right: calc(10px + var(--r)); }
+		.status.shown { right: calc(20px + var(--r)); }
+		.strip { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px calc(12px + var(--r)) max(8px, env(safe-area-inset-bottom)) 12px; }
+		.strip button { right: calc(8px + var(--r)); }
 		.strip p { max-width: none; margin-right: 64px; min-height: 38px; }
 		.strip ul { font-size: 12px; gap: 2px 10px; }
-		.page { padding: 16px 12px 40px; }
+		.page { padding: 16px calc(12px + var(--r)) 40px 12px; }
 	}
 	/* Short phones: the find button goes beside the +, so an open card cannot cover it. */
 	@media (max-width: 767px) and (max-height: 599px) {
