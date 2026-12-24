@@ -1,6 +1,7 @@
 <script>
 	import { fmtStamp } from '#lib/format.js';
 	import DistanceNote from '#lib/DistanceNote.svelte';
+	import { LAW_105, SLA_QA } from '#lib/liquorKind.js';
 
 	/** @type {{data: any}} */
 	let { data } = $props();
@@ -36,6 +37,11 @@
 		{#each rule.related as r, i (r.url)}<a href={r.url}>{r.label}</a>{i < rule.related.length - 1 ? ', ' : '.'}{/each}
 		SLA's own explanation: <a href={rule.sla_guide.url}>{rule.sla_guide.label}</a> ({rule.sla_guide.format}). It is
 		guidance from SLA's Office of Counsel, not the law.
+	</p>
+	<p>
+		<strong>Liquor and wine stores have the same 200-foot rule,</strong> in <a href={LAW_105}>§105(3)(a)</a>. The
+		500-foot rule is only about places that serve liquor. <a href={SLA_QA}>SLA says</a> the 200-foot rule is not
+		about grocery stores or places with only wine or beer.
 	</p>
 	<p>
 		<strong>SLAM does not decide whether a rule applies.</strong> The law has exceptions, for

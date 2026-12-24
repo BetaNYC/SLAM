@@ -4,6 +4,7 @@
 	import { addressHref } from '#lib/addressLink.js';
 	import { mapLinkFor, mapLinkState, mapLinkNote } from '#lib/mapLink.js';
 	import { SOURCE_LABEL, SOURCE_SHORT, SOURCE_COLOR, addressLine, coBisUrl, abcEatsUrl, DOB_NOW_PORTAL, GRADE_LABEL, fmtStamp, SW_KIND, sameStreetLabel, swName, SLA_SOURCES, CITY_PLACED, lampUrl, lampRecordUrl, slaRecordLines, boundariesUrl, statusLabel } from '#lib/format.js';
+	import { liquorKinds, SLA_QA, LAW_105 } from '#lib/liquorKind.js';
 	import SlaLicenseNote from '#lib/SlaLicenseNote.svelte';
 	import DistanceNote from '#lib/DistanceNote.svelte';
 	import CountTable311 from '#lib/CountTable311.svelte';
@@ -39,6 +40,8 @@
 	const near = $derived(a.sw?.near ?? []);
 	const liq = $derived(a.sw?.liq ?? { premises: 0, licenses: 0, rows: [] });
 	const cann = $derived(a.cannabis_sw ?? null);
+	const kinds = $derived(liquorKinds(a.records));
+	const KIND_IS = { yes: 'The 200-foot rule is about this kind of license', no: 'It is not about this kind', unsure: "SLAM can't tell from the State's data" };
 	let liqOpen = $state(false);
 	const rsrc = $derived(m.sources.restaurant_inspections);
 	const cosrc = $derived(m.sources.co_dobnow);
@@ -46,7 +49,8 @@
 	const c311Start = $derived(m.complaints_311.start);
 	// "See on map" (#118): the district map at this address, with the rings that fit its records.
 	const mapHref = $derived(mapLinkFor(a, Object.keys(m.districts), (d) => resolve('/[district]/map', { district: d })));
-	const mapNote = $derived(mapLinkNote(mapLinkState(a).groups));
+	const mapState = $derived(mapLinkState(a));
+	const mapNote = $derived(mapLinkNote(mapState.groups, mapState.on));
 	// On a district line (#88): listed in every district on the line that SLAM covers.
 	const line = $derived(districtLine(a, m.districts));
 	const lineFt = $derived(m.district_lines?.boundary_ft);
@@ -197,6 +201,21 @@
 <p class="muted">"Other religious property" is a tax lot in PLUTO building class M2, M3, M4 or M9 (mission
 	house, parsonage or rectory, convent, miscellaneous). PLUTO does not say it is a place of worship.</p>
 
+{#if kinds.length}
+	<h3 id="sw-kind">Which liquor licenses here the 200-foot rule is about</h3>
+	<ul>
+		{#each kinds as k (k.what)}
+			<li><strong>{KIND_IS[k.is]}:</strong> {k.names.join(', ')} <span class="muted">({k.what})</span></li>
+		{/each}
+	</ul>
+	<p class="muted">
+		Sorted by SLAM from SLA's license class, for active licenses and pending applications. The rule is about
+		<a href={rule.url}>places that serve liquor</a> and <a href={LAW_105}>liquor and wine stores</a>.
+		<a href={SLA_QA}>SLA says</a> it is not about grocery stores or places with only wine or beer.
+		This is about the kind of license, not about this address.
+	</p>
+{/if}
+
 <h3 id="sw-liq">On-premises liquor licenses within about {sw.liquor_count_ft} ft</h3>
 <p>
 	{#if pt.measured === false}Not measured for this address (see the note at the top).{:else}
@@ -261,7 +280,8 @@
 	<h3 id="rule-h">The rules these distances relate to</h3>
 	<p>
 		<a href={rule.url}>{rule.law}</a> sets a 200-foot rule about schools and places of worship and a
-		500-foot rule about three or more existing on-premises licensed premises, measured entrance to entrance. SLAM measures
+		500-foot rule about three or more existing on-premises licensed premises, measured entrance to entrance.
+		<a href={LAW_105}>§105(3)(a)</a> sets the same 200-foot rule for liquor and wine stores. SLAM measures
 		building point to building point, so every distance here is approximate. {#if cann}For cannabis,
 		<a href={sw.cannabis?.rule.url}>Cannabis Law §72(6)</a> sets about {sw.cannabis?.school_ft} ft for
 		schools and {sw.cannabis?.worship_ft} ft for houses of worship, also entrance to entrance.{/if}

@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-23: Which liquor licenses the 200-foot rule is about
+
+- **Tags:** Site, Correction
+- **What changed:** The Glossary said the State's 200-foot school and worship rule is about on-premises licenses, like bars and restaurants. It is also about liquor and wine stores. The Glossary, the rules page and the map's ring labels now say so. Address pages now sort each active or pending liquor license there: the rule is about this kind, it is not (such as a grocery store that sells beer), or SLAM can't tell. The map link on an address page no longer turns on the liquor rings when none of the licenses there are the kind the rule is about.
+- **If you used the old numbers:** No count or distance changed.
+- **More detail:** [Issue 92](https://github.com/BetaNYC/SLAM/issues/92)
+
 ## 2026-12-23: Liquor licenses with no map spot are listed
 
 - **Tags:** Data, Site

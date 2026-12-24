@@ -20,11 +20,11 @@ test('the manifest radii are the laws SLAM quotes: 200 ft liquor, 500 ft cannabi
 
 const shape = (/** @type {any[]} */ specs) => specs.map((r) => [r.k, r.ft, r.laws, ringLine(r)]);
 
-test('liquor toggle: 200 ft around schools and 200 ft around houses of worship, ABC Law §64(7)(a) only', () => {
+test('liquor toggle: 200 ft around schools and 200 ft around houses of worship, ABC Law only', () => {
 	const specs = ringSpecs(FT, { liquor: true, cannabis: false });
 	assert.deepEqual(shape(specs), [
-		['school', 200, ['ABC Law §64(7)(a)'], 'solid line'],
-		['worship', 200, ['ABC Law §64(7)(a)'], 'solid line']
+		['school', 200, ['ABC Law §64(7)(a), §105(3)(a)'], 'solid line'],
+		['worship', 200, ['ABC Law §64(7)(a), §105(3)(a)'], 'solid line']
 	]);
 	assert.deepEqual(specs, groupRingSpecs(FT, 'liquor'));
 	// The liquor 500-ft rule is about licensed premises, not schools: never a ring.
@@ -44,12 +44,12 @@ test('cannabis toggle: 500 ft around schools (§72(6)(a)) and 200 ft around hous
 test('both on: the shared 200 ft worship ring is drawn once and names both laws; schools keep two rings', () => {
 	const specs = ringSpecs(FT, BOTH);
 	assert.deepEqual(shape(specs), [
-		['school', 200, ['ABC Law §64(7)(a)'], 'solid line'],
-		['worship', 200, ['ABC Law §64(7)(a)', 'Cannabis Law §72(6)(b)'], 'solid line with dashes over it'],
+		['school', 200, ['ABC Law §64(7)(a), §105(3)(a)'], 'solid line'],
+		['worship', 200, ['ABC Law §64(7)(a), §105(3)(a)', 'Cannabis Law §72(6)(b)'], 'solid line with dashes over it'],
 		['school', 500, ['Cannabis Law §72(6)(a)'], 'dashed line']
 	]);
 	assert.equal(new Set(specs.map((r) => r.key)).size, specs.length, 'no ring twice');
-	assert.equal(specs[1].label, 'House of worship, about 200 ft: ABC Law §64(7)(a) and Cannabis Law §72(6)(b)');
+	assert.equal(specs[1].label, 'House of worship, about 200 ft: ABC Law §64(7)(a), §105(3)(a) and Cannabis Law §72(6)(b)');
 	assert.deepEqual(specs[1].groups, ['liquor', 'cannabis']);
 	assert.deepEqual(ringSpecs(FT), specs, 'default is both');
 	// On the map: one worship ring feature per house of worship, one label naming both laws.
@@ -129,12 +129,12 @@ test('if a law ever changes a radius, rings split or merge from the manifest, no
 	const ft = { list_ft: 200, cannabis_school_ft: 500, cannabis_worship_ft: 300 };
 	assert.deepEqual(groupRingSpecs(ft, 'cannabis').map((r) => [r.k, r.ft, ringLine(r)]), [['school', 500, 'dashed line'], ['worship', 300, 'dashed line']]);
 	assert.deepEqual(ringSpecs(ft, BOTH).filter((r) => r.k === 'worship').map((r) => [r.ft, r.laws, ringLine(r)]), [
-		[200, ['ABC Law §64(7)(a)'], 'solid line'],
+		[200, ['ABC Law §64(7)(a), §105(3)(a)'], 'solid line'],
 		[300, ['Cannabis Law §72(6)(b)'], 'dashed line']
 	]);
 	assert.equal(ringSharedNote(ringSpecs(ft, BOTH)), '');
 	const merged = ringSpecs({ list_ft: 200, cannabis_school_ft: 200, cannabis_worship_ft: 200 }, BOTH);
-	assert.deepEqual(merged.filter((r) => r.k === 'school').map((r) => [r.laws, ringLine(r)]), [[['ABC Law §64(7)(a)', 'Cannabis Law §72(6)(a)'], 'solid line with dashes over it']]);
+	assert.deepEqual(merged.filter((r) => r.k === 'school').map((r) => [r.laws, ringLine(r)]), [[['ABC Law §64(7)(a), §105(3)(a)', 'Cannabis Law §72(6)(a)'], 'solid line with dashes over it']]);
 	assert.match(ringSharedNote(merged), /schools at about 200 ft and houses of worship at about 200 ft/);
 	// The page servers pass the manifest's radii, so a changed manifest moves every ring.
 	const wide = ringSpecs({ list_ft: 250, cannabis_school_ft: 600, cannabis_worship_ft: 250 }, BOTH);
@@ -182,13 +182,13 @@ test('labels name each ring by distance and law; the map text is short', () => {
 	assert.equal(RING_LAYER_NAME, 'Distance rings (approximate)');
 	const [s200, w200] = ringSpecs(FT, BOTH);
 	const s500 = ringSpecs(FT, BOTH)[2];
-	assert.equal(s200.label, 'School, about 200 ft: ABC Law §64(7)(a)');
+	assert.equal(s200.label, 'School, about 200 ft: ABC Law §64(7)(a), §105(3)(a)');
 	assert.equal(s500.label, 'School, about 500 ft: Cannabis Law §72(6)(a)');
-	assert.equal(w200.label, 'House of worship, about 200 ft: ABC Law §64(7)(a) and Cannabis Law §72(6)(b)');
-	assert.deepEqual(groupRingSpecs(FT, 'liquor').map(ringLegendText), ['School, about 200 ft: ABC Law §64(7)(a) (solid line)', 'House of worship, about 200 ft: ABC Law §64(7)(a) (solid line)']);
+	assert.equal(w200.label, 'House of worship, about 200 ft: ABC Law §64(7)(a), §105(3)(a) and Cannabis Law §72(6)(b)');
+	assert.deepEqual(groupRingSpecs(FT, 'liquor').map(ringLegendText), ['School, about 200 ft: ABC Law §64(7)(a), §105(3)(a) (solid line)', 'House of worship, about 200 ft: ABC Law §64(7)(a), §105(3)(a) (solid line)']);
 	// Was "(solid line)" for the cannabis worship ring: the pattern now follows the law, so every cannabis ring is dashed.
 	assert.deepEqual(groupRingSpecs(FT, 'cannabis').map(ringLegendText), ['School, about 500 ft: Cannabis Law §72(6)(a) (dashed line)', 'House of worship, about 200 ft: Cannabis Law §72(6)(b) (dashed line)']);
-	assert.equal(ringLegendText(w200), 'House of worship, about 200 ft: ABC Law §64(7)(a) and Cannabis Law §72(6)(b) (solid line with dashes over it)');
+	assert.equal(ringLegendText(w200), 'House of worship, about 200 ft: ABC Law §64(7)(a), §105(3)(a) and Cannabis Law §72(6)(b) (solid line with dashes over it)');
 	assert.equal(ringLabel(w200), w200.label);
 	assert.equal(ringMapText(s500), '500 ft · Cannabis §72(6)(a)');
 	assert.equal(ringMapText(w200), '200 ft · ABC §64(7)(a), Cannabis §72(6)(b)');
