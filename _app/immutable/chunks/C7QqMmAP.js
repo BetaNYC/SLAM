@@ -1,0 +1,1 @@
+function e(e,t){if(!e?.line?.note)return null;let n=(e.listed_in??[e.district]).filter(e=>t[e]).map(e=>({slug:e,label:t[e].label})),r=(e.line.districts??[]).filter(e=>!e.built).map(e=>e.label);return{note:e.line.note,listed:n,notBuilt:r}}function t(e){return e.length<3?e.join(` and `):`${e.slice(0,-1).join(`, `)} and ${e[e.length-1]}`}export{t as n,e as t};
