@@ -65,7 +65,7 @@ The site build reads `site/static/data/`, so run the pipeline before the first b
 - **No automated accessibility testing** (#53): no axe in CI, no screen-reader pass. Only checked by eye at 360 px and 1280 px.
 - **Pending cannabis**: there is no pending-applications dataset like SLA's. The closest signal is OCM license rows with `license_status` "In-Process", which are shown in the Cannabis tab.
 - **Street events** (`tvpp-9vvx`) are approved permits only and have **no coordinates**, so they are list-only and not on the map or on address pages. Each row is one occurrence; one permit (`event_id`) can repeat. Sports permits are hidden by default (toggle to show).
-- **Nearby only sees the two districts.** An address near a district edge will not list neighbors across the line.
+- **Nearby is not complete at the edge of what SLAM covers.** Across the line of a district SLAM does not build, licenses are listed but outdoor dining and 311 are not (#148). The address page says so.
 - **Address search gaps** (#59): 144 of 1,302 address keys come back "low confidence" and keep a street + ZIP page (house ranges like `599-603 BUSHWICK AVE`, `AKA` addresses, `ST NICHOLAS` vs GeoSearch's `SAINT NICHOLAS`, half numbers). 2 return nothing. GeoSearch autocomplete ranks citywide with no focus point, so "1 Centre Street" suggests a Bronx address first. 311 complaints still match a page only by street + ZIP key (now remapped to the BIN page); they are not geocoded themselves. The nearest-page fallback (30 m) can land on a neighbor on a dense block; the page says so and gives the distance. No screen-reader pass yet; axe found 0 violations.
 - **Address grouping is a simple normalizer** (uppercase, suffixes, drop unit designators such as `Ste`/`Fl`/`Store`). It will miss some matches and could rarely merge two. Retail-dealer addresses that start with the store name are trimmed only when the name starts with a letter (`7 LEAF CLOVER 132 METROPOLITAN AVE` is left as is).
 - **Geocoding**: 7 of 145 OCM addresses were rejected by the acceptance rule and are unmapped (they still appear in lists marked "not mapped").
@@ -463,7 +463,7 @@ only when a suggestion is picked, and only the ones that pick needs. See "Addres
   **30 m** (`NEAREST_PAGE_M` in `build.py`), and that page says "nearest page on file, about N m away".
   30 m because SLA's points sit about 25 m from PAD's address point (44 Wilson Ave). Otherwise the box
   says "Nothing on file here yet" with a link to the district map centered on that spot
-  (`/<district>/map/?lon=&lat=`, orange marker), or that the spot is outside the two pilot districts.
+  (`/<district>/map/?lon=&lat=`, orange marker), or that SLAM does not cover that part of the city yet.
 - Enter with nothing highlighted runs `/v2/search` on the typed text and takes the top hit.
 - WAI-ARIA combobox (list autocomplete, manual selection): `role=combobox`, `aria-expanded`,
   `aria-controls`, `aria-activedescendant`; Up/Down move and wrap, Enter opens, Escape closes the list
@@ -495,7 +495,7 @@ responses.
 
 - `/about/` and `/glossary/` follow BoardStat 2.0's About and Glossary pages
   (https://www.beta.nyc/boardstat/v2/about.html, `glossary.html`). About: intro ("SLA Mapper"),
-  in-page nav, Where the data comes from (data date, 311 range and pilot districts from the
+  in-page nav, Where the data comes from (data date, 311 range and number of districts from the
   manifest; the sources table with what each is used for; other sources), History (dated eras,
   2018 to November 2026, issue numbers linked), How we used AI tools (Claude for code; Deepgram, an
   online service, transcribed the 2018 SDSC talk; no AI on the site), Open-source tools.

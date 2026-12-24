@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from slam_pipeline import districts, spatial
-from slam_pipeline.sources import (COMPLAINTS_311_BOARDS, DISTRICTS, PILOT_BORO_CDS,
+from slam_pipeline.sources import (COMPLAINTS_311_BOARDS, DISTRICTS, BUILT_BORO_CDS,
                                    RESTAURANT_BOARDS)
 from slam_pipeline.transform import board_311_slug, events_for_district, parse_boards
 
@@ -53,25 +53,21 @@ def test_labels_and_slugs():
         "short": "BK CD 4", "borough": "Brooklyn", "cb": 4, "jia": False, "slug": "bk-cd4"}
     j = districts.info(355)
     assert districts.slug(355) == "bk-jia355"
-    assert j["label"] == "Brooklyn Joint Interest Area 355"
+    assert j["label"] == "Prospect Park, Brooklyn (Joint Interest Area 355)"
     assert j["short"] == "BK JIA 355" and j["jia"] is True and j["cb"] == 55
     assert districts.slug(595) == "si-jia595"
     reg = districts.registry(CITYWIDE)
     assert len(reg) == 71 and len(set(reg)) == 71  # every slug is unique
+    assert len({d["label"] for d in reg.values()}) == 71  # and every label
 
 
-def test_pilot_districts_are_unchanged():
-    assert PILOT_BORO_CDS == (101, 106, 202, 301, 304, 309)
-    assert {s: (d["label"], d["short"], d["borough"], d["cb"]) for s, d in DISTRICTS.items()} == {
-        "mn-cd1": ("Manhattan Community District 1", "MN CD 1", "Manhattan", 1),
-        "mn-cd6": ("Manhattan Community District 6", "MN CD 6", "Manhattan", 6),
-        "bx-cd2": ("Bronx Community District 2", "BX CD 2", "Bronx", 2),
-        "bk-cd1": ("Brooklyn Community District 1", "BK CD 1", "Brooklyn", 1),
-        "bk-cd4": ("Brooklyn Community District 4", "BK CD 4", "Brooklyn", 4),
-        "bk-cd9": ("Brooklyn Community District 9", "BK CD 9", "Brooklyn", 9)}
-    assert COMPLAINTS_311_BOARDS == ("01 MANHATTAN", "06 MANHATTAN", "02 BRONX", "01 BROOKLYN",
-                                     "04 BROOKLYN", "09 BROOKLYN")
-    assert RESTAURANT_BOARDS == ("101", "106", "202", "301", "304", "309")
+def test_built_districts():
+    """All of Manhattan with Central Park (#92), and the four boards added on request."""
+    assert BUILT_BORO_CDS == (*(c for c in CITYWIDE if c // 100 == 1), 202, 301, 304, 309)
+    assert list(DISTRICTS) == [*(f"mn-cd{n}" for n in range(1, 13)), "mn-jia164", "bx-cd2",
+                               "bk-cd1", "bk-cd4", "bk-cd9"]
+    assert COMPLAINTS_311_BOARDS[0] == "01 MANHATTAN" and "64 MANHATTAN" in COMPLAINTS_311_BOARDS
+    assert RESTAURANT_BOARDS[-5:] == ("164", "202", "301", "304", "309")
 
 
 def test_jia_board_text_matches_how_each_dataset_writes_it():
@@ -148,12 +144,24 @@ def test_listing_on_a_line():
     assert districts.place_on_lines([], ["bk-cd4"], built, reg)["listed_in"] == ["bk-cd4"]
 
 
+def test_a_state_point_far_from_the_citys_does_not_pick_the_district():
+    """2 Avenue of the Americas, read 2026-12-24: SLA's point is in CD 5, the City's in CD 1."""
+    reg = districts.registry(CITYWIDE)
+    near = [("mn-cd1", 0.0)]
+    args = (["mn-cd5"], {"mn-cd1", "mn-cd5"}, reg)
+    assert districts.place_on_lines(near, *args, {"mn-cd1", "mn-cd2"})["listed_in"] == ["mn-cd1"]
+    # Close enough (500 ft): both stay, as published.
+    assert districts.place_on_lines(near, *args, {"mn-cd1", "mn-cd5"})["listed_in"] == ["mn-cd5", "mn-cd1"]
+    # The City's district is not built: the record is not lost, it stays where the State puts it.
+    assert districts.place_on_lines(near, ["mn-cd5"], {"mn-cd5"}, reg, {"mn-cd1"})["listed_in"] == ["mn-cd5"]
+
+
 def test_line_note_wording():
     reg = districts.registry(CITYWIDE)
     assert districts.line_note(["bk-cd4", "qn-cd5"], reg) == \
         "On the line between Brooklyn CD 4 and Queens CD 5"
     assert districts.line_note(["bk-cd9", "bk-jia355", "bk-cd14"], reg) == \
-        "On the line between Brooklyn CD 9, CD 14 and Joint Interest Area 355"
+        "On the line between Brooklyn CD 9, CD 14 and Prospect Park"
     with pytest.raises(ValueError):
         districts.line_note(["bk-cd4"], reg)
 

@@ -3,7 +3,7 @@
     uv run python build.py            # fetch live, build site/static/data/
     uv run python build.py --offline  # rebuild from .cache/raw (no network)
 
-Fetches NYC + NYS open data for the districts in sources.DISTRICTS (today the two pilots),
+Fetches NYC + NYS open data for the districts in sources.DISTRICTS,
 assigns points to districts with DuckDB spatial (an address on a district line is listed in
 every district it touches, #88), groups records by address, finds what is nearby,
 and writes static JSON/GeoJSON for the SvelteKit site. Safe to re-run: every
@@ -66,6 +66,7 @@ from slam_pipeline.transform import (
     verify_lamp_layers,
     check_columns,
     check_rows,
+    drop_repeats,
     count_by_type,
     count_by_type_year,
     events_for_district,
@@ -356,6 +357,36 @@ def place_without_point(con, recs: list[dict], pad: "padmatch.PadIndex | None") 
     return left, stats
 
 
+def place_by_city_file(con, recs: list[dict], city_hit) -> list[str]:
+    """Two more ways a license can miss its district (#92), both answered by the City's address file:
+    a cannabis row with no point that GeoSearch did not match, and a State point far from every
+    built district for an address that is in one (10 Peter Minuit Plaza, placed on Staten Island).
+    A State point is only overruled when the file's ZIP is the record's own, or its borough is the
+    record's county (405 Lexington Ave has a ZIP of its own). Changes the records in
+    place; returns "rid street: district" for each one placed. Needs the `districts` table."""
+    built = [s for s, in con.execute("SELECT slug FROM districts").fetchall()]
+    lic = {str(i): r for i, r in enumerate(recs)
+           if r["source"] in SLA_LICENSE["fields"] or r["source"] in CANNABIS_SOURCES}
+    pts = [(i, r["lon"], r["lat"]) for i, r in lic.items() if r["lon"] is not None]
+    near = spatial.districts_near(con, pts, dmod.BOUNDARY_CANDIDATE_FT)
+    hits = {}
+    for i, r in lic.items():
+        no_point = r["lon"] is None and r["source"] in CANNABIS_SOURCES
+        far = r["lon"] is not None and not any(s in built for s, _ in near.get(i, []))
+        if (no_point or far) and (hit := city_hit(r)) and (
+                no_point or hit["zip"] == (r.get("zip") or "")[:5]
+                or (hit["bbl"] or "")[:1] == padmatch.BORO_DIGIT.get(r["county"].upper())):
+            hits[i] = hit
+    placed = []
+    for i, ds in spatial.districts_near(con, [(i, h["lon"], h["lat"]) for i, h in hits.items()], 0.01).items():
+        if ds[0][0] in built:
+            r = lic[i]
+            r["lon"], r["lat"], r["geocoded"] = hits[i]["lon"], hits[i]["lat"], True
+            placed.append(f"{r['rid']} {r['street']}: {ds[0][0]}")
+    log("placed_by_city_file", placed=placed)
+    return placed
+
+
 # ------------------------------------------------------------------ main
 
 
@@ -422,8 +453,12 @@ def main(argv=None) -> int:
         if s.key == "complaints_311" and not args.offline and rows:
             rows = top_up_311(s, where, rows)
         check_rows(s.key, rows, REQUIRED_IN_ROWS[s.key])
-        raw[s.key] = rows
         log("fetched", source=s.key, rows=len(rows))
+        if s.key.startswith(("liquor_", "cannabis_")):  # `order` is the license ID in all five
+            n, rows = len(rows), drop_repeats(rows, s.order)
+            if n > len(rows):
+                log("repeated_rows_dropped", source=s.key, rows=n - len(rows))
+        raw[s.key] = rows
 
     # DOHMH agreement check (#61): every restaurant point inside the two districts' bounding
     # box whose community_board is NOT one of ours. Point-in-polygon below tells how many of
@@ -472,11 +507,18 @@ def main(argv=None) -> int:
             continue
         recs.extend(normalize_record(s, r) for r in raw[s.key])
 
-    # Cannabis: drop OCM license rows already present in the retail-dealer list.
-    retail_ids = {r["rid"] for r in recs if r["source"] == "cannabis_retail" and r["rid"]}
-    before = len(recs)
-    recs = [r for r in recs if not (r["source"] == "cannabis_license"
-                                   and r.get("license_number") in retail_ids)]
+    # Cannabis: drop OCM license rows already present in the retail-dealer list, at the same place: the
+    # same ZIP or county. The two lists put a few licenses in different boroughs (#92:
+    # OCM-CAURD-26-000371 is on Adam Clayton Powell Jr Blvd in one and in the Bronx in the other).
+    # The retail list can also name one shop twice, with its address written two ways (587 5th Ave).
+    retail, before = {}, len(recs)
+    for r in recs:
+        if r["source"] == "cannabis_retail" and r["rid"]:
+            retail.setdefault(r["rid"], set()).update({(r["zip"] or "")[:5], (r["county"] or "").upper()} - {""})
+    recs = [r for r in recs if not (r["source"] == "cannabis_license" and retail.get(r.get("license_number"), set())
+                                    & {(r["zip"] or "")[:5], (r["county"] or "").upper()})]
+    recs = list({(r["rid"], r["akey"]) if r["source"] == "cannabis_retail" and r["rid"] else i: r
+                 for i, r in enumerate(recs)}.values())
     dup_dropped = before - len(recs)
     geo_stats = geocode_cannabis([r for r in recs if r["source"] == "cannabis_license"],
                                  args.offline)
@@ -496,6 +538,21 @@ def main(argv=None) -> int:
     pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
     pad = padmatch.PadIndex(pad_pq) if pad_pq else None
     no_place, no_place_stats = place_without_point(con, recs, pad)
+    city_points: dict[tuple, dict | None] = {}
+
+    def city_hit(r) -> dict | None:
+        """The City's address file's answer for a record; None when it has none. The ZIP's borough
+        comes before the county: SLA files 71 7th Ave, 11217 (Brooklyn) under New York County (#92)."""
+        boro = padmatch.BORO_DIGIT.get(r.get("county", "").upper())
+        if not (pad and boro):
+            return None
+        near = (r["lon"], r["lat"]) if r["lon"] is not None else None
+        k = (r.get("street"), pad.zip_boro.get((r.get("zip") or "")[:5], boro), r.get("zip"), near)
+        if k not in city_points:
+            city_points[k] = pad.lookup(*k)
+        return city_points[k]
+
+    placed_by_city = place_by_city_file(con, recs, city_hit)
 
     con.execute("CREATE TABLE recs (i INT, lon DOUBLE, lat DOUBLE)")
     con.executemany("INSERT INTO recs VALUES (?, ?, ?)",
@@ -548,12 +605,14 @@ def main(argv=None) -> int:
     city_pts = [(a["id"], a["lon"], a["lat"]) for a in addrs.values()
                 if a["point"]["source"] == "geosearch" and a["lon"] is not None
                 and a["point"].get("matched_by") != "pad-nearest"]
-    line_near = spatial.districts_near(con, city_pts, dmod.BOUNDARY_FT)
+    close = spatial.districts_near(con, city_pts, dmod.BOUNDARY_CANDIDATE_FT)
+    line_near = {pid: [(s, ft) for s, ft in ds if ft <= dmod.BOUNDARY_FT] for pid, ds in close.items()}
     line_stats = {"boundary_ft": dmod.BOUNDARY_FT, "candidate_ft": dmod.BOUNDARY_CANDIDATE_FT,
                   "candidate_records": sum(1 for r in inside if r.get("candidate")),
                   "candidate_addresses": len(cand_gids), "candidate_geocode": cand_geo_stats,
                   "candidate_pages_kept": 0, "candidate_pages_dropped": 0,
                   "pages_on_a_line": 0, "pages_listed_in_two_or_more": 0, "on_a_line": [],
+                  "far_from_state_point": [],
                   "rule": f"an address whose City point is within {dmod.BOUNDARY_FT:g} ft of a "
                           "district's line is listed in every district on that line that SLAM "
                           "builds; records outside every built district but within "
@@ -564,7 +623,10 @@ def main(argv=None) -> int:
         a = addrs[pid]
         published = [s for s, _ in collections.Counter(
             r["district"] for r in a["records"] if not r.get("candidate")).most_common()]
-        pl = dmod.place_on_lines(line_near.get(pid, []), published, DISTRICTS, DREG)
+        pl = dmod.place_on_lines(line_near.get(pid, []), published, DISTRICTS, DREG,
+                                 {s for s, _ in close[pid]} if pid in close else None)
+        if gone := [s for s in published if s not in pl["listed_in"]]:
+            line_stats["far_from_state_point"].append(f"{pid} {a['street']}: {gone} -> {pl['listed_in']}")
         if not pl["listed_in"]:
             line_stats["candidate_pages_dropped"] += 1
             del addrs[pid]
@@ -836,18 +898,6 @@ def main(argv=None) -> int:
     def in_license_box(lon, lat) -> bool:
         return (lon is not None and license_box[0] <= lon <= license_box[2]
                 and license_box[1] <= lat <= license_box[3])
-
-    city_points: dict[tuple, dict | None] = {}
-
-    def city_hit(r) -> dict | None:
-        """The City's address file's answer for a record with a point; None when it has none."""
-        boro = padmatch.BORO_DIGIT.get(r.get("county", "").upper())
-        if not (pad and boro and r["lon"] is not None):
-            return None
-        k = (r.get("street"), boro, r.get("zip"), r["lon"], r["lat"])
-        if k not in city_points:
-            city_points[k] = pad.lookup(k[0], boro, k[2], k[3:])
-        return city_points[k]
 
     # Around an address, across the district line (#148): licenses SLAM pulls by county that no
     # built district lists, one place per building. They have no address page, so no id. Outdoor
@@ -1189,7 +1239,7 @@ def main(argv=None) -> int:
             "not_yet_inspected_rule": "inspection_date 1900-01-01 (dataset column description)",
         },
         "sla_license": {**SLA_LICENSE, "lamp_query": lamp_query},
-        "no_location": {"stats": no_place_stats, "active_by_borough": dict(collections.Counter(
+        "no_location": {"stats": no_place_stats, "placed_by_city_file": placed_by_city, "active_by_borough": dict(collections.Counter(
             r["borough"] for r in no_place if r["source"] == "liquor_active" and r["why"] == "none"))},
         "schools_worship": {
             "rules": SLA_RULES,

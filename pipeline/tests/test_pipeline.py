@@ -11,6 +11,7 @@ import duckdb
 import pytest
 
 from slam_pipeline.sources import (
+    BUILT_BORO_CDS,
     COMPLAINTS_311_END, COMPLAINTS_311_START,
     DISTRICT_SOURCE,
     DISTRICTS,
@@ -31,6 +32,7 @@ from slam_pipeline.transform import (
     co_issued_date,
     count_by_type,
     count_by_type_year,
+    drop_repeats,
     events_for_district,
     grade_bucket,
     house_number,
@@ -218,8 +220,9 @@ def test_311_query_uses_configured_window_and_location_types():
     assert COMPLAINTS_311_END is None and "created_date <" not in w
     assert ("(location_type in ('Club/Bar/Restaurant','Restaurant/Bar/Deli/Bakery')"
             " OR complaint_type in ('Outdoor Dining'))") in w
-    assert ("community_board in ('01 MANHATTAN','06 MANHATTAN','02 BRONX','01 BROOKLYN',"
-            "'04 BROOKLYN','09 BROOKLYN')") in w
+    boards = w.split("community_board in (")[1].split(")")[0].split(",")
+    assert len(boards) == len(BUILT_BORO_CDS) and boards[0] == "'01 MANHATTAN'"
+    assert "'64 MANHATTAN'" in boards  # Central Park, in 311's own spelling
 
 
 def test_311_selects_only_minimal_fields():
@@ -233,7 +236,7 @@ def test_311_selects_only_minimal_fields():
 def test_board_311_slug():
     assert board_311_slug("01 MANHATTAN", DISTRICTS) == "mn-cd1"
     assert board_311_slug("04 BROOKLYN", DISTRICTS) == "bk-cd4"
-    assert board_311_slug("04 MANHATTAN", DISTRICTS) is None
+    assert board_311_slug("03 BROOKLYN", DISTRICTS) is None  # not built yet
     assert board_311_slug("0 Unspecified", DISTRICTS) is None
     assert board_311_slug(None, DISTRICTS) is None
 
@@ -399,14 +402,15 @@ def rests():
     return reduce_inspections(load("dohmh_sample.json"))
 
 
-def test_inspection_source_filters_on_the_two_boards():
+def test_board_filters_are_the_built_districts():
     s = SOURCES_BY_KEY["restaurant_inspections"]
     assert s.id == "43nn-pn8j"
-    assert s.where == "community_board in ('101','106','202','301','304','309')"
+    assert s.where == "community_board in (" + ",".join(f"'{c}'" for c in BUILT_BORO_CDS) + ")"
+    boards = "community_board in (" + ",".join(map(str, BUILT_BORO_CDS)) + ")"
     co = SOURCES_BY_KEY["co_dobnow"]
-    assert co.id == "pkdm-hqz6" and co.where == "community_board in (101,106,202,301,304,309)"
+    assert co.id == "pkdm-hqz6" and co.where == boards
     # Dining Out filters on the same district list, not a hard-coded pair (#124).
-    assert SOURCES_BY_KEY["dining_out"].where == "community_board in (101,106,202,301,304,309)"
+    assert SOURCES_BY_KEY["dining_out"].where == boards
     # County filters carry the Bronx, in each dataset's own spelling (#126).
     assert SOURCES_BY_KEY["liquor_active"].where == "premisescounty in ('New York','Kings','Bronx')"
     assert SOURCES_BY_KEY["cannabis_retail"].where == "physical_county in ('NEW YORK','KINGS','BRONX')"
@@ -927,3 +931,50 @@ def test_licenses_without_a_usable_point_are_placed_or_listed_never_dropped():
     # Without the address file nothing is placed, and nothing is lost.
     left, _ = build.place_without_point(con, [rec("240 GREENWICH ST", "10286")], None)
     assert len(left) == 1
+
+
+def test_a_license_the_state_lists_twice_is_kept_once():
+    """SLA's active list, read 2026-12-24: 0370-24-131229-01 is there twice, once with no parent."""
+    row = {"licensepermitid": "0370-24-131229-01", "description": "Additional Bar",
+           "actualaddressofpremises": "355 W 52ND ST",
+           "georeference": {"type": "Point", "coordinates": [-73.98701, 40.7643]}}
+    full = row | {"parentlicenseid": "0370-24-131229"}
+    other = {"licensepermitid": "0370-24-131229", "description": "Restaurant"}
+    for rows in ([row, other, full], [full, other, row], [full, other, dict(full)]):
+        got = drop_repeats(rows, "licensepermitid")
+        assert sorted(got, key=len) == [other, full]
+    # Two rows that disagree, or that have no ID, are both kept as published.
+    moved = row | {"actualaddressofpremises": "357 W 52ND ST"}
+    assert drop_repeats([row, moved], "licensepermitid") == [row, moved]
+    assert len(drop_repeats([{"dba": "A"}, {"dba": "A"}], "licensepermitid")) == 2
+
+
+def test_the_citys_file_places_licenses_the_state_puts_nowhere_or_far_away():
+    """Read 2026-12-24 (#92), with 240 Greenwich St standing in for the address (CD 1)."""
+    import build
+    from slam_pipeline import districts, spatial
+    con = spatial.connect()
+    spatial.load_districts(con, load("districts_101_304.geojson")["features"], districts.slug)
+    con.execute("CREATE TABLE districts AS SELECT * FROM districts_all")
+    hit = {"lon": -74.01216, "lat": 40.71448, "zip": "10286", "bbl": "1001320020"}
+
+    def rec(rid, source="liquor_active", lonlat=(-74.1241, 40.56234), zipcode="10286", county="New York"):
+        return {"rid": rid, "source": source, "street": rid, "zip": zipcode, "county": county,
+                "lon": lonlat and lonlat[0], "lat": lonlat and lonlat[1]}
+
+    recs = [rec("far away, same ZIP"), rec("far away, ZIP of its own", zipcode="10017"),
+            rec("shop with no point", "cannabis_license", None, "10026"),
+            rec("far away, another borough and ZIP", zipcode="11217", county="Kings"),
+            rec("already in a district", lonlat=(-74.01011, 40.71513)),
+            rec("liquor with no point", lonlat=None)]  # place_without_point's job
+    placed = build.place_by_city_file(con, recs, lambda r: hit)
+    assert [bool(r.get("geocoded")) for r in recs] == [True, True, True, False, False, False]
+    assert len(placed) == 3 and all(p.endswith(": mn-cd1") for p in placed)
+    # The file does not know it, or puts it where SLAM has no district: left alone.
+    assert build.place_by_city_file(con, [rec("x")], lambda r: None) == []
+    assert build.place_by_city_file(con, [rec("x")], lambda r: hit | {"lon": -73.95, "lat": 40.78}) == []
+
+
+def test_store_name_before_a_numbered_street():
+    assert strip_name_prefix("TERRAPIN GREENS LLC 587 5TH AV") == "587 5TH AV"
+    assert strip_name_prefix("GROUND FL 101 E 10TH ST") == "101 E 10TH ST"

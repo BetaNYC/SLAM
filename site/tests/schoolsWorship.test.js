@@ -96,12 +96,12 @@ test('page points: GeoSearch when matched, records otherwise; far-off pages are 
 	const near = a.nearby.find((/** @type {any} */ n) => n.id === '1083705');
 	const ft = near?.ft ?? near?.m * 3.28084; // meters in data built before #148
 	assert.ok(near && ft > 131 && ft < 213, String(ft));
-	// 7 WEST 51ST ST: GeoSearch puts it in Midtown, outside every built district. Kept as published.
-	// Whether it is measured depends on the pulled area: with MN CD 6 built (#126) the area reaches
-	// Midtown. When it is not measured, it carries no proximity facts.
+	// 7 WEST 51ST ST: the State's point for one license is in CD 1, the City's is in Midtown (CD 5).
+	// With CD 5 built (#92) the City's point decides; before that the page stayed in CD 1.
 	const w = JSON.parse(readFileSync('static/data/address/1034514.json', 'utf8'));
-	assert.equal(w.district, 'mn-cd1');
-	assert.equal(w.point.outside_districts, true);
+	const midtown = 'mn-cd5' in m.districts;
+	assert.deepEqual(w.listed_in, [midtown ? 'mn-cd5' : 'mn-cd1']);
+	assert.equal(w.point.outside_districts, !midtown);
 	assert.ok(w.lat > 40.75);
 	if (!w.point.measured) assert.equal(w.nearby.length + w.sw.near.length + w.sw.liq.licenses + w.c311_near.n, 0);
 });

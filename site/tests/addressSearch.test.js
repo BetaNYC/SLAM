@@ -100,8 +100,8 @@ test('districtFor on the built outline files: one outline per miss, none outside
 		assert.equal(await districtFor(lon, lat, load), want);
 		assert.deepEqual(asked, files);
 	}
-	// Upper East Side: may load an outline whose bbox reaches it, but is in no pilot district
-	assert.equal(await districtFor(-73.95, 40.78, realLoader().load), null);
+	// Upper East Side: in CD 8 once all of Manhattan is built (#92); before that, in no built district
+	assert.equal(await districtFor(-73.95, 40.78, realLoader().load), built['mn-cd8'] ? 'mn-cd8' : null);
 	// same answers as the full districts.geojson the map still uses
 	const d = JSON.parse(readFileSync('static/data/districts.geojson', 'utf8'));
 	for (const [lon, lat] of [[-74.011421, 40.711541], [-73.929618, 40.702633], [-73.95, 40.78], [-74.15, 40.58]]) {
