@@ -141,8 +141,8 @@
 			<a href="{resolve('/glossary', {})}#cannabis-in-process">In process (cannabis)</a> in the Glossary.
 		</p>
 		<p class="note">
-			OCM license rows have no coordinates in the source; they are geocoded with NYC GeoSearch and
-			shown only when the match is exact.
+			OCM license rows have no coordinates in the source; SLAM finds them with NYC GeoSearch or
+			the City's address file, and shows only an exact match.
 		</p>
 	{:else if tab === 'dining'}
 		<RecordTable rows={dining} caption="Dining Out NYC locations" showClass={false} />

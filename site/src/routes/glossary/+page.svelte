@@ -77,7 +77,8 @@
 			different districts. When the City's address point for a building is within
 			{m.district_lines?.boundary_ft ?? 100} feet of another district's line, SLAM lists the address in both
 			districts, and its page says so, for example "On the line between Brooklyn CD 3 and CD 4". Its
-			records, its dots on the map and the district counts include it in each of those districts.
+			records, its dots on the map and the district counts include it in each of those districts. Restaurant
+			grades are the exception: each is in the one district the Health Department gives it.
 			The distance is {m.district_lines?.boundary_ft ?? 100} feet, not just half a street, because the
 			City's point sits inside the lot, not at the curb: 906 Broadway in Brooklyn, on the line between
 			CD 3 and CD 4, is 92 feet from the CD 4 line. SLAM does not cover the whole city yet, so a page

@@ -947,3 +947,34 @@ def test_a_license_the_state_lists_twice_is_kept_once():
     moved = row | {"actualaddressofpremises": "357 W 52ND ST"}
     assert drop_repeats([row, moved], "licensepermitid") == [row, moved]
     assert len(drop_repeats([{"dba": "A"}, {"dba": "A"}], "licensepermitid")) == 2
+
+
+def test_the_citys_file_places_licenses_the_state_puts_nowhere_or_far_away():
+    """Read 2026-12-24 (#92), with 240 Greenwich St standing in for the address (CD 1)."""
+    import build
+    from slam_pipeline import districts, spatial
+    con = spatial.connect()
+    spatial.load_districts(con, load("districts_101_304.geojson")["features"], districts.slug)
+    con.execute("CREATE TABLE districts AS SELECT * FROM districts_all")
+    hit = {"lon": -74.01216, "lat": 40.71448, "zip": "10286", "bbl": "1001320020"}
+
+    def rec(rid, source="liquor_active", lonlat=(-74.1241, 40.56234), zipcode="10286", county="New York"):
+        return {"rid": rid, "source": source, "street": rid, "zip": zipcode, "county": county,
+                "lon": lonlat and lonlat[0], "lat": lonlat and lonlat[1]}
+
+    recs = [rec("far away, same ZIP"), rec("far away, ZIP of its own", zipcode="10017"),
+            rec("shop with no point", "cannabis_license", None, "10026"),
+            rec("far away, another borough and ZIP", zipcode="11217", county="Kings"),
+            rec("already in a district", lonlat=(-74.01011, 40.71513)),
+            rec("liquor with no point", lonlat=None)]  # place_without_point's job
+    placed = build.place_by_city_file(con, recs, lambda r: hit)
+    assert [bool(r.get("geocoded")) for r in recs] == [True, True, True, False, False, False]
+    assert len(placed) == 3 and all(p.endswith(": mn-cd1") for p in placed)
+    # The file does not know it, or puts it where SLAM has no district: left alone.
+    assert build.place_by_city_file(con, [rec("x")], lambda r: None) == []
+    assert build.place_by_city_file(con, [rec("x")], lambda r: hit | {"lon": -73.95, "lat": 40.78}) == []
+
+
+def test_store_name_before_a_numbered_street():
+    assert strip_name_prefix("TERRAPIN GREENS LLC 587 5TH AV") == "587 5TH AV"
+    assert strip_name_prefix("GROUND FL 101 E 10TH ST") == "101 E 10TH ST"

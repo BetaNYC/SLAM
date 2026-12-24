@@ -111,7 +111,7 @@ def strip_name_prefix(addr: str | None) -> str:
     a = addr.strip()
     if not a[:1].isalpha():
         return a
-    m = re.search(r"(?:^|\s)(\d+(?:-\d+)?[A-Z]?\s+[A-Z])", a.upper())
+    m = re.search(r"(?:^|\s)(\d+(?:-\d+)?[A-Z]?\s+(?:[A-Z]|\d+(?:ST|ND|RD|TH)\b))", a.upper())
     return a[m.start(1):].strip() if m else a
 
 

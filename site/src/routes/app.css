@@ -66,7 +66,7 @@ th { background: var(--bg-soft); }
 .btn { font: inherit; display: inline-block; background: var(--blue); color: #fff; border: 0; padding: 0.45rem 0.8rem; border-radius: 4px; cursor: pointer; text-decoration: none; }
 .btn.secondary { background: #fff; color: var(--blue-dark); border: 1px solid var(--blue); }
 .btn.secondary:hover { background: var(--blue-secondary); }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; padding: 0; list-style: none; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; padding: 0; list-style: none; }
 .cards li { border: 1px solid var(--line); border-radius: 0; padding: 1rem; }
 .badge { display: inline-block; font-size: 0.75rem; padding: 0.05rem 0.4rem; border-radius: 3px; color: #fff; white-space: nowrap; }
 @media print {
