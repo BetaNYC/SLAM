@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-24: The front page is a map of the whole city
+
+- **Tags:** Site
+- **What changed:** SLAM now opens on a map of New York City in place of a page of boxes. Each community district shows its number, and darker means more. A menu picks what to count: pending liquor applications, active liquor licenses, cannabis, outdoor dining or street events. Tap a district, pick it from a list, or find an address or neighborhood, and SLAM shows its counts with links to its own map and list. The List tab has the same numbers as a table you can sort. Parks and airports are gray. Neighborhood names come from the Department of City Planning.
+- **If you used the old numbers:** No count changed. An address near a district line is in both districts, so do not add districts together to get a borough or city total. Links to a district or an address work as before.
+- **More detail:** [Issue 152](https://github.com/BetaNYC/SLAM/issues/152)
+
 ## 2026-12-24: SLAM covers the whole city
 
 - **Tags:** Data, Site, Correction

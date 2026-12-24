@@ -1,0 +1,76 @@
+// The front page (#152): the search always has a way back, the card never covers it, and the list
+// works with no map and with no JavaScript.
+import { test, expect } from '@playwright/test';
+import { AxeBuilder } from '@axe-core/playwright';
+import { districts, waitForMap } from './pages.js';
+
+const d = districts()[0];
+const FIND = { name: 'Find an address or neighborhood' };
+const SIZES = [[377, 580], [669, 820], [951, 537], [390, 844], [1440, 900]];
+
+/** Nothing is drawn over the middle of this control. @param {import('@playwright/test').Locator} l */
+const onTop = (l) =>
+	l.evaluate((e) => {
+		const r = e.getBoundingClientRect();
+		const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+		return e.contains(t);
+	});
+
+for (const [width, height] of SIZES) {
+	test(`city map: at ${width}x${height}, a closed search leaves a button, clear of an open card`, async ({ page }, info) => {
+		test.skip(info.project.name !== 'desktop', 'sets its own sizes');
+		await page.setViewportSize({ width, height });
+		await page.goto('/');
+		const options = page.getByRole('button', { name: 'Close map options' });
+		await page.locator('#addr-search-input').waitFor();
+		if (await options.count()) await options.click();
+		await page.getByRole('button', { name: 'Close search' }).click();
+		const find = page.getByRole('button', FIND);
+		await expect(find).toBeFocused();
+		await page.locator('#area').selectOption(d);
+		await expect(page.locator('.card')).toBeVisible();
+		await expect(page.locator('.card a.go')).toHaveAttribute('href', new RegExp(`/${d}/map`));
+		expect(await onTop(find)).toBe(true);
+		await find.click();
+		await expect(page.locator('#addr-search-input')).toBeFocused();
+	});
+}
+
+test('city map: the list sorts, keeps the map out of the way, and passes axe with the card and options open', async ({ page }) => {
+	await page.goto('/');
+	await waitForMap(page);
+	const axe = async () => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.map((v) => v.id);
+	await page.locator('#area').selectOption(d);
+	await expect(page.locator('.card')).toBeFocused();
+	expect(await axe()).toEqual([]);
+	await page.keyboard.press('Escape');
+	await expect(page.locator('.card')).toHaveCount(0);
+	await page.locator('#tab-list').click();
+	await expect(page.locator('#map')).toBeHidden();
+	await expect(page.locator('header')).toBeInViewport();
+	await expect(page.locator('#list tbody tr')).toHaveCount(districts().length);
+	await page.getByRole('button', { name: 'Active liquor' }).click();
+	const n = (await page.locator('#list tbody td:nth-child(3)').allInnerTexts()).map((t) => +t.replace(/,/g, ''));
+	expect(n).toEqual(n.toSorted((a, b) => b - a));
+	expect(await axe()).toEqual([]);
+});
+
+test('city map: with no JavaScript, the list and its links are there', async ({ browser }) => {
+	const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+	await page.goto('/');
+	await expect(page.locator('#map')).toBeHidden();
+	await expect(page.locator('#list tbody tr')).toHaveCount(districts().length);
+	await expect(page.locator(`#list a[href*="${d}"]`).first()).toBeVisible();
+	await page.context().close();
+});
+
+test('city map: a found address shows its district and its own page', async ({ page }) => {
+	const spot = { type: 'Feature', geometry: { type: 'Point', coordinates: [-74.011421, 40.711541] }, properties: { label: '185 GREENWICH STREET, New York, NY, USA', addendum: { pad: { bin: '1089309' } } } };
+	await page.route('https://geosearch.planninglabs.nyc/**', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [spot] } }));
+	await page.goto('/');
+	await page.locator('#addr-search-input').fill('185 Greenwich');
+	await page.getByRole('option', { name: /185 GREENWICH/ }).click();
+	await expect(page.locator('.card h2')).toHaveText('Manhattan CD 1');
+	await expect(page.locator('.card')).toContainText('185 GREENWICH STREET');
+	await expect(page.getByRole('link', { name: 'What is at this address' })).toHaveAttribute('href', /address\/\?id=/);
+});

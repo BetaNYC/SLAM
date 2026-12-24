@@ -8,6 +8,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
+	import { findAreas } from '#lib/cityMap.js';
 	import {
 		DEBOUNCE_MS,
 		FETCH_OPTS,
@@ -23,12 +24,26 @@
 		toSuggestions
 	} from './addressSearch.js';
 
+	/**
+	 * The front page (#152) gives `areas`, so a district or neighborhood can be found by name too, and
+	 * `onarea`, which shows the district a pick is in instead of leaving the page. `href` is the
+	 * address's own page, if it has one.
+	 * @type {{label?: string, placeholder?: string, areas?: import('#lib/cityMap.js').Area[],
+	 *   onarea?: ((slug: string, at?: {label: string, lon: number, lat: number, href?: string}) => void) | null}}
+	 */
+	let { label = 'Find an address', placeholder = 'e.g. 185 Greenwich St', areas = [], onarea = null } = $props();
+
+	/** @typedef {import('./addressSearch.js').Suggestion & {slug?: string}} Option */
+
+	/** @param {string} q @returns {Option[]} */
+	const byName = (q) => findAreas(q, areas).map((a) => ({ slug: a.slug, label: `${a.name}: ${a.hood}`, bin: null, lon: 0, lat: 0 }));
+
 	const LIST_ID = 'addr-search-list';
 	/** @param {number} i */
 	const optId = (i) => `addr-search-opt-${i}`;
 
 	let text = $state('');
-	/** @type {import('./addressSearch.js').Suggestion[]} */
+	/** @type {Option[]} */
 	let options = $state([]);
 	let active = $state(-1);
 	let open = $state(false);
@@ -71,18 +86,26 @@
 			return;
 		}
 		inflight = new AbortController();
+		const near = byName(q); // these are already here, so they do not wait for the address search
+		if (near.length) {
+			options = near;
+			active = -1;
+			open = true;
+		}
 		try {
 			const res = await fetch(autocompleteUrl(q), { ...FETCH_OPTS, signal: inflight.signal });
-			const list = toSuggestions(await res.json());
+			const list = [...near, ...toSuggestions(await res.json())];
 			if (!seq.isCurrent(id)) return; // a newer keystroke won
 			options = list;
-			active = -1;
+			if (!near.length) active = -1; // names stay first in the list, so a highlighted one stays put
 			open = list.length > 0;
 			live = countMessage(list.length);
 		} catch (err) {
 			if (/** @type {Error} */ (err).name === 'AbortError' || !seq.isCurrent(id)) return;
-			options = [];
-			close();
+			if (!near.length) {
+				options = [];
+				close();
+			}
 			live = 'Address suggestions are not available right now.';
 		}
 	}
@@ -93,22 +116,29 @@
 		timer = setTimeout(() => suggest(text), DEBOUNCE_MS);
 	}
 
-	/** @param {import('./addressSearch.js').Suggestion} s */
+	/** @param {Option} s */
 	async function pick(s) {
+		clearTimeout(timer);
+		seq.next(); // a late suggestion response must not reopen the list
+		inflight?.abort();
 		text = s.label;
 		close();
 		options = [];
 		live = '';
+		if (s.slug) return onarea?.(s.slug);
 		let where, slug = null;
 		try {
 			where = await locate(s, load);
 			// Only "nothing on file" needs to know the district, and loads only its outline (#104).
-			if (where.kind === 'none') slug = await districtFor(s.lon, s.lat, load);
+			if (onarea || where.kind === 'none') slug = await districtFor(s.lon, s.lat, load);
 		} catch {
 			result = { text: 'Could not load the address list. Try again.' };
 			return;
 		}
-		if (where.kind === 'page') {
+		if (onarea && slug) {
+			const href = where.kind === 'page' ? addressHref(where.id) : where.kind === 'near' ? addressHref(where.id, { q: s.label, m: String(where.m) }) : undefined;
+			onarea(slug, { label: s.label, lon: s.lon, lat: s.lat, href });
+		} else if (where.kind === 'page') {
 			result = null;
 			goto(addressHref(where.id));
 		} else if (where.kind === 'near') {
@@ -128,6 +158,8 @@
 	/** Enter with nothing highlighted: run a full /v2/search and take its top hit. */
 	async function searchTyped() {
 		if (!shouldQuery(text)) return;
+		const [named] = byName(text);
+		if (named) return pick(named);
 		clearTimeout(timer);
 		seq.next(); // drop any pending suggestion response
 		inflight?.abort();
@@ -167,7 +199,7 @@
 </script>
 
 <form class="addr-search" role="search" aria-label="Address" onsubmit={(e) => e.preventDefault()}>
-	<label for="addr-search-input">Find an address</label>
+	<label for="addr-search-input">{label}</label>
 	<div class="box">
 		<input
 			id="addr-search-input"
@@ -180,7 +212,7 @@
 			aria-describedby="addr-search-hint"
 			autocomplete="off"
 			spellcheck="false"
-			placeholder="e.g. 185 Greenwich St"
+			{placeholder}
 			bind:value={text}
 			{oninput}
 			{onkeydown}

@@ -15,8 +15,9 @@
 	const noClient = $derived(page.route.id === '/whats-changed');
 	/** @param {string} id */
 	const current = (id) => (page.route.id === id ? 'page' : undefined);
-	// The second district map (#134) fills the whole window with its own header, panel and stats bar.
-	const bare = $derived(page.route.id === '/[district]/map2');
+	// The front page's map (#152) and the second district map (#134) fill the whole window, with their
+	// own header and panel.
+	const bare = $derived(page.route.id === '/' || page.route.id === '/[district]/map2');
 
 	// Visit counting (README, "Visit counting"; static/slam-count.js). The first page is counted by
 	// slam-count.js itself, so only later client-side navigations are counted here. A change of the
