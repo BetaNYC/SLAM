@@ -5,7 +5,8 @@
  * group has its own ring toggle, and each toggle draws only its own law's rings. The laws are the
  * ones SLAM quotes on /rules/:
  * - Liquor (SLA): about 200 ft around schools and about 200 ft around houses of worship,
- *   ABC Law §64(7)(a).
+ *   ABC Law §64(7)(a) for places that serve liquor, §105(3)(a) for liquor and wine stores. Which
+ *   license kinds that is: #lib/liquorKind.js.
  * - Cannabis (OCM): about 500 ft around schools (Cannabis Law §72(6)(a)) and about 200 ft around
  *   houses of worship (Cannabis Law §72(6)(b)).
  * - Houses of worship are PLUTO class M1. Other religious property (M2, M3, M4, M9) gets no ring:
@@ -85,6 +86,9 @@ export const LICENSE_GROUPS = [
  * @typedef {{key: string, k: 'school' | 'worship', ft: number, laws: string[], groups: ('liquor' | 'cannabis')[], label: string}} RingSpec
  */
 
+/** The two sections with the liquor 200-ft rule: places that serve liquor, and liquor and wine stores. */
+const LIQUOR_LAW = 'ABC Law §64(7)(a), §105(3)(a)';
+
 /** @param {RingFt} ft */
 function checkFt(ft) {
 	for (const [k, v] of Object.entries({ list_ft: ft?.list_ft, cannabis_school_ft: ft?.cannabis_school_ft, cannabis_worship_ft: ft?.cannabis_worship_ft }))
@@ -103,8 +107,8 @@ export function groupRingSpecs(ft, group) {
 	let raw;
 	if (group === 'liquor')
 		raw = [
-			{ key: `school-${ft.list_ft}`, k: 'school', ft: ft.list_ft, laws: ['ABC Law §64(7)(a)'], groups: ['liquor'] },
-			{ key: `worship-${ft.list_ft}`, k: 'worship', ft: ft.list_ft, laws: ['ABC Law §64(7)(a)'], groups: ['liquor'] }
+			{ key: `school-${ft.list_ft}`, k: 'school', ft: ft.list_ft, laws: [LIQUOR_LAW], groups: ['liquor'] },
+			{ key: `worship-${ft.list_ft}`, k: 'worship', ft: ft.list_ft, laws: [LIQUOR_LAW], groups: ['liquor'] }
 		];
 	else if (group === 'cannabis')
 		raw = [
@@ -175,9 +179,9 @@ export function ringLegendText(r) {
 	return `${r.label} (${ringLine(r)})`;
 }
 
-/** The short text drawn along a ring on the map, e.g. "500 ft · Cannabis §72(6)(a)". @param {RingSpec} r */
+/** The short text drawn along a ring on the map, e.g. "500 ft · Cannabis §72(6)(a)". One section per law, so it fits. @param {RingSpec} r */
 export function ringMapText(r) {
-	return `${r.ft} ft · ${r.laws.map((l) => l.replace(/ Law /, ' ')).join(', ')}`;
+	return `${r.ft} ft · ${r.laws.map((l) => l.replace(/ Law /, ' ').split(',')[0]).join(', ')}`;
 }
 
 /** Feet to meters. @param {number} ft */

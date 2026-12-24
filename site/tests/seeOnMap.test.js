@@ -59,6 +59,15 @@ test('both: both groups\' layers and both rings', () => {
 	assert.deepEqual(mapLinkState(addr(['cannabis_license', 'liquor_pending'])).groups, ['liquor', 'cannabis']);
 });
 
+test('a liquor license the 200-foot rule is not about brings its layer, not the rings (#92)', () => {
+	const a = addr(['liquor_active']);
+	Object.assign(a.records[0], { ltype: '1', lclass: '0081' });
+	assert.deepEqual(mapLinkState(a).on, ['liquor_active', 'c311', 'sw']);
+	assert.equal(mapLinkNote([], mapLinkState(a).on), 'the district map, without the distance rings');
+	a.records.push(/** @type {any} */ ({ source: 'liquor_pending', ltype: '1', lclass: '100' }));
+	assert.deepEqual(mapLinkState(a).on, ['liquor_pending', 'liquor_active', 'c311', 'sw', 'rings_liquor']);
+});
+
 test('neither (inactive liquor only, Dining Out only, nothing): no layer list, so saved layers or the defaults apply', () => {
 	for (const sources of [['liquor_inactive'], ['dining_out'], []]) {
 		const href = mapLinkFor(addr(sources), DISTRICTS);

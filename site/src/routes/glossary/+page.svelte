@@ -1,6 +1,7 @@
 <script>
 	import { resolve } from '$app/paths';
 	import { fmtStamp, GRADE_LABEL, sameStreetLabel } from '#lib/format.js';
+	import { LAW_105, SLA_QA } from '#lib/liquorKind.js';
 	import { groupRingSpecs, ringLegendText, LICENSE_GROUPS, RING_SHARED_LINE, RING_COLOR_NOTE, RING_LAYER_NAME, RING_NOTE, RING_NO_LIQUOR_500, RING_LIST_NOTE } from '#lib/rings.js';
 
 	/** @type {{data: any}} */
@@ -151,7 +152,9 @@
 		<dd>
 			An on-premises license is for drinks served and drunk where they are sold, like a bar or
 			restaurant. An off-premises license is for sealed bottles to take away, like a liquor or
-			grocery store. The 200- and 500-foot rules in ABC Law §64 are about on-premises liquor licenses.
+			grocery store. The <a href="#rule-200">200-foot rule</a> is about places that serve
+			liquor and about liquor and wine stores. The <a href="#rule-500">500-foot rule</a> is only about
+			places that serve liquor.
 		</dd>
 
 		<dt id="license-class">License type and class</dt>
@@ -312,9 +315,11 @@
 
 		<dt id="rule-200">200-foot rule</dt>
 		<dd>
-			State law (ABC Law §64(7)(a)) about on-premises liquor licenses on the same street or avenue as, and
-			within 200 feet of, a building used only as a school or place of worship. See
-			<a href={rules}>the rules page</a>.
+			State law about liquor licenses on the same street or avenue as, and within 200 feet of, a building
+			used only as a school or place of worship. It is about places that serve liquor (ABC Law
+			§64(7)(a)) and about liquor and wine stores (<a href={LAW_105}>§105(3)(a)</a>).
+			<a href={SLA_QA}>SLA says</a> it is not about grocery stores or places with only wine or beer.
+			See <a href={rules}>the rules page</a>.
 		</dd>
 
 		<dt id="rule-500">500-foot rule</dt>
