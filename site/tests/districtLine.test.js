@@ -13,12 +13,10 @@ test('no note for an address that is not on a line', () => {
 	assert.equal(districtLine({ district: 'bk-cd4' }, built), null);
 });
 
-test('a line with a district this prototype does not cover', () => {
-	const a = { district: 'bk-cd4', listed_in: ['bk-cd4'], line: { note: 'On the line between Brooklyn CD 3 and CD 4',
-		districts: [{ slug: 'bk-cd3', label: 'Brooklyn Community District 3', built: false },
-			{ slug: 'bk-cd4', label: 'Brooklyn Community District 4', built: true }] } };
-	assert.deepEqual(districtLine(a, built), { note: 'On the line between Brooklyn CD 3 and CD 4',
-		listed: [{ slug: 'bk-cd4', label: 'Brooklyn Community District 4' }], notBuilt: ['Brooklyn Community District 3'] });
+test('the note names the line, and each district it is listed in by its label', () => {
+	const a = { district: 'bk-cd4', listed_in: ['bk-cd4', 'mn-cd1'], line: { note: 'On the line' } };
+	assert.deepEqual(districtLine(a, built), { note: 'On the line', listed: [
+		{ slug: 'bk-cd4', label: 'Brooklyn Community District 4' }, { slug: 'mn-cd1', label: 'Manhattan Community District 1' }] });
 });
 
 test('joinAnd', () => {
@@ -37,7 +35,7 @@ test('906 Broadway, Brooklyn is on the line between CD 3 and CD 4 (real build)',
 	const { renderAddress } = await import('./helpers/addressView.js');
 	const html = await renderAddress(a);
 	assert.match(html, /On the line between Brooklyn CD 3 and CD 4/);
-	assert.match(html, /Brooklyn Community District 3 is not in this prototype yet, so for now it is listed only in/);
+	assert.match(html, /so SLAM lists it in each of those districts:/);
 	assert.doesNotMatch(html, /just outside/);
 });
 

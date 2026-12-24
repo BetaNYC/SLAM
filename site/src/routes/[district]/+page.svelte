@@ -53,6 +53,7 @@
 	let gradeFilter = $state('');
 	const rest = $derived(filt(R.rows.filter((/** @type {any} */ r) => !gradeFilter || r.grade === gradeFilter)));
 	const srcRest = $derived(data.manifest.sources.restaurant_inspections);
+	const noBoard = $derived(data.manifest.restaurants_without_a_board);
 	const REST_COLS = ['camis', 'dba', 'street', 'zip', 'grade', 'grade_date', 'last_inspected', 'bin', 'aid', 'placed'];
 
 	const SWL = $derived(L.schools_worship);
@@ -211,6 +212,8 @@
 		<p class="note">
 			From <a href={srcRest.url}>{srcRest.name}</a>, data last updated {fmtStamp(srcRest.rowsUpdatedAtIso)}.
 			One row per restaurant (CAMIS), in this district by the Health Department's own community board.
+			{#if noBoard.restaurants}The Health Department gives no board for {noBoard.restaurants} restaurants in the city. SLAM
+				places {noBoard.placed} of them by their address; the other {noBoard.restaurants - noBoard.placed} are on no district's list.{/if}
 			"Current grade" is the grade from the newest graded inspection; "Not yet inspected" means the
 			Health Department lists the restaurant with no inspection yet. {R.stats.on_page_by_bin + R.stats.on_page_by_point}
 			of {R.total} are on an address page ({R.stats.on_page_by_bin} by BIN, {R.stats.on_page_by_point} by location);

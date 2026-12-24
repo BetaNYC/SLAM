@@ -137,7 +137,8 @@
 			setWorkerUrl(workerUrl);
 			Popup = P;
 			const [outline, points, basemap] = await Promise.all([
-				fetch(asset('data/districts.geojson')).then((r) => r.json()),
+				// This district's own outline: all 71 together are 3.8 MB (#92).
+				fetch(asset(/** @type {any} */ (`data/lookup/outline-${data.slug}.json`))).then((r) => r.json()),
 				fetch(asset(/** @type {any} */ (`data/${data.slug}/points.geojson`))).then((r) => r.json()),
 				chooseBasemap()
 			]);
@@ -148,7 +149,7 @@
 			const note = () => basemapNote(switcher?.switched ? 'fallback' : basemap.kind);
 			if (basemap.kind === 'fallback') labelFont = ['Noto Sans Bold'];
 			for (const k of LAYERS) counts[k] = points.features.filter((/** @type {any} */ f) => f.properties.source === k).length;
-			const mine = { ...outline, features: outline.features.filter((/** @type {any} */ f) => f.properties.slug === data.slug) };
+			const mine = /** @type {any} */ ({ type: 'FeatureCollection', features: [outline] });
 
 			map = new Map({
 				container,

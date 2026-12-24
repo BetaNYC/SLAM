@@ -208,8 +208,9 @@ def fetch_all(domain: str, dataset_id: str, *, select: list[str], where: str, or
     rows: list[dict] = []
     offset = 0
     while True:
-        params = {"$select": ",".join(select), "$where": where, "$order": order,
-                  "$limit": page_size, "$offset": offset}
+        params = {"$select": ",".join(select), "$order": order, "$limit": page_size, "$offset": offset}
+        if where:
+            params["$where"] = where
         if group:
             params["$group"] = group
         page = get_json(soql_url(domain, dataset_id, params))

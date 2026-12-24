@@ -10,7 +10,7 @@
 /**
  * @param {any} a an address/<id>.json file
  * @param {Record<string, {label: string}>} built manifest.districts (the districts SLAM builds)
- * @returns {{note: string, listed: {slug: string, label: string}[], notBuilt: string[]} | null}
+ * @returns {{note: string, listed: {slug: string, label: string}[]} | null}
  *   null when the address is not on a district line
  */
 export function districtLine(a, built) {
@@ -18,10 +18,7 @@ export function districtLine(a, built) {
 	const listed = (a.listed_in ?? [a.district])
 		.filter((/** @type {string} */ s) => built[s])
 		.map((/** @type {string} */ s) => ({ slug: s, label: built[s].label }));
-	const notBuilt = (a.line.districts ?? [])
-		.filter((/** @type {any} */ d) => !d.built)
-		.map((/** @type {any} */ d) => d.label);
-	return { note: a.line.note, listed, notBuilt };
+	return { note: a.line.note, listed };
 }
 
 /** 'A', 'A and B', 'A, B and C'

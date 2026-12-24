@@ -29,6 +29,7 @@ from __future__ import annotations
 
 BOROUGHS = {1: "Manhattan", 2: "Bronx", 3: "Brooklyn", 4: "Queens", 5: "Staten Island"}
 BORO_ABBR = {1: "MN", 2: "BX", 3: "BK", 4: "QN", 5: "SI"}
+BORO_OF = {abbr.lower(): b for b, abbr in BORO_ABBR.items()}  # a slug's first two letters
 # Highest real community district number per borough (BoardStat v2's MAX_CD). Any boro_cd
 # above it is a Joint Interest Area.
 MAX_CD = {1: 12, 2: 12, 3: 18, 4: 14, 5: 3}
@@ -41,6 +42,9 @@ JIA_NAMES = {164: "Central Park", 226: "Van Cortlandt Park", 227: "Bronx Park",
              480: "LaGuardia Airport", 481: "Flushing Meadow/Corona Park", 482: "Forest Park",
              483: "JFK International Airport", 484: "Gateway National Recreation Area",
              595: "Gateway National Recreation Area"}
+# The two airports have ZIP codes of their own, so an address like "JFK INTL AIRPORT TERMINAL 4", which
+# no address file knows, still says which Joint Interest Area it is in (#92).
+AIRPORT_ZIPS = {"11371": 480, "11430": 483}
 
 # ---- Addresses on a district line (#88)
 # District lines mostly run down the middle of a street, so a building on a boundary street

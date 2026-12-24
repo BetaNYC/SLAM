@@ -1,7 +1,6 @@
 <script>
 	import RecordTable from '../[district]/RecordTable.svelte';
 	import { fmtStamp, SLA_SOURCES } from '#lib/format.js';
-	import { joinAnd } from '#lib/districtLine.js';
 	import { resolve } from '$app/paths';
 
 	/** @type {{data: any}} */
@@ -34,8 +33,7 @@
 	Some are on boats and piers or in train stations.
 </p>
 <p>
-	This page covers {joinAnd(boroughs)}, the boroughs where SLAM has districts today. The borough is the
-	county in the State's record.
+	The borough is the county in the State's record, or the ZIP code's borough when the State leaves the county out.
 </p>
 
 {#if data.rows === null}

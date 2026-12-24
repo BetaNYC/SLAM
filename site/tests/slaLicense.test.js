@@ -51,6 +51,7 @@ test('built data: manifest names the SLA fields, the minutes page and LAMP level
 test('built data: every SLA record on an address page has its type, class and ID', () => {
 	let n = 0;
 	let withPoint = 0;
+	let noPoint = 0; // at JFK and LaGuardia, listed by ZIP (#92)
 	for (const f of readdirSync('static/data/address')) {
 		if (f === 'index.json') continue;
 		const a = JSON.parse(readFileSync(`static/data/address/${f}`, 'utf8'));
@@ -58,10 +59,11 @@ test('built data: every SLA record on an address page has its type, class and ID
 			n++;
 			assert.ok(r.rid && r.ltype && r.lclass, `${f} ${r.rid}`);
 			if (lampUrl(r.lon, r.lat)) withPoint++;
+			else if (r.lon == null && ['11371', '11430'].includes(a.zip.slice(0, 5))) noPoint++;
 		}
 	}
 	assert.ok(n > 1000, `SLA records on pages: ${n}`);
-	assert.ok(withPoint === n, `with a LAMP link: ${withPoint} of ${n}`);
+	assert.ok(withPoint + noPoint === n, `with a LAMP link: ${withPoint} of ${n}`);
 });
 
 test('an address page links LAMP at the City point for the building and the Full Board page', async () => {

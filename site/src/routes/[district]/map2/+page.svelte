@@ -141,7 +141,8 @@
 			const get = (/** @type {string} */ f) => fetch(asset(/** @type {any} */ (`data/${f}`))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status} for ${f}`))));
 			// list.json, not points.geojson: the license popups show type and expiration date (#134).
 			const [outline, list, c311, swPts, basemap] = await Promise.all([
-				get('districts.geojson'),
+				// This district's own outline: all 71 together are 3.8 MB (#92).
+				get(`lookup/outline-${data.slug}.json`),
 				get(`${data.slug}/list.json`),
 				get(`${data.slug}/points-311.geojson`),
 				get(`${data.slug}/schools-worship.geojson`),
@@ -171,7 +172,7 @@
 			labelFont = LABEL_FONT[startKind];
 			baseSources = typeof startStyle === 'object' ? Object.keys(startStyle.sources) : null;
 			basemapLine = basemapNote(startKind);
-			const mine = { ...outline, features: outline.features.filter((/** @type {any} */ f) => f.properties.slug === data.slug) };
+			const mine = /** @type {any} */ ({ type: 'FeatureCollection', features: [outline] });
 			const b = mine.features[0].geometry.coordinates.flat(2);
 			const xs = b.map((/** @type {number[]} */ c) => c[0]);
 			const yy = b.map((/** @type {number[]} */ c) => c[1]);

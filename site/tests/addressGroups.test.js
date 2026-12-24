@@ -75,25 +75,21 @@ test('links other pages and shared links use still land somewhere', async () => 
 
 test('an address that is not measured never says "None" about what is around it', async () => {
 	const a = structuredClone(readAddress('1002854'));
-	Object.assign(a, { nearby: [], c311_near: { n: 0, by_type: [] }, sw: { near: [], liq: { premises: 0, licenses: 0, rows: [] } }, near_unbuilt: [] });
+	Object.assign(a, { nearby: [], c311_near: { n: 0, by_type: [] }, sw: { near: [], liq: { premises: 0, licenses: 0, rows: [] } } });
 	Object.assign(a.point, { measured: false, outside_districts: true });
 	const t = await text(a);
 	const around = t.slice(t.indexOf('Around this address'), t.indexOf('How to read this page'));
 	assert.doesNotMatch(around, /None/);
 	assert.equal(around.split('Not measured for this address').length - 1, 4);
-	assert.match(t, /outside every district SLAM covers so far/);
+	assert.match(t, /outside every community district/);
 	assert.equal(t.split('ft Not measured').length - 1, 2, 'both distance answers at the top');
 });
 
-test('across the line of a district SLAM does not cover, licenses are listed with no link to a page', { skip: !manifest.nearby_ft }, async () => {
-	// Any address by such a line, not a fixed one: districts are added borough by borough (#92).
-	const a = ids.map(readAddress).find((x) => x.near_unbuilt.length === 1 && x.near_unbuilt[0].all_licenses && x.nearby.some((/** @type {any} */ n) => n.id === ''));
+test('a license around an address that has no page of its own is listed with no link', { skip: !manifest.nearby_ft }, async () => {
+	// Since the whole city is built (#92), these are mostly across the city line, in Nassau and Westchester.
+	const a = ids.map(readAddress).find((x) => x.nearby.some((/** @type {any} */ n) => n.id === ''));
 	const p = a.nearby.find((/** @type {any} */ n) => n.id === '');
 	assert.ok(p.records.length);
 	const html = await renderAddress(a);
 	assert.ok(html.includes(p.street) && !html.includes(`>${p.street}</a>`), p.street);
-	assert.match(await text(a), /Community District \d+, which SLAM does not cover yet\. Liquor and cannabis licenses there are listed below\. Outdoor dining and 311 complaints there are left out\./);
-	// Bushwick next to Queens: SLAM pulls only active liquor licenses there.
-	const q = ids.map(readAddress).find((x) => x.near_unbuilt.some((/** @type {any} */ d) => !d.all_licenses));
-	assert.match(await text(q), /Queens Community District \d+, which SLAM does not cover yet\. Active liquor licenses there are listed below\. Pending and old/);
 });

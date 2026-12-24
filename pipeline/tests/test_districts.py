@@ -9,8 +9,7 @@ from pathlib import Path
 import pytest
 
 from slam_pipeline import districts, spatial
-from slam_pipeline.sources import (COMPLAINTS_311_BOARDS, DISTRICTS, BUILT_BORO_CDS,
-                                   RESTAURANT_BOARDS)
+from slam_pipeline.sources import BUILT_BORO_CDS, DISTRICTS
 from slam_pipeline.transform import board_311_slug, events_for_district, parse_boards
 
 FIX = Path(__file__).parent / "fixtures"
@@ -62,12 +61,9 @@ def test_labels_and_slugs():
 
 
 def test_built_districts():
-    """All of Manhattan with Central Park (#92), and the four boards added on request."""
-    assert BUILT_BORO_CDS == (*(c for c in CITYWIDE if c // 100 == 1), 202, 301, 304, 309)
-    assert list(DISTRICTS) == [*(f"mn-cd{n}" for n in range(1, 13)), "mn-jia164", "bx-cd2",
-                               "bk-cd1", "bk-cd4", "bk-cd9"]
-    assert COMPLAINTS_311_BOARDS[0] == "01 MANHATTAN" and "64 MANHATTAN" in COMPLAINTS_311_BOARDS
-    assert RESTAURANT_BOARDS[-5:] == ("164", "202", "301", "304", "309")
+    """The whole city (#92): every row of City Planning's dataset, areas included."""
+    assert list(BUILT_BORO_CDS) == sorted(CITYWIDE)
+    assert sum(not d["jia"] for d in DISTRICTS.values()) == 59
 
 
 def test_jia_board_text_matches_how_each_dataset_writes_it():

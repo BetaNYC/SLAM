@@ -93,7 +93,7 @@ test('districtFor on the built outline files: one outline per miss, none outside
 	const cases = [
 		[-74.011421, 40.711541, 'mn-cd1', ['data/lookup/index.json', 'data/lookup/outline-mn-cd1.json']], // 185 Greenwich
 		[-73.929618, 40.702633, 'bk-cd4', wilson],
-		[-74.15, 40.58, null, ['data/lookup/index.json']] // Staten Island: no outline loaded at all
+		[-73.6, 40.95, null, ['data/lookup/index.json']] // Long Island Sound: no outline loaded at all
 	];
 	for (const [lon, lat, want, files] of cases) {
 		const { asked, load } = realLoader();
@@ -102,7 +102,7 @@ test('districtFor on the built outline files: one outline per miss, none outside
 	}
 	// Upper East Side: in CD 8 once all of Manhattan is built (#92); before that, in no built district
 	assert.equal(await districtFor(-73.95, 40.78, realLoader().load), built['mn-cd8'] ? 'mn-cd8' : null);
-	// same answers as the full districts.geojson the map still uses
+	// same answers as the full districts.geojson
 	const d = JSON.parse(readFileSync('static/data/districts.geojson', 'utf8'));
 	for (const [lon, lat] of [[-74.011421, 40.711541], [-73.929618, 40.702633], [-73.95, 40.78], [-74.15, 40.58]]) {
 		assert.equal(await districtFor(lon, lat, realLoader().load), districtAt(lon, lat, d));
@@ -210,7 +210,7 @@ test('locate: no page for the BIN falls back to the nearest page, loading only n
 
 test('locate: far from every page loads no points file and says none', async () => {
 	const { asked, load } = realLoader();
-	const r = await locate({ label: 'Staten Island', bin: '5000123', lon: -74.15, lat: 40.58 }, load);
+	const r = await locate({ label: 'Long Island Sound', bin: '5000123', lon: -73.6, lat: 40.95 }, load);
 	assert.deepEqual(r, { kind: 'none' });
 	assert.deepEqual(asked, ['data/lookup/bins-5.json', 'data/lookup/index.json']);
 });

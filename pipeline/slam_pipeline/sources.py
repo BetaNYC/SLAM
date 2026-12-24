@@ -23,13 +23,12 @@ from slam_pipeline import districts as _districts
 NYC = "data.cityofnewyork.us"
 NYS = "data.ny.gov"
 
-# The districts SLAM builds today. The plan since 2026-12-23 is all 59 community districts and the
-# 12 Joint Interest Areas, one borough at a time (#92): all of Manhattan (12 districts and Central
-# Park, JIA 164) since 2026-12-24, plus the boards added on request in November 2026: BX 2, BK 1
-# (#126), BK 4 (a pilot), BK 9 (#124). `boro_cd` is the field on NYC 5crt-au7u. Every entry comes
-# from districts.info(), so a Joint Interest Area (#87) is added the same way as a community
-# district: put its boro_cd here.
-BUILT_BORO_CDS = (*range(101, 113), 164, 202, 301, 304, 309)
+# The districts SLAM builds: the whole city since 2026-12-24 (#92), all 59 community districts and
+# the 12 Joint Interest Areas (#87). `boro_cd` is the field on NYC 5crt-au7u. Because every district
+# is built, no source below is filtered by community board, so a row whose publisher left the board
+# out is not lost.
+BUILT_BORO_CDS = tuple(sorted([b * 100 + n for b, top in _districts.MAX_CD.items()
+                               for n in range(1, top + 1)] + list(_districts.JIA_NAMES)))
 DISTRICTS = {_districts.slug(c): _districts.info(c) for c in BUILT_BORO_CDS}
 
 DISTRICT_SOURCE = {
@@ -39,14 +38,26 @@ DISTRICT_SOURCE = {
     "fields": ["boro_cd", "the_geom"],
 }
 
-# SLA / OCM spell counties this way (checked via $group). "Bronx" checked 2026-11-08 on f8i8-k2gm,
-# 9s3h-dpkz, 6dg3-2z7i (plus 1 inactive row spelled "BRONX", left out like other casings) and jskf-tt3q.
-COUNTY_NAMES = ("New York", "Kings", "Bronx")
-COUNTIES = "(" + ",".join(f"'{c}'" for c in COUNTY_NAMES) + ")"
-# Extra counties for the 500-foot license count only (QA of #66): BK CD 4 borders Ridgewood,
-# Queens. Spelled as SLA does in 9s3h-dpkz premisescounty, checked via $group on 2026-11-04:
-# "Queens" 5,300 rows, "QUEENS" 1 row. Pulled only inside the widened box (build.py).
-LICENSE_COUNT_EXTRA_COUNTIES = ("Queens", "QUEENS")
+# The city's five counties. SLA, OCM and the retail-dealer list each mix "Kings" and "KINGS", so
+# they are compared in upper case (checked via $group, 2026-12-24).
+COUNTY_NAMES = ("New York", "Kings", "Bronx", "Queens", "Richmond")
+# Counties across the city line, for active liquor licenses around an address only: 500 feet from
+# an address in Queens or the Bronx can be in Nassau or Westchester. Pulled only inside the widened
+# box (build.py).
+LICENSE_COUNT_EXTRA_COUNTIES = ("Nassau", "Westchester")
+# The first three digits of the city's ZIP codes, plus the two 110 ZIPs that are in Queens.
+CITY_ZIPS = ("100", "101", "102", "103", "104", "11004", "11005", "111", "112", "113", "114", "116")
+
+
+def county_where(county: str, zipcode: str) -> str:
+    """SoQL for a State list's rows in the city: by county, or by ZIP when the county is blank.
+    On 2026-12-24, 29 active liquor licenses, 6 inactive and 41 cannabis rows had a city ZIP and
+    no county (0343-23-107027, 215 Chrystie St)."""
+    zips = " OR ".join(f"starts_with({zipcode}, '{z}')" for z in CITY_ZIPS)
+    return (f"(upper({county}) in ({','.join(repr(c.upper()) for c in COUNTY_NAMES)})"
+            f" OR ({county} is null AND ({zips})))")
+
+
 
 # ---- 311 complaints (NYC erm2-nwe9, "311 Service Requests from 2020 to Present")
 # One line to change the window. created_date is a floating timestamp; SoQL compares it
@@ -68,9 +79,6 @@ COMPLAINTS_311_LOCATION_TYPES = ("Club/Bar/Restaurant", "Restaurant/Bar/Deli/Bak
 # over both boards since 2022-01-01 on 2026-11-05: 646 rows, every year 2022-2026; NYPD "Social Distancing" / "Face
 # Covering Violation" and DCA "Sidewalk Cafe": 0). Its location_type is "Sidewalk" or "Street".
 COMPLAINTS_311_TYPES = ("Outdoor Dining",)
-# 311's own community_board text ("01 MANHATTAN"), used only to keep the pull small.
-# Districts are still assigned by point-in-polygon, like every other layer.
-COMPLAINTS_311_BOARDS = tuple(f"{d['cb']:02d} {d['borough'].upper()}" for d in DISTRICTS.values())
 
 
 # ---- schools and houses of worship (#60)
@@ -104,9 +112,6 @@ SCHOOL_NOTES = {
         "Building. The school itself is on Governors Island, so this distance is to the listed "
         "address, not to the school.",
 }
-
-# DOHMH 43nn-pn8j community_board text for the built districts ('101', '304', ...).
-RESTAURANT_BOARDS = tuple(str(d["boro_cd"]) for d in DISTRICTS.values())
 
 
 def _sql_list(values) -> str:
@@ -145,7 +150,7 @@ SOURCES: list[Source] = [
         fields=["application_id", "premises_county", "type", "class", "description", "legalname",
                 "dba", "actual_address_of_premises", "additional_address_information", "city",
                 "state_name", "zip_code", "received_date", "status", "aka_address", "georeference"],
-        where=f"premises_county in {COUNTIES}",
+        where=county_where("premises_county", "zip_code"),
         order="application_id",
         has_point="georeference",
     ),
@@ -159,7 +164,7 @@ SOURCES: list[Source] = [
                 "statename", "zipcode", "originalissuedate", "lastissuedate", "effectivedate",
                 "expirationdate", "parentlicenseid", "legacyserialnumber", "akaaddress",
                 "georeference"],
-        where=f"premisescounty in {COUNTIES}",
+        where=county_where("premisescounty", "zipcode"),
         order="licensepermitid",
         has_point="georeference",
     ),
@@ -174,7 +179,7 @@ SOURCES: list[Source] = [
                 "state_name", "zip_code", "original_issue_date", "last_issue_date",
                 "effective_date", "expiration_date", "legacy_serial_number", "aka_address",
                 "georeference"],
-        where=f"premises_county in {COUNTIES}",
+        where=county_where("premises_county", "zip_code"),
         order="license_permit_id",
         has_point="georeference",
     ),
@@ -186,9 +191,7 @@ SOURCES: list[Source] = [
         fields=["external_tpid", "legal_name", "dba_name", "ocm_license_number", "physical_county",
                 "physical_address", "physical_city", "physical_state", "physical_zip",
                 "georeference"],
-        # This dataset spells counties in upper case (checked via $group on physical_county;
-        # "BRONX" checked 2026-11-08).
-        where="physical_county in (" + ",".join(f"'{c.upper()}'" for c in COUNTY_NAMES) + ")",
+        where=county_where("physical_county", "physical_zip"),
         order="external_tpid",
         has_point="georeference",
     ),
@@ -202,7 +205,7 @@ SOURCES: list[Source] = [
         fields=["license_number", "application_number", "license_type", "license_status", "issued_date",
                 "effective_date", "expiration_date", "entity_name", "dba", "address_line_1",
                 "address_line_2", "city", "zip_code", "county", "operational_status"],
-        where=f"county in {COUNTIES}",
+        where=county_where("county", "zip_code"),
         order="license_number",
         notes="No coordinates in source; geocoded with NYC GeoSearch v2.",
     ),
@@ -215,7 +218,7 @@ SOURCES: list[Source] = [
                 "license_type", "license_status", "license_issue_date", "license_expiration_date",
                 "latitude", "longitude", "council_district", "community_board", "bin", "bbl",
                 "ct2020", "nta2020", "location"],
-        where="community_board in (" + ",".join(str(d["boro_cd"]) for d in DISTRICTS.values()) + ")",
+        where="",
         order="business_legal_name",
         lat_lon=("latitude", "longitude"),
     ),
@@ -247,8 +250,7 @@ SOURCES: list[Source] = [
         where=(f"(location_type in {_sql_list(COMPLAINTS_311_LOCATION_TYPES)}"
                f" OR complaint_type in {_sql_list(COMPLAINTS_311_TYPES)})"
                f" AND created_date >= '{COMPLAINTS_311_START}'"
-               f"{_311_END_CLAUSE}"
-               f" AND community_board in {_sql_list(COMPLAINTS_311_BOARDS)}"),
+               f"{_311_END_CLAUSE}"),
         order="unique_key",
         lat_lon=("latitude", "longitude"),
         notes="Bar/club/restaurant location types, plus Outdoor Dining complaints anywhere, "
@@ -266,7 +268,7 @@ SOURCES: list[Source] = [
         fields=["camis", "dba", "boro", "building", "street", "zipcode", "inspection_date",
                 "action", "violation_code", "score", "grade", "grade_date", "inspection_type",
                 "latitude", "longitude", "community_board", "bin", "bbl"],
-        where=f"community_board in {_sql_list(RESTAURANT_BOARDS)}",
+        where="",
         order="camis,inspection_date,violation_code",
         lat_lon=("latitude", "longitude"),
         notes="Inspection date 1900-01-01 = not yet inspected (dataset description).",
@@ -283,7 +285,7 @@ SOURCES: list[Source] = [
         fields=["bin", "job_filing_name", "job_type", "house_no", "street_name", "borough",
                 "c_of_o_status", "c_of_o_filing_type", "c_of_o_issuance_date", "c_of_o_number",
                 "application_number", "community_board"],
-        where="community_board in (" + ",".join(str(d["boro_cd"]) for d in DISTRICTS.values()) + ")",
+        where="",
         order="application_number",
         notes="Joined to address pages by BIN only.",
     ),
