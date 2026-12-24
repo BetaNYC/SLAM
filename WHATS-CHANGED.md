@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-24: SLAM covers the whole city
+
+- **Tags:** Data, Site, Correction
+- **What changed:** SLAM now has all 59 community districts, and the 12 parks and airports that are in none of them, such as Prospect Park and JFK. Around an address by the city line, it also counts active liquor licenses in Nassau and Westchester. While checking the new boroughs we fixed mistakes in where things are. The State's map puts some licenses far from their real address: across the city, 98 addresses would have been in the wrong district, and three licenses at Tavern on the Green would have been in Brooklyn. SLAM goes by the City's address file for those. Licenses at JFK and LaGuardia that have no map spot are now listed under the airport. Licenses the State files with no county, or under a county outside the city, used to be left out, and so were 182 complaints 311 has a map spot but no community board for; now they are in. Cannabis shops are now where their license says they are. The State's list of registered dealers sometimes has the owner's address instead, and 22 shops were in the wrong spot. SLAM also misread some street numbers written in two parts, such as "81 01 7th Avenue" for 8101. The Health Department gives no community board for 799 restaurants, and SLAM left those out too. Now 362 of them are in a district by their address, 92 of those in Manhattan 10 (Central Harlem); the other 437 have no address SLAM can place.
+- **If you used the old numbers:** Manhattan 10 went from 200 restaurants to 292. Other counts can be a little higher in districts that were already here, because of those added rows and because each address on a line with a new neighbor now brings all its 311 complaints and outdoor dining with it. Most records at an address on a line are counted in both districts, so do not add districts together to get a borough or city total.
+- **More detail:** [Issue 92](https://github.com/BetaNYC/SLAM/issues/92)
+
 ## 2026-12-24: All of Manhattan is in SLAM
 
 - **Tags:** Data, Site, Correction

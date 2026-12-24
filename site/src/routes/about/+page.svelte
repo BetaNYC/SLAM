@@ -8,6 +8,7 @@
 	const m = $derived(data.manifest);
 	const sla = $derived(m.sla_license);
 	const c311 = $derived(m.complaints_311);
+	const nAreas = $derived(Object.values(m.districts).filter((/** @type {any} */ d) => d.jia).length);
 	const nDistricts = $derived(Object.values(m.districts).filter((/** @type {any} */ d) => !d.jia).length);
 
 	/** What each dataset is used for on this site. Keys match pipeline/slam_pipeline/sources.py. */
@@ -17,7 +18,7 @@
 		liquor_pending: 'Liquor license applications SLA has received and not yet decided.',
 		liquor_active: 'Liquor licenses in effect now, with the dates and IDs SLA publishes for each. SLA publishes no hours or method of operation.',
 		liquor_inactive: 'Liquor licenses that have ended (shown on request).',
-		cannabis_retail: 'Registered adult-use cannabis retail dealers.',
+		cannabis_retail: 'Registered adult-use cannabis retail dealers. When this list and the license itself give different addresses, SLAM uses the license\'s.',
 		cannabis_license: 'Cannabis licenses from the Office of Cannabis Management, plus applicants that hold proximity protection for a proposed dispensary.',
 		dining_out: 'Restaurants with outdoor dining approved under Dining Out NYC.',
 		street_events: 'Street fairs, block parties and other permitted events.',
@@ -60,7 +61,8 @@
 	<p>
 		Data last updated <time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>. 311
 		complaints run from {c311.start} through {c311.through}. SLAM covers
-		{nDistricts} of the City's 59 community districts so far. They are listed on the
+		the City's {nDistricts} community districts and {nAreas} parks and airports that are in none of them,
+		which City Planning calls <a href={resolve('/glossary', {}) + '#jia'}>Joint Interest Areas</a>. They are listed on the
 		<a href={resolve('/', {})}>Districts</a> page.
 	</p>
 	<p>
@@ -208,11 +210,10 @@
 		data.ny.gov, places each record in today's community district lines, and saves it as web pages
 		and data files. It is hosted on GitHub Pages and is rebuilt from open data each time it is published. It is also rebuilt every night. It brings back
 		what boards used in the first SLAM (<a href={issue(58)}>#58</a>). It is a prototype: it is live
-		at slam.beta.nyc. We tested it with six districts first, and since December 2026 we are adding the rest of
-		the city one borough at a time (<a href={issue(92)}>#92</a>). An address on a district line is listed in both districts
-		(<a href={issue(88)}>#88</a>), and the pipeline knows the 12 Joint Interest Areas, the parks and
-		airports outside every community district, so each is listed as its own district when SLAM
-		reaches its borough (<a href={issue(87)}>#87</a>, <a href={issue(93)}>#93</a>).
+		at slam.beta.nyc. We tested it with six districts first, and it has covered the whole city since
+		December 2026 (<a href={issue(92)}>#92</a>). An address on a district line is listed in both districts
+		(<a href={issue(88)}>#88</a>), and each Joint Interest Area is listed as its own district
+		(<a href={issue(87)}>#87</a>, <a href={issue(93)}>#93</a>).
 	</p>
 </section>
 

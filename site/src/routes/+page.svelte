@@ -40,6 +40,6 @@
 
 <p class="muted">
 	Data updated <time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>. SLAM covers
-	{nDistricts} of the City's 59 community districts so far. Maps use the City's own street basemap, from NYC's Office of Technology and
+	the City's {nDistricts} community districts and {built.length - nDistricts} parks and airports that are in none of them. Maps use the City's own street basemap, from NYC's Office of Technology and
 	Innovation, when it is available.
 </p>

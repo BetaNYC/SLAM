@@ -110,8 +110,8 @@ test('buildHash still writes every part when given, so the map\'s own links are 
 	assert.deepEqual(parseHash(buildHash({ view: { z: 15, lat: 40.7, lon: -73.9 }, on: [], c311: 'dots' }), KNOWN).on, []);
 });
 
-test('no link without a usable point or outside the pilot districts', () => {
-	assert.equal(mapLinkFor(addr(['liquor_active'], { district: 'qn-cd1' }), DISTRICTS), null);
+test('no link without a usable point or in no district SLAM has', () => {
+	assert.equal(mapLinkFor(addr(['liquor_active'], { district: 'qn-cd99' }), DISTRICTS), null);
 	assert.equal(mapLinkFor(addr(['liquor_active'], { lat: null }), DISTRICTS), null);
 	assert.equal(mapLinkFor(addr(['liquor_active'], { lon: undefined }), DISTRICTS), null);
 	assert.equal(mapLinkFor(addr(['liquor_active'], { lat: 42.65, lon: -73.75 }), DISTRICTS), null); // a point the map would drop
@@ -160,7 +160,10 @@ test('built data: every address page has the link, except the two whose point is
 		if (!mapLinkFor(a, DISTRICTS)) without.push(id);
 	}
 	for (const id of without) assert.equal(readAddress(id).point.measured, false, id);
-	assert.ok(without.length < 5, `few addresses without a link (${without.length})`);
+	// JFK and LaGuardia terminals have no point; the airport's ZIP says where they are (#92).
+	const withPoint = without.filter((id) => readAddress(id).lon != null);
+	assert.ok(withPoint.length < 5, `few addresses without a link (${withPoint.length})`);
+	for (const id of without) if (!withPoint.includes(id)) assert.match(readAddress(id).zip, /^(11371|11430)/, id);
 	// Such a page renders no link and no broken anchor.
 	if (without.length) assert.doesNotMatch(await renderAddress(readAddress(without[0])), /on the map<\/a>/);
 });

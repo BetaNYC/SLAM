@@ -50,5 +50,8 @@ test('the manifest says where each counted license was measured from', { skip: !
 	assert.deepEqual(Object.keys(p).sort(), ['address_page', 'city_address_file', 'sla_point']);
 	const total = p.address_page + p.city_address_file + p.sla_point;
 	assert.ok(total > 1000, `${total}`);
-	assert.ok(p.sla_point / total < 0.05, `${p.sla_point} of ${total} measured from SLA's own point`);
+	// The City's address file stops at the city line, so Nassau and Westchester always use SLA's point (#92).
+	const by = m.schools_worship.on_premises_licenses_in_box_by_county;
+	const inCity = p.sla_point - (by.Nassau ?? 0) - (by.Westchester ?? 0);
+	assert.ok(inCity / total < 0.05, `${inCity} of ${total} measured from SLA's own point`);
 });

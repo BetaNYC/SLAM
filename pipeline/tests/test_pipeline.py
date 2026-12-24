@@ -11,7 +11,6 @@ import duckdb
 import pytest
 
 from slam_pipeline.sources import (
-    BUILT_BORO_CDS,
     COMPLAINTS_311_END, COMPLAINTS_311_START,
     DISTRICT_SOURCE,
     DISTRICTS,
@@ -220,9 +219,7 @@ def test_311_query_uses_configured_window_and_location_types():
     assert COMPLAINTS_311_END is None and "created_date <" not in w
     assert ("(location_type in ('Club/Bar/Restaurant','Restaurant/Bar/Deli/Bakery')"
             " OR complaint_type in ('Outdoor Dining'))") in w
-    boards = w.split("community_board in (")[1].split(")")[0].split(",")
-    assert len(boards) == len(BUILT_BORO_CDS) and boards[0] == "'01 MANHATTAN'"
-    assert "'64 MANHATTAN'" in boards  # Central Park, in 311's own spelling
+    assert "community_board" not in w  # 311 leaves the board out of some complaints with a point (#92)
 
 
 def test_311_selects_only_minimal_fields():
@@ -236,7 +233,7 @@ def test_311_selects_only_minimal_fields():
 def test_board_311_slug():
     assert board_311_slug("01 MANHATTAN", DISTRICTS) == "mn-cd1"
     assert board_311_slug("04 BROOKLYN", DISTRICTS) == "bk-cd4"
-    assert board_311_slug("03 BROOKLYN", DISTRICTS) is None  # not built yet
+    assert board_311_slug("83 QUEENS", DISTRICTS) == "qn-jia483"  # JFK
     assert board_311_slug("0 Unspecified", DISTRICTS) is None
     assert board_311_slug(None, DISTRICTS) is None
 
@@ -402,19 +399,32 @@ def rests():
     return reduce_inspections(load("dohmh_sample.json"))
 
 
-def test_board_filters_are_the_built_districts():
-    s = SOURCES_BY_KEY["restaurant_inspections"]
-    assert s.id == "43nn-pn8j"
-    assert s.where == "community_board in (" + ",".join(f"'{c}'" for c in BUILT_BORO_CDS) + ")"
-    boards = "community_board in (" + ",".join(map(str, BUILT_BORO_CDS)) + ")"
-    co = SOURCES_BY_KEY["co_dobnow"]
-    assert co.id == "pkdm-hqz6" and co.where == boards
-    # Dining Out filters on the same district list, not a hard-coded pair (#124).
-    assert SOURCES_BY_KEY["dining_out"].where == boards
-    # County filters carry the Bronx, in each dataset's own spelling (#126).
-    assert SOURCES_BY_KEY["liquor_active"].where == "premisescounty in ('New York','Kings','Bronx')"
-    assert SOURCES_BY_KEY["cannabis_retail"].where == "physical_county in ('NEW YORK','KINGS','BRONX')"
-    assert SOURCES_BY_KEY["street_events"].where == "event_borough in ('Bronx','Brooklyn','Manhattan')"
+def test_pulls_cover_the_whole_city():
+    """No community board filter, so a row with no board is not lost, and every county in any
+    spelling, or a city ZIP under any county or none (#92)."""
+    for k in ("restaurant_inspections", "co_dobnow", "dining_out"):
+        assert SOURCES_BY_KEY[k].where == ""
+    w = SOURCES_BY_KEY["liquor_active"].where
+    assert w.startswith("(upper(premisescounty) in ('NEW YORK','KINGS','BRONX','QUEENS','RICHMOND')"
+                        " OR starts_with(zipcode, '100') OR")
+    for k in ("liquor_pending", "liquor_inactive", "cannabis_retail", "cannabis_license"):
+        assert "'RICHMOND'" in SOURCES_BY_KEY[k].where and ", '11005') OR" in SOURCES_BY_KEY[k].where
+    assert SOURCES_BY_KEY["street_events"].where == (
+        "event_borough in ('Bronx','Brooklyn','Manhattan','Queens','Staten Island')")
+
+
+def test_a_blank_county_gets_its_borough_from_the_zip():
+    """0343-23-107027, 215 Chrystie St 10002, has no county in SLA's list (2026-12-24)."""
+    from types import SimpleNamespace
+
+    import build
+    pad = SimpleNamespace(zip_boro={"10002": "1", "11001": "4"})
+    assert build.record_boro({"county": "", "zip": "10002"}, pad) == "1"
+    assert build.record_boro({"county": "RICHMOND", "zip": "10002"}, pad) == "5"
+    # 247 W 42nd St is filed under Westchester (0267-25-125236).
+    assert build.record_boro({"county": "Westchester", "zip": "10002"}, pad) == "1"
+    # Floral Park's ZIP is on both sides of the city line: a Nassau license stays in Nassau.
+    assert build.record_boro({"county": "Nassau", "zip": "11001"}, pad) is None
 
 
 def test_one_row_per_violation_reduces_to_one_per_inspection(rests):
@@ -533,10 +543,6 @@ from slam_pipeline.transform import (  # noqa: E402
     same_street,
     street_name,
 )
-
-
-# SLA's spellings of Queens in 9s3h-dpkz premisescounty, from a $group query on 2026-11-04.
-LICENSE_COUNTY_SPELLINGS_CHECKED = {"Queens", "QUEENS"}
 
 
 def extra_county_where(box):
@@ -686,12 +692,14 @@ def test_page_point_falls_back_to_the_records_average():
     assert m["source"] == "geosearch" and m["records_gap_m"] == 111
 
 
-def test_queens_licenses_count_near_the_county_line(sp):
+def test_licenses_across_a_county_line_count(sp):
     """QA of #66: 894 Wyckoff Ave (BK CD 4) showed 0 other on-premises addresses within 500 ft,
-    because Queens was not pulled. Real Queens rows from the widened-box pull."""
-    assert LICENSE_COUNTY_SPELLINGS_CHECKED <= set(LICENSE_COUNT_EXTRA_COUNTIES)
+    because Queens was not pulled. Real Queens rows from the widened-box pull. Since the whole city
+    is built (#92) the counties past the line are Nassau and Westchester."""
+    from slam_pipeline import padmatch
+    assert not {c.upper() for c in LICENSE_COUNT_EXTRA_COUNTIES} & set(padmatch.BORO_DIGIT)
     w = extra_county_where((-74.05, 40.67, -73.89, 40.73))
-    assert w.startswith("premisescounty in ('Queens','QUEENS') AND "
+    assert w.startswith("upper(premisescounty) in ('NASSAU','WESTCHESTER') AND "
                         "within_box(georeference, 40.730000, -74.050000")
     page = _pages_from_real_rows()["894 WYCKOFF AVE"]
     lsrc = SOURCES_BY_KEY["liquor_active"]
@@ -927,7 +935,11 @@ def test_licenses_without_a_usable_point_are_placed_or_listed_never_dropped():
         ("2638 Delaware Ave", "outside", "Bronx")]
     assert (recs[4]["lon"], "geocoded" in recs[4]) == (-74.01011, False)
     assert stats["liquor_active"] == {"no_point": 3, "outside_city": 1, "placed_by_address_file": 1,
-                                      "listed": 3}
+                                      "in_airport_zip": 0, "listed": 3}
+    meadow = rec("1964 HEMPSTEAD TPKE", "111554", "Nassau", (-73.5594, 40.7256))
+    assert build.place_without_point(con, [meadow], _Pad())[0] == [] and "why" not in meadow
+    jfk = rec("JFK INT'L AIRPORT TERM 4", "11430")
+    assert build.place_without_point(con, [jfk], _Pad())[0] == [] and jfk["district"] == "qn-jia483"
     # Without the address file nothing is placed, and nothing is lost.
     left, _ = build.place_without_point(con, [rec("240 GREENWICH ST", "10286")], None)
     assert len(left) == 1
@@ -978,3 +990,83 @@ def test_the_citys_file_places_licenses_the_state_puts_nowhere_or_far_away():
 def test_store_name_before_a_numbered_street():
     assert strip_name_prefix("TERRAPIN GREENS LLC 587 5TH AV") == "587 5TH AV"
     assert strip_name_prefix("GROUND FL 101 E 10TH ST") == "101 E 10TH ST"
+
+
+def test_dining_with_a_point_outside_the_city_goes_by_the_address_file(sp):
+    """Real rows, fpeh-f7ci on 2026-12-24: 2339 & 2343 Arthur Ave, Bronx has board 318 and a point in
+    Massachusetts; 113 Franklin St has board 301, no borough and a point in New Jersey (#92)."""
+    from types import SimpleNamespace
+
+    import build
+    from slam_pipeline import districts
+    square = lambda x, y: {"type": "Polygon", "coordinates": [[[x, y], [x + .02, y], [x + .02, y + .02], [x, y + .02], [x, y]]]}  # noqa: E731
+    spatial.load_districts(sp, [{"properties": {"boro_cd": 206}, "geometry": square(-73.90, 40.84)},
+                                {"properties": {"boro_cd": 301}, "geometry": square(-73.97, 40.72)}], districts.slug)
+    pts = {("2339 & 2343 ARTHUR AVE", "2"): (-73.888, 40.854), ("113 FRANKLIN ST", "3"): (-73.957, 40.73)}
+    pad = SimpleNamespace(lookup=lambda st, b, z: (p := pts.get((st, b))) and {"lon": p[0], "lat": p[1]})
+    rows = [({"rid": "a", "street": "2339 & 2343 ARTHUR AVE", "zip": "10458", "lon": -70.848, "lat": 42.126},
+             {"borough": "Bronx", "community_board": "318"}),
+            ({"rid": "b", "street": "113 FRANKLIN ST", "zip": "07307", "lon": -74.0497, "lat": 40.7425},
+             {"community_board": "301"}),
+            # a few feet past the line, but in the city: the City's board stands
+            ({"rid": "c", "street": "247-25 JERICHO TPKE", "zip": "11426", "lon": -73.8799, "lat": 40.85},
+             {"borough": "Bronx", "community_board": "206"})]
+    assert build.place_dining_outside_city(sp, rows, pad) == {"a": "bx-cd6", "b": "bk-cd1"}
+    assert rows[0][0]["lon"] == -73.888 and rows[2][0]["lon"] == -73.8799
+
+
+def test_a_state_point_in_the_wrong_borough():
+    """Real rows (2026-12-24): the county is usually the slip, so the point stands unless the county
+    and the city agree and the address is not in the point's borough."""
+    from types import SimpleNamespace
+
+    import build
+    known = {("1 TAVERN ON THE GREEN", "1"): "1011110001", ("29 7TH AVE S", "1"): "1005900001",
+             ("666 6TH AVE", "1"): "1008000001", ("666 6TH AVE", "3"): "3008800001",
+             ("210 1ST ST", "3"): "3009700001", ("405 LEXINGTON AVE", "1"): "1012970023",
+             ("405 LEXINGTON AVE", "3"): "3016200001"}
+    pad = SimpleNamespace(zip_boro={"10023": "1", "10468": "2", "11215": "3", "10009": "1", "10017": "1"}, lookup=lambda st, b, z: (v := known.get((st, b))) and {"bbl": v})
+    row = lambda st, city, z, county: {"street": st, "city": city, "zip": z, "county": county}  # noqa: E731
+    hit = build.wrong_borough_hit
+    assert hit(row("1 TAVERN ON THE GREEN", "NEW YORK", "10023", "New York"), {"3"}, pad)["bbl"][0] == "1"
+    assert hit(row("29 7TH AVE S", "NEW YORK", "10468", "New York"), {"2"}, pad)["bbl"][0] == "1"
+    # The Chrysler Building: Brooklyn has a 405 Lexington Ave too, but the ZIP is Manhattan's.
+    assert hit(row("405 LEXINGTON AVE", "NEW YORK", "10017", "New York"), {"3"}, pad)["bbl"][0] == "1"
+    assert hit(row("666 6TH AVE", "NEW YORK", "11215", "New York"), {"3"}, pad) is None  # is there
+    assert hit(row("210 1ST ST", "New York", "10009", "Kings"), {"1"}, pad) is None  # city and county differ
+
+
+def test_two_numbers_before_a_street():
+    """Addresses from SLA's inactive list, found by the outside review of #92."""
+    from slam_pipeline.padmatch import candidates
+    nums = lambda text, boro="3": [n for n, _, _ in candidates(text, boro)]  # noqa: E731
+    assert nums("81 01 7TH AVENUE")[-1] == "8101" and "01" not in nums("81 01 7TH AVENUE")
+    assert "10424" in nums("104 24 FLATLANDS AVE")
+    assert "1477" in nums("1475 77 1ST AVE", "1") and "77" not in nums("1475 77 1ST AVE", "1")
+    assert "1545" in nums("1543-45 2ND AVE", "1") and "45" not in nums("1543-45 2ND AVE", "1")
+    assert {"237", "243"} <= set(nums("237 243 AVENUE U"))  # a range as written stays one
+    assert "104-30" in nums("104 30 101 AVE", "4")
+    assert ("1027", "GRAND ST") in [c[:2] for c in candidates("1027 Grand St; Ste B26", "3")]
+
+
+def test_a_cannabis_shop_is_where_its_license_is():
+    """Real rows (2026-12-24): the dealer list has OCM-CAURD-24-000176 on W 24th St, the license
+    on Dyckman St; 8 Joyce Rd is in New Rochelle."""
+    from types import SimpleNamespace
+
+    import build
+    lots = {"148 W 24TH ST": "1007990001", "151 Dyckman St": "1021740001", "9 A ST": "1", "9 A STREET": "1"}
+    pad = SimpleNamespace(zip_boro={"10011": "1", "10040": "1"},
+                          lookup=lambda st, b, z: st in lots and {"bbl": lots[st], "lon": -73.9, "lat": 40.8})
+
+    def rec(source, rid, street, zipcode, **kw):
+        return {"source": source, "rid": rid, "street": street, "zip": zipcode, "county": "New York",
+                "akey": street, "aid": street, "lon": -74.0, "lat": 40.7, **kw}
+    recs = [rec("cannabis_retail", "A", "148 W 24TH ST", "10011"),
+            rec("cannabis_license", "A", "151 Dyckman St", "10040", license_number="A"),
+            rec("cannabis_retail", "B", "9 A ST", "10011"),
+            rec("cannabis_license", "B", "9 A STREET", "10011", license_number="B"),
+            rec("cannabis_license", "C", "8 Joyce Rd", "10801", license_number="C")]
+    got = build.shop_addresses(recs, pad)
+    assert [(r["rid"], r["street"], r["lon"]) for r in got] == [
+        ("A", "151 Dyckman St", -73.9), ("A", "151 Dyckman St", -74.0), ("B", "9 A ST", -74.0), ("B", "9 A STREET", -74.0)]

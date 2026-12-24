@@ -121,7 +121,7 @@
 						href: `${resolve('/[district]/map', { district: slug })}/?${new URLSearchParams({ lon: s.lon.toFixed(6), lat: s.lat.toFixed(6) })}`,
 						linkText: 'See this spot on the map'
 					}
-				: { text: `Nothing on file here yet for ${s.label}. SLAM does not cover this part of the city yet.` };
+				: { text: `Nothing on file here yet for ${s.label}. It is outside every community district.` };
 		}
 	}
 

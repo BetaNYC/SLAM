@@ -66,7 +66,8 @@
 		<dd>
 			A liquor license the State's data gives no usable map spot, or puts outside the city. SLAM looks its
 			address up in <a href="#address-file">the City's address file</a>. If that puts it in a district, SLAM
-			uses the City's point and says so on the license. If not, SLAM does not guess: the license is on no
+			uses the City's point and says so on the license. JFK and LaGuardia have ZIP codes of their own, so
+			a license with one of those is listed in that airport's area, with no spot on the map. Otherwise SLAM does not guess: the license is on no
 			district's list and not on the map, and is listed under
 			<a href={resolve('/no-location', {})}>Liquor licenses with no location</a>.
 		</dd>
@@ -81,8 +82,7 @@
 			grades are the exception: each is in the one district the Health Department gives it.
 			The distance is {m.district_lines?.boundary_ft ?? 100} feet, not just half a street, because the
 			City's point sits inside the lot, not at the curb: 906 Broadway in Brooklyn, on the line between
-			CD 3 and CD 4, is 92 feet from the CD 4 line. SLAM does not cover the whole city yet, so a page
-			can name a district on the line that SLAM does not show yet.
+			CD 3 and CD 4, is 92 feet from the CD 4 line.
 		</dd>
 
 		<dt id="jia">Joint Interest Area</dt>
@@ -425,10 +425,9 @@
 
 		<dt id="nearby">Around this address</dt>
 		<dd>
-			What is within about {aroundFt} feet of the address page's point. Liquor and cannabis licenses are
-			listed even when they are across a district line, in a district SLAM does not cover yet; those have
-			no page to link to. Outdoor dining and 311 complaints come only from the districts SLAM covers, and
-			the address page says when some are left out.
+			What is within about {aroundFt} feet of the address page's point. District lines do not matter here.
+			Across the city line, in Nassau and Westchester counties, SLAM has active liquor licenses only,
+			and those have no page to link to.
 		</dd>
 
 		<dt id="count-200">Within about 200 feet</dt>

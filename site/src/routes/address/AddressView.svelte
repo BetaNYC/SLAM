@@ -149,19 +149,22 @@
 {/if}
 {#if line}
 	<p class="note" role="note"><strong>{line.note}.</strong> The City's address point for this building is
-		within {lineFt} feet of the line, so SLAM lists it in each of those districts{#if line.notBuilt.length}.
-		{joinAnd(line.notBuilt)} {line.notBuilt.length > 1 ? 'are' : 'is'} not in this prototype yet, so for now it is listed only in{:else}:{/if}
+		within {lineFt} feet of the line, so SLAM lists it in each of those districts:
 		{#each line.listed as d, i (d.slug)}{#if i > 0}{i === line.listed.length - 1 ? ' and ' : ', '}{/if}<a href={resolve('/[district]', { district: d.slug })}>{d.label}</a>{/each}.
 		Distances are measured from the City's address point. <a href={glossaryLine}>What this means</a></p>
 {:else if pt.outside_districts && !pt.measured}
 	<p class="note" role="note">The City's address point for this building is outside every
-		district SLAM covers so far, and outside the area it pulls data for. The licensing records place it in
+		community district, and outside the area it pulls data for. The licensing records place it in
 		{district.label}, so it is listed here as published, but SLAM does not show what is around it: those
 		sections are left empty on purpose.</p>
 {:else if pt.outside_districts}
 	<p class="note" role="note">The City's address point for this building is just outside
 		{district.label}, across the district line. The licensing records place it inside, so it is listed
 		here as published. Distances are measured from the City's address point.</p>
+{:else if a.lon == null}
+	<p class="note" role="note">The State's data gives no map spot for this address, and the City's address file
+		does not know it. SLAM lists it in {district.label} by its ZIP code, but it is not on the map, and SLAM
+		does not show what is around it.</p>
 {/if}
 
 <section aria-labelledby="quick-h">
@@ -250,11 +253,6 @@
 <h2 id="around">Around this address</h2>
 <p class="small">Every distance is a straight line in feet between building points, not door to door, so it is approximate.
 	<a href="#measure" onclick={openFold('measure')}>How SLAM measures</a></p>
-{#each a.near_unbuilt ?? [] as d (d.label)}
-	<p class="small">Part of the {ft} ft around here is in {d.label}, which SLAM does not cover yet.
-		{#if d.all_licenses}Liquor and cannabis licenses there are listed below. Outdoor dining and 311 complaints there are left out.
-		{:else}Active liquor licenses there are listed below. Pending and old liquor licenses, cannabis licenses, outdoor dining and 311 complaints there are left out.{/if}</p>
-{/each}
 
 <h3 id="sw">Schools and houses of worship, within about {sw.list_ft} ft ({near.length})</h3>
 {#if near.length}<ul class="rows">{#each near as f, i (i)}{@render facility(f)}{/each}</ul>{:else}{@render none('None in the data.')}{/if}
