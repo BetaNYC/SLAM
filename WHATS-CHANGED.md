@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-25: The data comes through data.beta.nyc
+
+- **Tags:** Data
+- **What changed:** SLAM now reads its City and State data through [data.beta.nyc](https://data.beta.nyc/group/slam), BetaNYC's data server, which copies each dataset every night. The datasets and how SLAM counts are the same. About still names each dataset, its publisher, and when it was last updated there. If data.beta.nyc has a problem, SLAM goes back to the City or the State for that night.
+- **If you used the old numbers:** No count changed because of this.
+- **More detail:** [Issue 160](https://github.com/BetaNYC/SLAM/issues/160)
+
 ## 2026-12-25: A shorter menu
 
 - **Tags:** Site

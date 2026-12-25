@@ -77,6 +77,13 @@
 	</p>
 
 	<h3 id="open-data">Open data</h3>
+	{#if Object.values(m.sources).some((s) => s.via)}
+		<p>
+			SLAM reads these through <a href="https://data.beta.nyc/group/slam">data.beta.nyc</a>, BetaNYC's data
+			server, which copies them every night. BetaNYC modified the 311 copy: it adds district columns,
+			which SLAM does not use, and leaves out one that repeats the map point.
+		</p>
+	{/if}
 	<div class="table-scroll" use:scrollRegion>
 		<table>
 			<caption>Datasets SLAM reads, and when each was last updated at its source</caption>

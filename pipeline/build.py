@@ -2,8 +2,10 @@
 
     uv run python build.py            # fetch live, build site/static/data/
     uv run python build.py --offline  # rebuild from .cache/raw (no network)
+    uv run python build.py --direct   # read every dataset from the City and the State
 
-Fetches NYC + NYS open data for the districts in sources.DISTRICTS,
+Reads NYC + NYS open data for the districts in sources.DISTRICTS from data.beta.nyc, BetaNYC's
+nightly copies (slam_pipeline/pool.py). A dataset that cannot be read there comes from its publisher,
 assigns points to districts with DuckDB spatial (an address on a district line is listed in
 every district it touches, #88), groups records by address, finds what is nearby,
 and writes static JSON/GeoJSON for the SvelteKit site. Safe to re-run: every
@@ -26,6 +28,7 @@ import duckdb
 
 from slam_pipeline import districts as dmod
 from slam_pipeline import lookup, net, padmatch, spatial
+from slam_pipeline import pool as poolmod
 from slam_pipeline.net import log
 from slam_pipeline.sources import (
     COMPLAINTS_311_LOCATION_TYPES,
@@ -176,6 +179,50 @@ def top_up_311(s, where: str, rows: list[dict]) -> list[dict]:
         log("topped_up", source=s.key, rows=len(add), newest_before=newest[:10],
             newest_after=max(r["created_date"] for r in add)[:10])
     return rows + add
+
+
+def check_outlines(got: dict) -> None:
+    """Every district SLAM builds is there, once, with a shape."""
+    cds = [int(f["properties"]["boro_cd"]) for f in got["features"]]
+    dmod.check_citywide(cds)
+    if missing := {d["boro_cd"] for d in DISTRICTS.values()} - set(cds):
+        raise RuntimeError(f"no outline for {sorted(missing)}")
+    for f in got["features"]:
+        if not [(float(x), float(y)) for x, y in _coords(f["geometry"])]:
+            raise RuntimeError(f"empty outline for {f['properties']['boro_cd']}")
+
+
+def warn(text: str) -> None:
+    """A line people see: on GitHub it is a yellow note on the run's own page."""
+    print(f"::warning title=data.beta.nyc::{text}", flush=True)
+
+
+def open_pool(direct: bool) -> "poolmod.Pool | None":
+    if direct:
+        return None
+    try:
+        return poolmod.Pool(CACHE / "pool")
+    except Exception as exc:  # whatever is wrong there, the build goes on without it
+        log("pool_unavailable", error=str(exc)[:300])
+        warn(f"not used for this build, every dataset came from its publisher: {str(exc)[:300]}")
+        return None
+
+
+def open_dataset(pool, key: str, domain: str, did: str, fields: list[str]) -> dict:
+    """A dataset's name, columns and update time, from our copy or else from its publisher.
+    `via` in the answer says which one the rows must come from too."""
+    if pool:
+        try:
+            meta = pool.open(did, since=int(COMPLAINTS_311_START[:4]))
+            if "columns" in meta:
+                check_columns(key, fields, meta)
+            return meta
+        except Exception as exc:
+            log("pool_fallback", source=key, dataset=did, error=str(exc)[:300])
+            warn(f"{key} ({did}) came from {domain} instead: {str(exc)[:300]}")
+    meta = net.view_metadata(domain, did)
+    check_columns(key, fields, meta)
+    return meta
 
 
 def load_or_fetch(key: str, offline: bool, fetch):
@@ -488,28 +535,55 @@ def place_dining_outside_city(con, rows: list[tuple[dict, dict]], pad) -> dict[s
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--offline", action="store_true", help="reuse .cache/raw, no network")
+    ap.add_argument("--direct", action="store_true",
+                    help="read every dataset from the City and the State, not from data.beta.nyc")
     args = ap.parse_args(argv)
     started = datetime.now(UTC)
     log("start", offline=args.offline, out=str(OUT))
 
     # ---- metadata + schema checks (fail loud before fetching rows)
     metas = {}
+    pool = open_pool(args.direct or args.offline)
     for s in [DISTRICT_SOURCE, *[vars(x) | {"key": x.key} for x in SOURCES]]:
         key, dom, did = s["key"], s["domain"], s["id"]
         meta = load_or_fetch(f"views_{key}", args.offline,
-                             lambda dom=dom, did=did: net.view_metadata(dom, did))
-        check_columns(key, s["fields"], meta)
-        metas[key] = {"id": did, "domain": dom, "name": meta.get("name"),
+                             lambda key=key, dom=dom, did=did, f=s["fields"]: open_dataset(pool, key, dom, did, f))
+        if args.offline and "columns" in meta:
+            check_columns(key, s["fields"], meta)
+        metas[key] = {"id": did, "domain": dom, "name": meta.get("name") or s.get("title"),
                       "rowsUpdatedAt": meta.get("rowsUpdatedAt"),
-                      "url": f"https://{dom}/d/{did}"}
-    log("schema_ok", sources=len(metas))
+                      "url": f"https://{dom}/d/{did}",
+                      # the server the rows were read from, and when it copied them; else the publisher
+                      "via": meta.get("via"), "copied": meta.get("copied")}
+    pooled = {k for k, m in metas.items() if m["via"]}
+    log("schema_ok", sources=len(metas), from_pool=len(pooled))
+
+    def from_pool_or(key: str, ours, theirs, check=lambda got: None, only_part=False):
+        """ours() for a dataset opened above; theirs() for the rest, or if our copy cannot be read or
+        does not pass `check`. `only_part`: the dataset's main rows still came from our copy."""
+        if key in pooled:
+            try:
+                check(got := ours())
+                return got
+            except Exception as exc:
+                log("pool_fallback", source=key, error=str(exc)[:300])
+                warn(f"{key} came from its publisher instead: {str(exc)[:300]}")
+                if not only_part:
+                    pooled.discard(key)
+                    meta = net.view_metadata(metas[key]["domain"], metas[key]["id"])
+                    write_json(RAW / f"views_{key}.json", meta)  # what --offline reads
+                    metas[key] |= {"name": meta.get("name"), "rowsUpdatedAt": meta.get("rowsUpdatedAt"),
+                                   "via": None, "copied": None}
+        return theirs()
 
     # ---- districts: every row of 5crt-au7u in one request, the 59 community districts and the
     # 12 Joint Interest Areas (#87; slam_pipeline/districts.py). SLAM builds only DISTRICTS
     # (dgeo); the rest are needed to tell when an address is on the line with a neighbor (#88).
-    dgeo_all = load_or_fetch("districts_citywide", args.offline, lambda: net.get_json(
-        net.soql_url(DISTRICT_SOURCE["domain"], DISTRICT_SOURCE["id"],
-                     {"$order": "boro_cd", "$limit": 200}, fmt="geojson")))
+    dgeo_all = load_or_fetch("districts_citywide", args.offline, lambda: from_pool_or(
+        "districts", lambda: pool.geojson(DISTRICT_SOURCE["id"]),
+        lambda: net.get_json(net.soql_url(DISTRICT_SOURCE["domain"], DISTRICT_SOURCE["id"],
+                                          {"$order": "boro_cd", "$limit": 200}, fmt="geojson")),
+        check=check_outlines))
     citywide = dmod.check_citywide(int(f["properties"]["boro_cd"]) for f in dgeo_all["features"])
     DREG = dmod.registry(int(f["properties"]["boro_cd"]) for f in dgeo_all["features"])
     log("districts", **{k: v for k, v in citywide.items() if k != "joint_interest_area_ids"})
@@ -542,10 +616,12 @@ def main(argv=None) -> int:
             la, lo = s.bbox
             where += (f" AND {la} between {sw_box[1]:.6f} and {sw_box[3]:.6f}"
                       f" AND {lo} between {sw_box[0]:.6f} and {sw_box[2]:.6f}")
-        rows = load_or_fetch(s.key, args.offline, lambda s=s, where=where: net.fetch_all(
-            s.domain, s.id, select=s.fields, where=where, order=s.order,
-            page_size=s.page_size))
-        if s.key == "complaints_311" and not args.offline and rows:
+        rows = load_or_fetch(s.key, args.offline, lambda s=s, where=where: from_pool_or(
+            s.key, lambda: pool.rows(s.id, select=s.fields, where=where, order=s.order),
+            lambda: net.fetch_all(s.domain, s.id, select=s.fields, where=where, order=s.order,
+                                  page_size=s.page_size),
+            check=lambda got: check_rows(s.key, got, REQUIRED_IN_ROWS[s.key])))
+        if s.key == "complaints_311" and not args.offline and s.key not in pooled and rows:
             rows = top_up_311(s, where, rows)
         check_rows(s.key, rows, REQUIRED_IN_ROWS[s.key])
         log("fetched", source=s.key, rows=len(rows))
@@ -571,16 +647,22 @@ def main(argv=None) -> int:
         log("lamp_webmap_error", error=str(lamp_webmap.get("error"))[:300])
     lamp_query = verify_lamp_layers(lamp_webmap, SLA_LICENSE["lamp_records"]["layers"])
     log("lamp_query_links", sources=sorted(lamp_query))
-    extra_liq = load_or_fetch("liquor_active_extra_counties", args.offline, lambda: net.fetch_all(
-        lsrc.domain, lsrc.id, select=lsrc.fields, where=extra_county_where(license_box),
-        order=lsrc.order, page_size=lsrc.page_size))
+    extra_liq = load_or_fetch("liquor_active_extra_counties", args.offline, lambda: from_pool_or(
+        lsrc.key, lambda: pool.rows(lsrc.id, select=lsrc.fields, where=extra_county_where(license_box),
+                                    order=lsrc.order),
+        lambda: net.fetch_all(lsrc.domain, lsrc.id, select=lsrc.fields, where=extra_county_where(license_box),
+                              order=lsrc.order, page_size=lsrc.page_size),
+        check=lambda got: check_rows("liquor_active_extra_counties", got, REQUIRED_IN_ROWS["liquor_active"]),
+        only_part=True))
     check_rows("liquor_active_extra_counties", extra_liq, REQUIRED_IN_ROWS["liquor_active"])
     in_city = {r["licensepermitid"] for r in raw["liquor_active"]}  # filed under Nassau, with a city ZIP
     extra_liq = [r for r in extra_liq if r["licensepermitid"] not in in_city]
     log("fetched", source="liquor_active_extra_counties", rows=len(extra_liq))
 
     if not args.offline:
-        write_json(RAW / "_fetched.json", {"fetched": started.isoformat(timespec="seconds")})
+        # "Data updated" on the site: when our server's nightly refresh began, if anything came from it.
+        asof = pool.refresh["started"] if pooled else started.isoformat(timespec="seconds")
+        write_json(RAW / "_fetched.json", {"fetched": asof})
     fetched_at = json.loads((RAW / "_fetched.json").read_text())["fetched"]
 
     # ---- normalize
@@ -594,8 +676,18 @@ def main(argv=None) -> int:
     # same ZIP or county. The two lists put a few licenses in different boroughs (#92:
     # OCM-CAURD-26-000371 is on Adam Clayton Powell Jr Blvd in one and in the Bronx in the other).
     # The retail list can also name one shop twice, with its address written two ways (587 5th Ave).
-    pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
-    pad = padmatch.PadIndex(pad_pq) if pad_pq else None
+    pad = None
+    if pool:
+        try:
+            pool.open(poolmod.ID_PAD)
+            pad = padmatch.PadIndex(padmatch.ensure_pad(CACHE / "pad", False, log=log,
+                                                        copy=pool.files[poolmod.ID_PAD][0]))
+        except Exception as exc:
+            log("pool_fallback", source="address_file", error=str(exc)[:300])
+            warn(f"the City's address file came from its publisher instead: {str(exc)[:300]}")
+    if not pad:
+        pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
+        pad = padmatch.PadIndex(pad_pq) if pad_pq else None
     recs = shop_addresses(recs, pad)
     retail, before = {}, len(recs)
     for r in recs:
