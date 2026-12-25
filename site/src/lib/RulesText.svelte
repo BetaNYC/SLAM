@@ -1,4 +1,6 @@
 <script>
+	/** What the liquor and cannabis laws say, and how SLAM measures (#60): the Glossary's Rules section.
+	 * One copy, linked from every address page, so the statute text is not repeated on each of them. */
 	import { fmtStamp } from '#lib/format.js';
 	import DistanceNote from '#lib/DistanceNote.svelte';
 	import { LAW_105, SLA_QA } from '#lib/liquorKind.js';
@@ -19,12 +21,8 @@
 	const classList = (o) => Object.entries(o).map(([c, l]) => `${c} (${l})`).join(', ');
 </script>
 
-<svelte:head><title>Distance rules for schools, places of worship and licenses — SLAM v2 prototype</title></svelte:head>
-
-<h1>Schools, places of worship and the 200- and 500-foot rules</h1>
-
-<section class="rule" aria-labelledby="law-h">
-	<h2 id="law-h">What the law says</h2>
+<div class="rule">
+	<h3 id="law-h">Liquor: what the law says</h3>
 	<p><a href={rule.url}>{rule.law}</a> says, in part:</p>
 	<blockquote>
 		<p>“{rule.lead}</p>
@@ -49,10 +47,10 @@
 		there, and for some renewals.
 		The State Liquor Authority makes that decision.
 	</p>
-</section>
+</div>
 
-<section class="rule" aria-labelledby="cannabis-h">
-	<h2 id="cannabis-h">Cannabis dispensaries: a different law</h2>
+<div class="rule">
+	<h3 id="cannabis-h">Cannabis dispensaries: a different law</h3>
 	<p>
 		Cannabis has its own State law. <a href={crule.url}>{crule.law}</a> says, for adult-use retail
 		dispensaries:
@@ -74,9 +72,9 @@
 		{data.cannabis_worship_ft} ft. <strong>SLAM does not decide whether this rule applies.</strong> The
 		Office of Cannabis Management recommends and the Cannabis Control Board decides.
 	</p>
-</section>
+</div>
 
-<h2 id="measure">How SLAM measures</h2>
+<h3 id="measure">How SLAM measures</h3>
 <DistanceNote />
 <p>
 	The law measures between the centers of the nearest entrances. SLAM has no entrances. It measures a

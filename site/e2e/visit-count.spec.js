@@ -20,7 +20,8 @@ test('visit counting: no request goes to GoatCounter from the test server', asyn
 	// On this host the counter refuses to count.
 	expect(await page.evaluate(() => (/** @type {any} */ (window)).slamCount())).toBeNull();
 	// A client-side navigation, an address page, and the What's changed page (no SvelteKit client).
-	await page.locator(`a[href*="${d}"]`).first().click();
+	await page.locator('#tab-list').click();
+	await page.locator(`#list a[href*="${d}"]`).first().click();
 	await page.waitForURL(new RegExp(`/${d}/`));
 	await page.goto(`/address/?id=${busiestAddress()}`);
 	await waitForAddress(page);
@@ -67,7 +68,8 @@ test('visit counting: on slam.beta.nyc, one count per page and never an address'
 	expect(p((await beacons())[0])).toMatchObject({ p: 'slam.beta.nyc/', t: 'SLAM v2 prototype' });
 
 	// A client-side navigation (no full load): the beacon list survives, and one more is added.
-	await page.locator(`a[href*="${d}"]`).first().click();
+	await page.locator('#tab-list').click();
+	await page.locator(`#list a[href*="${d}"]`).first().click();
 	await page.waitForURL(new RegExp(`/${d}/`));
 	await expect.poll(async () => (await beacons()).length).toBe(2);
 	expect(p((await beacons())[1]).p).toBe(`slam.beta.nyc/${d}/`);

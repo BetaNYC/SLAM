@@ -97,6 +97,22 @@ export function quietCityStyle(style) {
 	return style;
 }
 
+/**
+ * The City style in grays, with no transit stops, for a map whose own blues carry the numbers (#152).
+ * Returns a new object. Each color becomes the gray of the same luma (ITU-R BT.601 weights).
+ * @param {any} style
+ */
+export function grayCityStyle(style) {
+	const gray = (/** @type {number[]} */ [r, g, b]) => Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+	const out = JSON.parse(
+		JSON.stringify(style)
+			.replace(/#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\b/gi, (_, ...c) => `#${gray(c.slice(0, 3).map((x) => parseInt(x, 16))).toString(16).padStart(2, '0').repeat(3)}`)
+			.replace(/rgba\((\d+),\s*(\d+),\s*(\d+),/g, (_, ...c) => `rgba(${Array(3).fill(gray(c.slice(0, 3).map(Number))).join(',')},`)
+	);
+	for (const l of out.layers) if (l.id.startsWith('Mass Transit/')) l.layout = { ...(l.layout ?? {}), visibility: 'none' };
+	return out;
+}
+
 /** True if `s` looks like a usable MapLibre style. @param {any} s */
 export function isUsableStyle(s) {
 	return !!s && s.version === 8 && s.sources && typeof s.sources === 'object' && Array.isArray(s.layers) && s.layers.length > 0;

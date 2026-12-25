@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { renderAddress } from './helpers/addressView.js';
 
-const built = existsSync('build/rules');
+const built = existsSync('build/glossary');
 const pages = () => readdirSync('static/data/address').filter((f) => f.endsWith('.json') && f !== 'index.json');
 
 test('cannabis pages: schools within 500 ft and houses of worship within 200 ft only', () => {
@@ -36,11 +36,10 @@ test('every address page that shows a distance carries the approximate, not-door
 	assert.ok(checked > 100);
 });
 
-test('the rules and glossary pages carry the note', { skip: !built }, () => {
-	const rules = readFileSync('build/rules/index.html', 'utf8');
-	assert.ok(rules.includes('within five hundred feet of a building containing a school'));
-	assert.ok(rules.includes('cannot measure door to door'));
-	assert.ok(readFileSync('build/glossary/index.html', 'utf8').includes('cannot measure door to door'));
+test('the glossary carries the law and the note', { skip: !built }, () => {
+	const glossary = readFileSync('build/glossary/index.html', 'utf8');
+	assert.ok(glossary.includes('within five hundred feet of a building containing a school'));
+	assert.ok(glossary.includes('cannot measure door to door'));
 });
 
 test('a cannabis page with a school nearby shows the cannabis section', async () => {

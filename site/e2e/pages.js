@@ -57,7 +57,6 @@ export function pages() {
 		{ name: 'no-location', path: '/no-location/' },
 		{ name: 'about', path: '/about/' },
 		{ name: 'glossary', path: '/glossary/' },
-		{ name: 'rules', path: '/rules/' },
 		{ name: 'whats-changed', path: '/whats-changed/' }
 	];
 }

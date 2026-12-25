@@ -15,8 +15,9 @@
 	const noClient = $derived(page.route.id === '/whats-changed');
 	/** @param {string} id */
 	const current = (id) => (page.route.id === id ? 'page' : undefined);
-	// The second district map (#134) fills the whole window with its own header, panel and stats bar.
-	const bare = $derived(page.route.id === '/[district]/map2');
+	// The front page's map (#152) and the second district map (#134) fill the whole window, with their
+	// own header and panel.
+	const bare = $derived(page.route.id === '/' || page.route.id === '/[district]/map2');
 
 	// Visit counting (README, "Visit counting"; static/slam-count.js). The first page is counted by
 	// slam-count.js itself, so only later client-side navigations are counted here. A change of the
@@ -43,7 +44,6 @@
 		<a href={resolve('/', {})} aria-current={current('/')}>Districts</a>
 		<a href={resolve('/about', {})} aria-current={current('/about')}>About</a>
 		<a href={resolve('/glossary', {})} aria-current={current('/glossary')}>Glossary</a>
-		<a href={resolve('/rules', {})} aria-current={current('/rules')}>Rules</a>
 	</nav>
 </header>
 <!-- A named section, so the date line sits in a landmark like the rest of the page (#53, axe "region"). -->

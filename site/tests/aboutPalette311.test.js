@@ -53,8 +53,8 @@ test('about and glossary pages: no verdict words; built pages list every source 
 	for (const id of ids) assert.ok(g.includes(`id="${id}"`), id);
 	for (const id of ['sla', 'lamp', 'bin', 'location-type', 'outdoor-dining', 'c311-at-address', 'c311-nearby', 'count-200', 'count-500', 'same-street'])
 		assert.ok(ids.includes(id), id);
-	// Every in-page link on the glossary points at an anchor that exists.
-	for (const [, id] of g.matchAll(/href="#([^"]+)"/g)) assert.ok(g.includes(`id="${id}"`), `#${id}`);
+	// Every in-page link on the glossary points at an anchor that exists. (#top needs none: browsers scroll to the top.)
+	for (const [, id] of g.matchAll(/href="#([^"]+)"/g)) assert.ok(id === 'top' || g.includes(`id="${id}"`), `#${id}`);
 	assert.ok(g.includes(`within about ${nearbyFt(m)} feet`), 'nearby distance from the manifest');
 	assert.ok(g.includes(m.complaints_311.start), '311 start date from the manifest');
 });
