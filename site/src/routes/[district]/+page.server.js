@@ -12,8 +12,8 @@ export function load({ params }) {
 	const district = manifest.districts[params.district];
 	if (!district) error(404, 'Unknown district');
 	const list = readData(`${params.district}/list.json`);
-	// Only the default Liquor tab (pending + active) is rendered on first load; inactive licenses
-	// and the other tabs are fetched from static/data/<district>/list.json on demand.
+	// Only the default Liquor tab (pending + active) is rendered on first load; past licenses
+	// and the other tabs each have a file of their own, loaded when they are opened (LIST_PARTS).
 	return {
 		slug: params.district,
 		district,

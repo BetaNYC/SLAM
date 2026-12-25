@@ -7,6 +7,7 @@
 // outlines whose box holds the spot (districtFor), so the web host can tell the district and no more.
 // Geolocation API: https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/getCurrentPosition
 import { districtAt, districtFor, distanceM, outlineFile } from './addressSearch.js';
+import { CALLS, RECORDS, unpack } from './dotFile.js';
 import { FT_TO_M, circle } from './rings.js';
 
 /** How far "near" reaches, in feet. */
@@ -99,8 +100,8 @@ const KINDS = [
 /**
  * How many of each are within NEAR_FT in a straight line, with the closest of each. The lists hold one
  * district's records, so nothing across the line is counted.
- * @param {{lon: number, lat: number}} o @param {any[]} points points.geojson's features
- * @param {any[]} calls points-311.geojson's features @returns {NearRow[]}
+ * @param {{lon: number, lat: number}} o @param {any[]} points the record dots
+ * @param {any[]} calls the 311 complaints @returns {NearRow[]}
  */
 export function countNear(o, points, calls) {
 	/** @param {any[]} features @param {string} one @param {string} many @returns {NearRow} */
@@ -124,10 +125,10 @@ export function countNear(o, points, calls) {
 
 /** Load the district's own files and count. Fails with words to show. @param {Here} o @param {(path: string) => Promise<any>} load */
 export async function countHere(o, load) {
-	const [points, calls] = await Promise.all([load(`data/${o.slug}/points.geojson`), load(`data/${o.slug}/points-311.geojson`)]).catch(() => {
+	const [dots, calls] = await Promise.all([load(`${o.slug}/dots.json`), load(`${o.slug}/c311.json`)]).catch(() => {
 		throw new Error(NOT_LOADED);
 	});
-	return countNear(o, points.features, calls.features);
+	return countNear(o, unpack(dots, RECORDS), unpack(calls, CALLS));
 }
 
 /** The box around what was counted, or around the whole rough circle. @param {Here} o @returns {[[number, number], [number, number]]} */

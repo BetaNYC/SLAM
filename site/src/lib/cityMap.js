@@ -175,6 +175,46 @@ export function thinShapes(districts) {
 	};
 }
 
+/**
+ * The thinned shapes as a small file (#170): each corner is how many STEPs it is from the one before, and a ring's
+ * last corner, the same as its first, is left out. 130 KB as sent becomes 49 KB.
+ * @param {{features: any[]}} thin from thinShapes @returns {[string, number[][][]][]}
+ */
+export const packShapes = (thin) =>
+	thin.features.map((f) => [
+		f.properties.slug,
+		f.geometry.coordinates.map((/** @type {number[][][]} */ poly) =>
+			poly.map((ring) => {
+				let x = 0, y = 0;
+				return ring.slice(0, -1).flatMap(([lon, lat]) => {
+					const [px, py] = [x, y];
+					[x, y] = [Math.round(lon / STEP), Math.round(lat / STEP)];
+					return [x - px, y - py];
+				});
+			})
+		)
+	]);
+
+/** The shapes again, exactly. @param {[string, number[][][]][]} packed */
+export const unpackShapes = (packed) => ({
+	type: 'FeatureCollection',
+	features: packed.map(([slug, polys]) => ({
+		type: 'Feature',
+		properties: { slug },
+		geometry: {
+			type: 'MultiPolygon',
+			coordinates: polys.map((poly) =>
+				poly.map((steps) => {
+					let x = 0, y = 0;
+					const ring = [];
+					for (let i = 0; i < steps.length; i += 2) ring.push([+((x += steps[i]) * STEP).toFixed(4), +((y += steps[i + 1]) * STEP).toFixed(4)]);
+					return [...ring, ring[0]];
+				})
+			)
+		}
+	}))
+});
+
 /** A borough's community districts by number, then its parks and airports. @param {Area[]} all @param {string} b */
 export const inBorough = (all, b) => [...all.filter((a) => a.borough === b && a.cb), ...all.filter((a) => a.borough === b && !a.cb)];
 

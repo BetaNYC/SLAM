@@ -1,5 +1,6 @@
 // "Near me" (#156) with a made-up location: asked only on a tap, honest answers, by touch and keyboard,
 // and no trace of the spot in the link, in browser storage or in a request.
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { waitForMap } from './pages.js';
@@ -143,10 +144,7 @@ test('near me, district map: counts, moves around, a second place, and no trace 
 	await press();
 	await expect(card).toBeFocused();
 	await expect(card.locator('h2')).toHaveText('Near you, in Brooklyn CD 9');
-	const n = await page.evaluate(async () => {
-		const p = (await (await fetch('/data/bk-cd9/points.geojson')).json()).features;
-		return p.filter((/** @type {any} */ f) => f.properties.source === 'liquor_active' && Math.hypot(f.geometry.coordinates[1] - 40.66021, (f.geometry.coordinates[0] + 73.95037) * Math.cos((40.66021 * Math.PI) / 180)) * 111195 <= 304.8).length;
-	});
+	const n = JSON.parse(readFileSync('static/data/bk-cd9/points.geojson', 'utf8')).features.filter((/** @type {any} */ f) => f.properties.source === 'liquor_active' && Math.hypot(f.geometry.coordinates[1] - 40.66021, (f.geometry.coordinates[0] + 73.95037) * Math.cos((40.66021 * Math.PI) / 180)) * 111195 <= 304.8).length;
 	expect(n).toBeGreaterThan(0);
 	await expect(card.locator('li').first()).toContainText(`${n} active liquor license`);
 	await expect(card.locator('li')).toHaveCount(5);
