@@ -22,7 +22,8 @@
 	The words SLAM uses, how each number on an address page is counted, and where the data comes from.
 </p>
 
-<nav class="toc" aria-label="On this page">
+<nav class="toc" aria-labelledby="toc-h">
+	<h2 id="toc-h">On this page</h2>
 	<ul>
 		<li><a href="#places-h">Places and district lines</a></li>
 		<li><a href="#licenses-h">Licenses and permits</a></li>
@@ -133,6 +134,7 @@
 		<dt id="bbl">BBL (borough, block and lot)</dt>
 		<dd>The City's number for a tax lot, the piece of land a building stands on. One lot can hold several buildings.</dd>
 	</dl>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <section aria-labelledby="licenses-h">
@@ -211,6 +213,7 @@
 		<dt id="street-event">Permitted street event</dt>
 		<dd>A street fair, block party or similar event with a City permit. The source has no map points, so these appear in the list only.</dd>
 	</dl>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <section aria-labelledby="c311-h">
@@ -257,6 +260,7 @@
 			type).
 		</dd>
 	</dl>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <section aria-labelledby="restaurants-h">
@@ -295,6 +299,7 @@
 		<dt id="facdb">Facilities Database (FacDB)</dt>
 		<dd>City Planning's list of public and private facilities. SLAM takes its K-12 schools.</dd>
 	</dl>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <section aria-labelledby="sw-h">
@@ -389,6 +394,7 @@
 			religious property has no ring. {RING_NOTE} {RING_LIST_NOTE}
 		</dd>
 	</dl>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <section aria-labelledby="calc-h">
@@ -463,6 +469,7 @@
 			licenses at one address count as one premises.
 		</dd>
 	</dl>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <section aria-labelledby="timing-h">
@@ -490,6 +497,7 @@
 		<dt id="today-lines">Today's district lines</dt>
 		<dd>Every record is placed using today's community district lines, including old records.</dd>
 	</dl>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <section aria-labelledby="datasets-h">
@@ -498,11 +506,16 @@
 		Every dataset SLAM reads, with a link, its ID, what SLAM uses it for and when it was last
 		updated, is in the table on the <a href={`${about}#open-data`}>About page</a>.
 	</p>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <style>
 	.lede { font-size: 1.05rem; max-width: 48rem; }
-	.toc ul { list-style: none; padding: 0.5rem 0.75rem; margin: 0.75rem 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; background: var(--bg-soft); }
+	.toc { max-width: 52rem; margin: 0.75rem 0; padding: 0.75rem; background: var(--bg-soft); }
+	.toc h2 { margin: 0; }
+	.toc ul { list-style: none; padding: 0; margin: 0; }
+	.toc a, .up a { display: inline-flex; align-items: center; min-height: 44px; }
+	.up { margin: 0.5rem 0 0; }
 	section { max-width: 52rem; }
 	.glossary dt { font-weight: 600; margin-top: 0.9rem; }
 	.glossary dd { margin: 0.2rem 0 0 0; max-width: 48rem; }
