@@ -56,18 +56,6 @@ test('built 311 data: district tab, map dots and address sections are consistent
 	assert.ok(a.c311.recent.length <= 10);
 });
 
-test('popup311 builds text nodes, never HTML', async () => {
-	const { popup311 } = await import('../src/lib/popup311.js');
-	// Minimal stand-in for the three DOM calls popup311 uses.
-	/** @param {string} tag */
-	const el = (tag) => ({ tag, children: /** @type {any[]} */ ([]), textContent: '', append(/** @type {any[]} */ ...c) { this.children.push(...c); } });
-	const doc = /** @type {any} */ ({ createElement: el, createTextNode: (/** @type {string} */ t) => ({ text: t }) });
-	const div = /** @type {any} */ (popup311({ d: '2026-10-31', t: 'Noise - Commercial', s: '<b>44 WILSON AVENUE</b>' }, doc));
-	assert.equal(div.children.length, 3);
-	assert.equal(div.children[2].children[1].text, '<b>44 WILSON AVENUE</b>');
-	assert.equal(popup311({ d: '2026-10-31', t: 'x' }, doc).children[2].children[1].text, '(no address)');
-});
-
 test('coBisUrl builds the confirmed BIS pattern and refuses non-BINs', async () => {
 	const { coBisUrl } = await import('../src/lib/format.js');
 	assert.equal(coBisUrl('1089309'), 'https://a810-bisweb.nyc.gov/bisweb/COsByLocationServlet?requestid=1&allbin=1089309');

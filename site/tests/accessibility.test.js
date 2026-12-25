@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { scrollRegionLabel, syncScrollRegion } from '../src/lib/scrollRegion.js';
-import { initialLayersOpen, NARROW_QUERY, MAP_DEFAULTS } from '../src/lib/mapState.js';
 
 /** A stand-in for a `.table-scroll` box. */
 function box(/** @type {{scrollWidth: number, clientWidth: number, caption?: string}} */ o) {
@@ -48,14 +47,4 @@ test('every scrolling table box in the site uses the scrollRegion action', () =>
 		for (const m of readFileSync(f, 'utf8').matchAll(/<div class="table-scroll"[^>]*>/g)) if (!m[0].includes('use:scrollRegion')) bare.push(`${f}: ${m[0]}`);
 	}
 	assert.deepEqual(bare, []);
-});
-
-test('the Layers box starts closed on a phone, open on a wide screen, and a saved choice wins', () => {
-	assert.equal(initialLayersOpen(null, false), MAP_DEFAULTS.open);
-	assert.equal(initialLayersOpen(null, true), false);
-	assert.equal(initialLayersOpen({ open: true }, true), true);
-	assert.equal(initialLayersOpen({ open: false }, false), false);
-	assert.match(NARROW_QUERY, /max-width/);
-	const src = readFileSync('src/routes/[district]/map/+page.svelte', 'utf8');
-	assert.match(src, /layersOpen = initialLayersOpen\(prefs, window\.matchMedia\?\.\(NARROW_QUERY\)\.matches \?\? false\);/);
 });

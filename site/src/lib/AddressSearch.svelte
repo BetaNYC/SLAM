@@ -184,6 +184,7 @@
 			if (open && active >= 0) pick(options[active]);
 			else searchTyped();
 		} else if (e.key === 'Escape') {
+			if (!open && !text && !result) return; // nothing here to clear: the page may close what this is in
 			e.preventDefault();
 			if (open) close();
 			else {

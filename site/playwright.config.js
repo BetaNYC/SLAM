@@ -11,6 +11,7 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [['list'], ['github']] : 'list',
+	timeout: 60_000, // the maps are drawn without a graphics card here, which is slow
 	use: { baseURL: `http://127.0.0.1:${PORT}` },
 	// A desktop and the two phone sizes from #53 (360 x 800 and 390 x 844), all in Chromium.
 	projects: [

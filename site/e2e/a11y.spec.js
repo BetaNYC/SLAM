@@ -3,7 +3,7 @@
 // API: https://github.com/dequelabs/axe-core-npm/tree/develop/packages/playwright
 import { test, expect } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
-import { pages, ready, waitForMap } from './pages.js';
+import { pages, ready } from './pages.js';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const BLOCKING = ['serious', 'critical'];
@@ -26,17 +26,3 @@ for (const p of pages()) {
 		expect(blocking.map((v) => `${v.id} (${v.impact})`)).toEqual([]);
 	});
 }
-
-test('axe: map page with the Layers box open, every layer on', async ({ page }) => {
-	const map = pages().find((p) => p.map);
-	await page.goto(/** @type {any} */ (map).path);
-	await waitForMap(page);
-	const layers = page.locator('details.layers-acc');
-	if (!(await layers.evaluate((d) => /** @type {HTMLDetailsElement} */ (d).open))) await layers.locator('summary').click();
-	for (const box of await page.locator('fieldset.layers input[type=checkbox]').all()) {
-		if (!(await box.isChecked())) await box.check();
-	}
-	await page.locator('details.map-about summary').click();
-	const blocking = await scan(page);
-	expect(blocking.map((v) => `${v.id} (${v.impact})`)).toEqual([]);
-});

@@ -63,7 +63,7 @@ test('counter: the copy keeps its canonical header', () => {
 // --- SLAM's settings ---
 
 test('slam: address pages count as /address/ with a fixed title', () => {
-	const street = '44 Wilson Ave — SLAM v2 prototype';
+	const street = '44 Wilson Ave — SLAM';
 	assert.deepEqual(fields('https://slam.beta.nyc/address/?id=a40aec8fce&q=44+Wilson+Ave&m=12#x', street), { path: 'slam.beta.nyc/address/', title: s.ADDRESS_TITLE });
 	assert.deepEqual(fields('https://slam.beta.nyc/address/', street), { path: 'slam.beta.nyc/address/', title: s.ADDRESS_TITLE });
 	assert.deepEqual(fields('https://slam.beta.nyc/address', street), { path: 'slam.beta.nyc/address/', title: s.ADDRESS_TITLE });
@@ -72,13 +72,13 @@ test('slam: address pages count as /address/ with a fixed title', () => {
 	assert.deepEqual(fields('https://slam.beta.nyc/address/3071959/index.html', street), { path: 'slam.beta.nyc/address/', title: s.ADDRESS_TITLE });
 	// Under a base path, too.
 	assert.deepEqual(fields('https://betanyc.github.io/SLAM/address/3071959/', street), { path: 'betanyc.github.io/SLAM/address/', title: s.ADDRESS_TITLE });
-	assert.equal(s.ADDRESS_TITLE, 'Address — SLAM v2 prototype', 'the generic title the page shows while it loads');
+	assert.equal(s.ADDRESS_TITLE, 'Address — SLAM', 'the generic title the page shows while it loads');
 });
 
 test('slam: other pages keep their path and title, never the query or hash', () => {
-	assert.deepEqual(fields('https://slam.beta.nyc/bk-cd9/map/?lon=-73.95&lat=40.66#16/40.66/-73.95/a=3071959', 'Map: Brooklyn CD 9 — SLAM v2 prototype'), { path: 'slam.beta.nyc/bk-cd9/map/', title: 'Map: Brooklyn CD 9 — SLAM v2 prototype' });
-	assert.deepEqual(fields('https://slam.beta.nyc/', 'SLAM v2 prototype'), { path: 'slam.beta.nyc/', title: 'SLAM v2 prototype' });
-	assert.deepEqual(fields('https://slam.beta.nyc/about/#measure-h', 'About — SLAM v2 prototype'), { path: 'slam.beta.nyc/about/', title: 'About — SLAM v2 prototype' });
+	assert.deepEqual(fields('https://slam.beta.nyc/bk-cd9/map/?lon=-73.95&lat=40.66#16/40.66/-73.95/a=3071959', 'Map: Brooklyn CD 9 — SLAM'), { path: 'slam.beta.nyc/bk-cd9/map/', title: 'Map: Brooklyn CD 9 — SLAM' });
+	assert.deepEqual(fields('https://slam.beta.nyc/', 'SLAM'), { path: 'slam.beta.nyc/', title: 'SLAM' });
+	assert.deepEqual(fields('https://slam.beta.nyc/about/#measure-h', 'About — SLAM'), { path: 'slam.beta.nyc/about/', title: 'About — SLAM' });
 	assert.equal(s.isAddressPath('/addresses/'), false);
 	assert.equal(s.isAddressPath('/bk-cd9/'), false);
 	assert.deepEqual(fields('not a url', 'x'), { path: '', title: '' });
@@ -124,14 +124,14 @@ const params = (url) => Object.fromEntries(new URL(url).searchParams);
 
 test('page load: an address page sends one count, with no address, id, search or hash', () => {
 	const { sent } = pageLoad('https://slam.beta.nyc/address/?id=a40aec8fce&q=44+Wilson+Ave&m=12#16/40.7/-73.9', {
-		title: '44 Wilson Ave — SLAM v2 prototype',
+		title: '44 Wilson Ave — SLAM',
 		referrer: 'https://www.google.com/search?q=44+Wilson+Ave'
 	});
 	assert.equal(sent.length, 1);
 	assert.ok(sent[0].startsWith('https://betanyc.goatcounter.com/count?'));
 	const p = params(sent[0]);
 	assert.equal(p.p, 'slam.beta.nyc/address/');
-	assert.equal(p.t, 'Address — SLAM v2 prototype');
+	assert.equal(p.t, 'Address — SLAM');
 	assert.equal(p.r, 'https://www.google.com/');
 	assert.equal(p.s, '390');
 	for (const leak of ['Wilson', 'a40aec8fce', '40.7', '#']) assert.ok(!decodeURIComponent(sent[0]).includes(leak), leak);
@@ -139,10 +139,10 @@ test('page load: an address page sends one count, with no address, id, search or
 });
 
 test('page load: a district map sends its path and title only', () => {
-	const { sent } = pageLoad('https://slam.beta.nyc/bk-cd9/map/?lon=-73.95&lat=40.66#16/40.66/-73.95', { title: 'Map: Brooklyn CD 9 — SLAM v2 prototype' });
+	const { sent } = pageLoad('https://slam.beta.nyc/bk-cd9/map/?lon=-73.95&lat=40.66#16/40.66/-73.95', { title: 'Map: Brooklyn CD 9 — SLAM' });
 	assert.equal(sent.length, 1);
 	assert.equal(params(sent[0]).p, 'slam.beta.nyc/bk-cd9/map/');
-	assert.equal(params(sent[0]).t, 'Map: Brooklyn CD 9 — SLAM v2 prototype');
+	assert.equal(params(sent[0]).t, 'Map: Brooklyn CD 9 — SLAM');
 	assert.ok(!sent[0].includes('40.66'));
 });
 
@@ -158,11 +158,11 @@ test('navigation: slamCount() counts the new page; the counter waits for it', ()
 	assert.equal(sent.length, 1, 'the first page, once');
 	assert.equal(win.betanycCountManual, true, 'the counter does not count on its own');
 	win.location.href = 'https://slam.beta.nyc/address/?id=3071959';
-	win.document.title = '100 Main St — SLAM v2 prototype';
+	win.document.title = '100 Main St — SLAM';
 	win.slamCount();
 	assert.equal(sent.length, 2);
 	assert.equal(params(sent[1]).p, 'slam.beta.nyc/address/');
-	assert.equal(params(sent[1]).t, 'Address — SLAM v2 prototype');
+	assert.equal(params(sent[1]).t, 'Address — SLAM');
 });
 
 test('app.html loads slam-count.js before betanyc-count.js, both deferred', () => {

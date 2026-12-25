@@ -2,7 +2,7 @@
 
 SLAM, the Street License and Activity Map, puts the open data a New York City community board looks up for a liquor license application in one place: State Liquor Authority licenses and applications, cannabis licenses, outdoor dining, permitted street events, 311 complaints, health inspections, certificates of occupancy, and nearby schools and houses of worship. It shows facts as the City and State publish them; it does not decide whether a law or rule applies.
 
-- **Live:** https://slam.beta.nyc (a prototype covering the whole city: all 59 community districts, and the parks and airports that are in none of them)
+- **Live:** https://slam.beta.nyc (covering the whole city: all 59 community districts, and the parks and airports that are in none of them)
 - **On the site:** a map of the whole city on the front page (#152), where you pick a district; an About page (sources, history, how we used AI tools) and a Glossary of every term and calculation.
 - **What's changed:** [`WHATS-CHANGED.md`](WHATS-CHANGED.md), new data, fixes and corrections since 2018, newest first; on the site at https://slam.beta.nyc/whats-changed/ (built from the file by `npm run whats-changed` in `site/`, and checked in CI).
 - **Detailed build notes:** [`PROTOTYPE.md`](PROTOTYPE.md), section by section, with the numbers from each run.
@@ -22,9 +22,13 @@ A small Python program (`pipeline/`) downloads open data, places every record in
 | Street map | The City's NYC Basemap (SOURCE: NYC OTI, powered by Esri); OpenFreeMap if it does not load |
 | Hosting | GitHub Pages, `slam.beta.nyc` |
 
-### The map's 311 chips, flat and in 3D
+### The maps
 
-The district map draws 311 complaints three ways (Layers box): stacked chips (the default, as the first SLAM did), circles sized by count, or one dot per complaint. Stacked chips pile the complaints at one point into a column, oldest at the bottom, 3 screen pixels apart, stopping at 12 with the total written above (`site/src/lib/c311Display.js`). Tilt the map (right-drag or Ctrl-drag, two fingers on a phone) past 10° and each chip stands up as a real 3D disc, a MapLibre `fill-extrusion`, so each stack becomes a column that turns with the map; at 5° or less they lie flat again, and the compass button lays the map flat. Same chips, colors, order, cap and clicks as the flat view. Each disc starts a little darker than its chip so its lit top comes out the chip's color (the lighting math is ported from MapLibre GL JS 6.16 and tested for 3:1 contrast). A tilted or turned map keeps its tilt and turn in the link (`&pitch=55&bearing=-20`), only when they are not zero. Ported from Crash Mapper's 3D chips ([BetaNYC/crash-mapper-nyc#77](https://github.com/BetaNYC/crash-mapper-nyc/pull/77)), which had borrowed SLAM's chips in the first place (#132).
+Every map fills the window: the options are on the right, a strip with the totals and the key is at the bottom, and on a phone the options start closed (`site/src/lib/fullmap.css`). Every page has the same bar (`site/src/lib/TopBar.svelte`). The street map is the City's own, in grays.
+
+A district's map (`site/src/routes/[district]/map/`) opens with liquor and 311 on. On a flat map, each spot's 311 complaints are one circle, bigger for more. In 3D they stand up in a column, one disk per complaint, with no limit: one spot has over 3,400. The columns are one MapLibre custom layer (`site/src/lib/columns.js`), drawn by the graphics card at one size on the screen at every zoom. "See whole tower" squeezes them until the tallest fits.
+
+The link keeps the view, layers, dates and open card after the `#` (`site/src/lib/mapState.js`), so none of it is sent to the web host. Links from the older maps still work.
 
 ### Matching addresses to buildings
 
@@ -90,18 +94,7 @@ Tests: `npm test` (`site/tests/visitCount.test.js`: the counter's own tests, SLA
 
 The workflow (`.github/workflows/v2-deploy.yml`) rebuilds and publishes the site on every push to `v2`, by hand from the Actions tab, and nightly at 10:17 UTC (about 5 to 6 am in New York). `v2` is the default branch, so the nightly run is on: it has run every morning since 2026-11-06 (#90). It needs no secrets; every source is open and keyless. It starts about six hours after data.beta.nyc begins its own nightly refresh. GitHub Pages takes the site straight from the run, so no copy of each night is kept in the repository (#89); the `gh-pages` branch holds the copies from before that. Each run's site can be downloaded, or put back by re-running its "publish" job alone, for a week.
 
-Every pull request to `v2` runs the site tests and the accessibility checks (`.github/workflows/v2-site-a11y.yml`) on the data last published. The checks are axe-core against WCAG 2.0, 2.1 and 2.2 A and AA on the home, district, address, map, second map (`/bk-cd9/map2/`, #134), About, Glossary and Rules pages, at desktop size and at 360 x 800 and 390 x 844; keyboard use of the map page; and phone layout. Any serious or critical axe violation fails the run, and the deploy workflow runs the same checks before it publishes.
-
-### Gray street map (second map)
-
-The second map (`/bk-cd9/map2/`) can show the gray street map BoardStat uses: Protomaps' `grayscale` style of OpenStreetMap data. BoardStat's copy lives on beta.nyc, which cannot let another site read it (DreamPress allows no CORS header), so SLAM keeps its own small extract per district in `site/static/basemap/<district>.pmtiles`, built from Protomaps' daily build of 2026-11-23. Fonts and icons load from Protomaps' public assets. Refresh it a few times a year (needs `brew install pmtiles`):
-
-```sh
-pmtiles extract https://build.protomaps.com/YYYYMMDD.pmtiles site/static/basemap/bk-cd9.pmtiles \
-  --bbox=-74.013,40.605,-73.878,40.722 --maxzoom=14   # Brooklyn 9 plus a margin; about 6 MB
-```
-
-A district with no file keeps the Gray button off.
+Every pull request to `v2` runs the site tests and the accessibility checks (`.github/workflows/v2-site-a11y.yml`) on the data last published. The checks are axe-core against WCAG 2.0, 2.1 and 2.2 A and AA on every kind of page, at desktop size and at 360 x 800 and 390 x 844; keyboard use of the maps; and the maps at six screen sizes, from a small phone to a desktop. Any serious or critical axe violation fails the run, and the deploy workflow runs the same checks before it publishes.
 
 ## Data sources
 
@@ -148,7 +141,7 @@ Open an issue or a pull request against `v2`. Write facts, not verdicts: the sit
 
 ## License and credit
 
-GNU General Public License v3.0 (see [`LICENSE`](LICENSE)). A [BetaNYC](https://beta.nyc) prototype. Not an official City of New York product.
+GNU General Public License v3.0 (see [`LICENSE`](LICENSE)). Made by [BetaNYC](https://beta.nyc). Not an official City of New York product.
 
 Lindsay Poirier of BetaNYC built the first SLAM in 2018, with and for community boards, on Carto.js and Chart.js. Zhi Keng He rebuilt it in Svelte in 2020. The site's About page tells the full history, issue by issue.
 

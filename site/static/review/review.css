@@ -1,31 +1,51 @@
 /* Community review page. Same palette as the rest of SLAM (src/routes/app.css): BetaNYC Blue
-   #2359a8, body text #414141, background blue #eef4ff, border gray #949494, amber focus ring.
+   #2359a8, body text #414141, background blue #eef4ff, border gray #949494, focus ring blue on white and amber on blue.
    Mobile first; nothing loads from another site. */
 :root {
 	--blue: #2359a8;
+	--focus: #2359a8;
 	--ink: #414141;
 	--line: #949494;
 	--bg-soft: #eef4ff;
-	font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+	--r: 0px;
+	font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
 	color: var(--ink);
 	line-height: 1.5;
 }
+/* iPhone Duo, closed: Safari's own buttons cover the right 84px (src/routes/app.css). */
+@media (device-width: 466px) and (min-width: 450px) and (max-width: 500px) { :root { --r: 84px; } }
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 1.0625rem; }
 a { color: var(--blue); }
-:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 [hidden] { display: none !important; }
-.wrap { max-width: 46rem; margin: 0 auto; padding: 0 1rem; }
-.skip { position: absolute; left: -9999px; top: 0; background: var(--blue); color: #fff; padding: 0.5rem 1rem; z-index: 10; }
+.wrap { max-width: 46rem; margin: 0 auto; padding: 0 calc(1rem + var(--r)) 0 1rem; }
+.skip { position: absolute; left: -9999px; top: 0; background: var(--blue); color: #fff; --focus: #f59e0b; padding: 0.5rem 1rem; z-index: 10; }
 .skip:focus { left: 0.5rem; }
-header.site { background: var(--blue); color: #fff; padding: 0.75rem 1rem; display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
-header.site a { color: #fff; }
-header.site .brand { font-weight: 700; font-size: 1.25rem; text-decoration: none; }
-header.site .tag { font-size: 0.875rem; background: #fff; color: var(--blue); padding: 0.1rem 0.5rem; border-radius: 3px; }
+/* The same bar as every other page (src/lib/TopBar.svelte). */
+header.site { display: flex; align-items: center; padding: 0 calc(18px + var(--r)) 0 18px; border-bottom: 1px solid #b8d6ff; background: var(--blue); color: #fff; --focus: #f59e0b; font: 16px/1.4 'Roboto', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
+header.site a { color: #fff; text-decoration: none; }
+header.site a:hover { text-decoration: underline; }
+header.site .row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; }
+header.site .logo { display: flex; align-items: center; min-height: 44px; }
+header.site .logo img { display: block; filter: brightness(0) invert(1); }
+header.site .brand { padding-left: 14px; border-left: 1px solid #b8d6ff; font-size: 22px; font-weight: 700; line-height: 44px; }
+header.site nav { display: flex; }
+header.site nav a { display: flex; align-items: center; min-height: 56px; padding: 0 14px; }
+header.site nav a:focus-visible { outline-offset: -4px; }
+@media (max-width: 767px) {
+	header.site { display: block; padding: 0 calc(2px + var(--r)) 0 2px; }
+	header.site .row { padding: 0 10px; }
+	header.site .logo { display: none; }
+	header.site .brand { padding: 0; border: 0; }
+	header.site nav a { min-height: 44px; padding: 0 11px; }
+}
+header.site .tag { padding: 1px 7px; border-radius: 3px; background: #fff; color: var(--blue); font-size: 13px; font-weight: 700; }
+h1, h2 { color: var(--blue); }
 main { padding-top: 0.5rem; padding-bottom: 2rem; }
 h1 { font-size: 1.5rem; margin: 0.5rem 0; }
 h1:focus { outline: none; }
-h1:focus-visible { outline: 3px solid #f59e0b; }
+h1:focus-visible { outline: 3px solid var(--focus); }
 h2 { font-size: 1.15rem; margin: 1.25rem 0 0.5rem; }
 h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 .status:empty { display: none; }
@@ -38,7 +58,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 .sent p { margin: 0.25rem 0; }
 #sent-text { font-weight: 600; }
 #sent-text:focus { outline: none; }
-#sent-text:focus-visible { outline: 3px solid #f59e0b; }
+#sent-text:focus-visible { outline: 3px solid var(--focus); }
 
 button { font: inherit; min-height: 2.75rem; padding: 0.5rem 1rem; border: 2px solid var(--blue); border-radius: 4px; background: #fff; color: var(--blue); cursor: pointer; }
 button.primary { background: var(--blue); color: #fff; }
@@ -61,7 +81,7 @@ fieldset.choices { border: 0; padding: 0; margin: 1rem 0; }
 fieldset.choices legend { font-weight: 700; margin-bottom: 0.5rem; padding: 0; }
 label.choice { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0.4rem 0.75rem; margin: 0.35rem 0; border: 2px solid var(--line); border-radius: 4px; cursor: pointer; }
 label.choice:has(input:checked) { border-color: var(--blue); background: var(--bg-soft); font-weight: 600; }
-label.choice:focus-within { outline: 3px solid #f59e0b; outline-offset: 2px; }
+label.choice:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 label.choice input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--blue); }
 
 .field label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
