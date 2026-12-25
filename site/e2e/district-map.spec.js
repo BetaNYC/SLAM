@@ -130,8 +130,8 @@ test('district map: tapping a license, a school and another district each open a
 	await expect(page.locator('.card')).toHaveCount(0);
 	const sw = JSON.parse(readFileSync(`static/data/${d}/schools-worship.geojson`, 'utf8')).features.find((/** @type {any} */ f) => f.properties.k === 'school');
 	const [x, y] = sw.geometry.coordinates;
+	await page.goto('about:blank'); // the map reloads itself for a new #
 	await page.goto(`/${d}/map/#v=18.50/${y}/${x}&on=school`);
-	await page.reload();
 	await waitForMap(page);
 	await page.waitForTimeout(500);
 	await middle(page);
@@ -231,8 +231,8 @@ test('district map: tapping a neighbor offers its own map', async ({ browser }) 
 	const { page, context } = await open(browser, `/${d}/map/`);
 	const L = JSON.parse(readFileSync(`static/data/lookup/outline-${d}.json`, 'utf8')).geometry.coordinates.flat(2);
 	const [west, south] = [Math.min(...L.map((/** @type {number[]} */ c) => c[0])), Math.min(...L.map((/** @type {number[]} */ c) => c[1]))];
+	await page.goto('about:blank'); // the map reloads itself for a new #
 	await page.goto(`/${d}/map/#v=15/${south - 0.006}/${west + 0.03}`);
-	await page.reload();
 	await waitForMap(page);
 	await expect.poll(async () => (await middle(page), page.locator('.card h2').count())).toBe(1);
 	await expect(page.locator('.card')).toContainText('This map is only');
@@ -278,6 +278,14 @@ test('district map: 3D, the whole tower, and back', async ({ browser }) => {
 	await expect(tilt).toHaveAttribute('aria-pressed', 'false');
 	await expect(page.locator('.tag')).toHaveCount(0);
 	await context.close();
+	// On a phone, no number stays under the open options, where only the keyboard would find it.
+	const phone = await open(browser, `/${d}/map/#pitch=55&whole=1&v=15.00/40.66200/-73.95200`, [390, 844]);
+	const tags = () => phone.page.locator('.tag').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
+	await expect.poll(async () => (await tags()).some((y) => y > 500)).toBe(true);
+	await phone.page.getByRole('button', { name: 'Map options' }).tap();
+	const top = (await phone.page.locator('aside').boundingBox())?.y ?? 0;
+	await expect.poll(async () => (await tags()).filter((y) => y > top + 8)).toEqual([]);
+	await phone.context.close();
 });
 
 test('district map: the menu opens another district with the same layers, and the whole city', async ({ browser }) => {
@@ -390,8 +398,8 @@ for (const size of SIZES)
 		await page.getByRole('button', { name: '3D' }).click();
 		await expect(page.getByRole('button', { name: 'See whole tower' })).toBeVisible();
 		expect(await bad()).toEqual([]);
+		await page.goto('about:blank'); // the map reloads itself for a new #
 		await page.goto(`/${d}/map/#sel=${busiestAddress()}`);
-		await page.reload();
 		await waitForMap(page);
 		await expect(page.locator('.panel h2')).not.toHaveText('Loading…');
 		expect(await bad()).toEqual([]);

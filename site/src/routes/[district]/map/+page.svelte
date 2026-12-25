@@ -379,7 +379,7 @@
 	function placeNumbers() {
 		if (!up || !columns) return;
 		const at = container.getBoundingClientRect();
-		const off = [...document.querySelectorAll('.tools, .stage .float, .stage .card, .stage .open, #tower')].map((e) => {
+		const off = [...document.querySelectorAll('.tools, .stage .float, .stage .card, .stage .open, #tower, aside')].map((e) => {
 			const r = e.getBoundingClientRect();
 			return { left: r.left - at.left, right: r.right - at.left, top: r.top - at.top, bottom: r.bottom - at.top };
 		});
@@ -634,6 +634,7 @@
 		if (yes && sheet && (sel || near)) await closeNear(false);
 		await tick();
 		map?.resize();
+		placeNumbers(); // none under the open options
 		(yes ? panel : openButton)?.focus({ preventScroll: true });
 	}
 	/** @param {boolean} yes */
@@ -886,8 +887,7 @@
 	.tools .tilt[aria-pressed='true'] { background: var(--blue); color: #fff; }
 	.card :global(:is(.near-card, .panel)) { max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; }
 	.card :global(:is(.near-card, .panel):focus-visible) { outline-offset: 2px; }
-	/* Beside the buttons, not over them. */
-	.card { left: 64px; max-height: min(70%, 460px); }
+	.card { max-height: min(70%, 460px); }
 	.panel { position: relative; }
 	.panel h2 { margin: 0 44px 4px 0; font-size: 1.15rem; }
 	.panel p { margin: 4px 0; }
@@ -922,11 +922,11 @@
 	.plain:hover { background: #fff; color: var(--blue); }
 
 	@media (min-width: 768px) and (max-height: 599px) {
-		.card { left: auto; max-height: calc(100% - 74px); }
+		.card { max-height: calc(100% - 74px); }
 	}
 	@media (max-width: 767px) {
 		/* Never as tall as the five buttons beside it. */
-		.card { left: 10px; max-height: max(180px, min(58%, 100% - 330px)); }
+		.card { max-height: max(180px, min(58%, 100% - 330px)); }
 		#tower { left: 10px; }
 		.strip p { min-height: 0; }
 	}

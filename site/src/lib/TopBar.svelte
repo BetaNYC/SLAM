@@ -63,7 +63,7 @@
 	.logo { display: flex; align-items: center; min-height: 44px; }
 	.logo img { display: block; filter: brightness(0) invert(1); }
 	h1, .name { margin: 0; padding-left: 14px; border-left: 1px solid var(--blue-secondary); color: #fff; font: 700 22px/1.25 var(--font-head); }
-	h1 a { display: inline-flex; align-items: center; min-height: 44px; }
+	h1 a, a.name { display: inline-flex; align-items: center; min-height: 44px; }
 	header :global(#area) { appearance: none; min-width: 0; max-width: 250px; height: 44px; padding: 0 34px 0 12px; border: 0; border-radius: 4px; font: inherit; font-weight: 700; color: var(--blue); cursor: pointer; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232359a8' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center / 12px; }
 	header :global(#area:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 	nav { display: flex; }

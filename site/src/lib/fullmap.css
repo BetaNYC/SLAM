@@ -36,7 +36,8 @@
 .fullmap .addr-search ul { max-height: min(230px, 36dvh); overflow-y: auto; }
 .fullmap .addr-search li { display: flex; align-items: center; min-height: 44px; font-size: 14px; }
 
-.fullmap .card { position: absolute; z-index: 5; bottom: 34px; left: 10px; width: 360px; max-height: min(60%, 360px); overflow-y: auto; padding: 10px 12px 12px; background: #fff; border-top: 4px solid var(--blue); border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); font-size: 14px; }
+/* Beside the buttons, not over them. */
+.fullmap .card { position: absolute; z-index: 5; bottom: 34px; left: 64px; width: 360px; max-height: min(60%, 360px); overflow-y: auto; padding: 10px 12px 12px; background: #fff; border-top: 4px solid var(--blue); border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); font-size: 14px; }
 .fullmap .go { display: flex; align-items: center; min-height: 44px; padding: 4px 14px; border-radius: 4px; background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; }
 .fullmap .open { position: absolute; z-index: 4; right: 10px; bottom: 10px; min-height: 44px; padding: 0 18px; border: 2px solid #fff; border-radius: 22px; background: var(--blue); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
 
@@ -75,7 +76,7 @@
 	.fullmap .tools { top: 10px; left: auto; right: calc(10px + var(--r)); }
 	.fullmap .stage .float { top: 10px; left: 10px; right: calc(64px + var(--r)); width: auto; max-width: 340px; }
 	/* Never as tall as the buttons beside it: 4 buttons and their gaps are 214px. */
-	.fullmap .card { bottom: 64px; right: calc(10px + var(--r)); width: auto; max-width: 360px; max-height: max(100px, min(56%, 100% - 286px)); }
+	.fullmap .card { bottom: 64px; left: 10px; right: calc(10px + var(--r)); width: auto; max-width: 360px; max-height: max(100px, min(56%, 100% - 286px)); }
 	.fullmap aside { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: auto; max-height: 50dvh; border: 0; border-top: 3px solid var(--blue); border-radius: 12px 12px 0 0; box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.4); padding-right: calc(14px + var(--r)); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 	.fullmap:not(.mounted) aside { display: none; }
 	/* The open options cover these, so the keyboard must not land on them. */
