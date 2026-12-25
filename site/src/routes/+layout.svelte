@@ -44,7 +44,6 @@
 		<a href={resolve('/', {})} aria-current={current('/')}>Districts</a>
 		<a href={resolve('/about', {})} aria-current={current('/about')}>About</a>
 		<a href={resolve('/glossary', {})} aria-current={current('/glossary')}>Glossary</a>
-		<a href={resolve('/rules', {})} aria-current={current('/rules')}>Rules</a>
 	</nav>
 </header>
 <!-- A named section, so the date line sits in a landmark like the rest of the page (#53, axe "region"). -->

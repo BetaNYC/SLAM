@@ -116,10 +116,15 @@ test('whats-changed: no sideways scroll at 320px wide, with default fonts and a 
 	}
 });
 
-// The home page's map (#152) fills the window and has no footer, so its top row has the link.
-test("top row: home page links to What's changed", async ({ page }) => {
+// The home page's map (#152) fills the window and has no footer. Its menu has About, and About has the link (#158).
+test("home page: What's changed is one tap past About", async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByRole('navigation').getByRole('link', { name: "What's changed" })).toHaveAttribute('href', /\/whats-changed\/?$/);
+	const menu = page.getByRole('navigation', { name: 'Site' });
+	await expect(menu.getByRole('link')).toHaveText(['Map', 'List', 'About', 'Glossary']);
+	await menu.getByRole('link', { name: 'About' }).click();
+	await page.getByRole('main').getByRole('link', { name: "What's changed" }).click();
+	await expect(page).toHaveURL(/\/whats-changed\/$/);
+	await expect(page.locator('h1')).toHaveText("What's changed");
 });
 
 // map2 (#134) fills the window and has no footer; its About section links What's changed.

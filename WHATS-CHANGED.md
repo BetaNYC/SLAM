@@ -7,6 +7,12 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-24: A shorter menu
+
+- **Tags:** Site
+- **What changed:** The menu on the front page now has four things: Map, List, About and Glossary. This page, What's changed, is linked from About. The Rules page is now a section of the Glossary, with the same text: what the liquor and cannabis laws say, and how SLAM measures. Old links to the Rules page open that section.
+- **More detail:** [Issue 158](https://github.com/BetaNYC/SLAM/issues/158)
+
 ## 2026-12-24: Near me: what is around you
 
 - **Tags:** Site

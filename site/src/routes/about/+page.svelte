@@ -45,6 +45,11 @@
 	license applications. It began in 2018 as the SLA Mapper, named for the State Liquor Authority; the
 	new name covers what it shows now.
 </p>
+<p>
+	<!-- A full page load: that page runs without the SvelteKit client (whats-changed/+page.js). -->
+	<a href={resolve('/whats-changed', {})} data-sveltekit-reload>What's changed</a>: new data, fixes and
+	corrections, newest first.
+</p>
 
 <nav class="toc" aria-label="On this page">
 	<ul>
@@ -96,7 +101,7 @@
 		<li><a href={sla.classes.url}>{sla.classes.label}</a>, from SLA.</li>
 		<li><a href={sla.lamp.url}>SLA LAMP</a>, linked from each liquor license.</li>
 		<li><a href={sla.full_board.url}>{sla.full_board.label}</a> and <a href={sla.event_calendar.url}>{sla.event_calendar.label}</a>.</li>
-		<li>The text of the 200- and 500-foot rules, from nysenate.gov: see <a href={resolve('/rules', {})}>the rules page</a>.</li>
+		<li>The text of the 200- and 500-foot rules, from nysenate.gov: see <a href={resolve('/glossary', {}) + '#rules-h'}>Rules in the Glossary</a>.</li>
 		<li>Each address links to BetaNYC's <a href="https://boundaries.beta.nyc/">Boundaries Map</a>, which lists every district that contains the address's point.</li>
 		<li>Address points and BINs: the City's own address file (the Property Address Directory, as prepared by NYC Planning Labs for <a href="https://geosearch.planninglabs.nyc/">GeoSearch</a>), matched inside SLAM's build. GeoSearch itself is asked only about addresses the file cannot match.</li>
 		<li>Neighborhood names on the front page: the Department of City Planning's <a href="https://data.cityofnewyork.us/d/xn3r-zk6y">2020 Community District Tabulation Areas</a>, close to but not always the same as each district.</li>

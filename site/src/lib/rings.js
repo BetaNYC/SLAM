@@ -3,7 +3,7 @@
  *
  * The rings are grouped by license type, the way the Layers box is (Noel, 2026-11-07): each
  * group has its own ring toggle, and each toggle draws only its own law's rings. The laws are the
- * ones SLAM quotes on /rules/:
+ * ones SLAM quotes in the Glossary's Rules section:
  * - Liquor (SLA): about 200 ft around schools and about 200 ft around houses of worship,
  *   ABC Law §64(7)(a) for places that serve liquor, §105(3)(a) for liquor and wine stores. Which
  *   license kinds that is: #lib/liquorKind.js.
@@ -28,7 +28,7 @@
  * the law as well as the color does.
  *
  * The radii are not typed here: the map page passes the manifest's own values (list_ft,
- * cannabis_school_ft, cannabis_worship_ft), the same numbers the address and rules pages use.
+ * cannabis_school_ft, cannabis_worship_ft), the same numbers the address and Glossary pages use.
  *
  * Circles are computed in the browser from the schools-worship.geojson points the map already
  * loads, so no new data file is needed. Each vertex is a geodesic destination point on a sphere

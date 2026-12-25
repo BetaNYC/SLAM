@@ -13,3 +13,10 @@ test('glossary: the contents list has every section, and every section links bac
 		await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
 	}
 });
+
+test('a saved link to the old Rules page opens the Rules section of the Glossary', async ({ page }) => {
+	await page.goto('/rules/');
+	await expect(page).toHaveURL(/\/glossary\/#rules-h$/);
+	await expect(page.locator('#rules-h')).toBeInViewport();
+	await expect(page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Rules' })).toHaveCount(0);
+});

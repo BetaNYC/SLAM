@@ -302,7 +302,7 @@
 			active licenses and pending applications here by SLA's license class.</p>
 		<p><strong>This page does not decide whether a rule applies.</strong> The State Liquor Authority (liquor)
 			or the Cannabis Control Board (cannabis) makes that decision.
-			<a href={resolve('/rules', {})}>The law's text, how SLAM measures, and the sources</a></p>
+			<a href={resolve('/glossary', {}) + '#rules-h'}>The law's text, how SLAM measures, and the sources</a></p>
 	</div></details>
 <details><summary>How SLAM measures</summary>
 	<div id="measure" class="in">

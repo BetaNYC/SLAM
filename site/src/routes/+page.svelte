@@ -357,9 +357,6 @@
 			<a id="tab-list" href="#list" aria-current={onList ? 'page' : undefined}>List</a>
 			<a href={resolve('/about', {})}>About</a>
 			<a href={resolve('/glossary', {})}>Glossary</a>
-			<a href={resolve('/rules', {})}>Rules</a>
-			<!-- A full page load: that page runs without the SvelteKit client (whats-changed/+page.js). -->
-			<a href={resolve('/whats-changed', {})} data-sveltekit-reload>What's changed</a>
 		</nav>
 	</header>
 

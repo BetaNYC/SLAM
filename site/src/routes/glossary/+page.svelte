@@ -1,5 +1,6 @@
 <script>
 	import { nearbyFt } from '#lib/addressGroups.js';
+	import RulesText from '#lib/RulesText.svelte';
 	import { resolve } from '$app/paths';
 	import { fmtStamp, GRADE_LABEL, sameStreetLabel } from '#lib/format.js';
 	import { LAW_105, SLA_QA } from '#lib/liquorKind.js';
@@ -11,7 +12,6 @@
 	const c311 = $derived(m.complaints_311);
 	const aroundFt = $derived(nearbyFt(m));
 	const about = resolve('/about', {});
-	const rules = resolve('/rules', {});
 	const groupRings = $derived(LICENSE_GROUPS.map((g) => ({ g, rings: groupRingSpecs(data.ring_ft, g.key) })));
 </script>
 
@@ -30,6 +30,7 @@
 		<li><a href="#c311-h">311 complaints</a></li>
 		<li><a href="#restaurants-h">Restaurants and buildings</a></li>
 		<li><a href="#sw-h">Schools, houses of worship and distance rules</a></li>
+		<li><a href="#rules-h">Rules: what the law says and how SLAM measures</a></li>
 		<li><a href="#calc-h">How the numbers are counted</a></li>
 		<li><a href="#timing-h">Dates and how fresh the data is</a></li>
 		<li><a href="#datasets-h">Datasets</a></li>
@@ -326,14 +327,14 @@
 			used only as a school or place of worship. It is about places that serve liquor (ABC Law
 			§64(7)(a)) and about liquor and wine stores (<a href={LAW_105}>§105(3)(a)</a>).
 			<a href={SLA_QA}>SLA says</a> it is not about grocery stores or places with only wine or beer.
-			See <a href={rules}>the rules page</a>.
+			See <a href="#rules-h">what the law says</a>.
 		</dd>
 
 		<dt id="rule-500">500-foot rule</dt>
 		<dd>
 			State law (ABC Law §64(7)(b)) about on-premises liquor licenses within 500 feet of three or more
 			existing on-premises licensed premises. SLA may still grant one after a hearing if, after
-			consulting the community board, it finds the license is in the public interest (§64(7)(f)). See <a href={rules}>the rules page</a>.
+			consulting the community board, it finds the license is in the public interest (§64(7)(f)). See <a href="#rules-h">what the law says</a>.
 		</dd>
 
 		<dt id="cannabis-school">Cannabis: 500-foot school rule</dt>
@@ -394,6 +395,12 @@
 			religious property has no ring. {RING_NOTE} {RING_LIST_NOTE}
 		</dd>
 	</dl>
+	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
+</section>
+
+<section aria-labelledby="rules-h">
+	<h2 id="rules-h">Rules: what the law says and how SLAM measures</h2>
+	<RulesText {data} />
 	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
