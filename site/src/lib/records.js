@@ -6,14 +6,16 @@
  */
 
 export const RECORD_SOURCES = ['liquor_active', 'liquor_pending', 'liquor_inactive', 'cannabis_retail', 'cannabis_license', 'dining_out'];
+export const LIVE_RECORD_SOURCES = ['liquor_active', 'liquor_pending', 'cannabis_retail', 'cannabis_license', 'dining_out'];
 
 /**
  * One point per record with coordinates, as points.geojson has, plus the fields a popup shows.
  * @param {Record<string, any[]>} list  the district's list.json
+ * @param {readonly string[]} [sources]
  */
-export function recordPoints(list) {
+export function recordPoints(list, sources = RECORD_SOURCES) {
 	const features = [];
-	for (const source of RECORD_SOURCES)
+	for (const source of sources)
 		for (const r of list[source] ?? []) {
 			if (r.lon == null) continue;
 			features.push({
@@ -23,6 +25,30 @@ export function recordPoints(list) {
 			});
 		}
 	return { type: 'FeatureCollection', features };
+}
+
+/**
+ * Slim payload for a district map's initial load: only active/pending/cannabis/dining points
+ * (no restaurants, street events, 311 tables, or inactive liquor licenses), plus expiration dates
+ * for every active liquor license (including unmapped ones) so expiringSoon stays exact.
+ * @param {Record<string, any>} list  the district's list.json
+ */
+export function liveMapRecords(list) {
+	return {
+		...recordPoints(list, LIVE_RECORD_SOURCES),
+		expiring_dates: (list.liquor_active ?? [])
+			.filter((/** @type {any} */ r) => r.date_label === 'Expires' && r.date)
+			.map((/** @type {any} */ r) => r.date)
+	};
+}
+
+/**
+ * Count expiration dates (YYYY-MM-DD) from today through six months from today.
+ * @param {string[]} dates @param {string} today @param {number} [months]
+ */
+export function expiringDatesSoon(dates, today, months = 6) {
+	const until = addMonths(today, months);
+	return dates.filter((d) => d >= today && d <= until).length;
 }
 
 /** Today in New York, YYYY-MM-DD. @param {Date} [now] */

@@ -20,7 +20,7 @@
 	import { PIN, areas, bounds, middle } from '#lib/cityMap.js';
 	import { columnLayer, columnsFrom, placeTags, tooTall } from '#lib/columns.js';
 	import { C311_GROUPS, SOURCE_COLOR, SOURCE_HOLLOW, SW_COLOR, c311Group, fmtStamp } from '#lib/format.js';
-	import { expiringSoon, nycToday, recordPoints } from '#lib/records.js';
+	import { expiringDatesSoon, nycToday } from '#lib/records.js';
 	import { KEYS, MAP_DEFAULTS, buildHash, clearPrefs, loadPrefs, parseHash, prefsGate, storePrefs, toggles } from '#lib/mapState.js';
 	import { dayName, monthName, monthsBetween, perMonth, unfinished } from '#lib/months.js';
 	import { AIM, FINDING, canCount, countHere, drawYou, nearBox, nearSomeone, whereAmI } from '#lib/nearMe.js';
@@ -142,6 +142,15 @@
 	/** @type {string[]} */ let base = [];
 	/** What to focus again when the card closes. @type {Element | null} */ let cameFrom = null;
 	let ready = false;
+	/** Lazy layer load flags & memoization keys for paint(). */
+	const MISSED = 'Those places did not load. Please try the switch again.';
+	/** The first files. Whatever is asked for later waits for them, so they cannot overwrite it. @type {Promise<any>} */
+	let first = Promise.resolve();
+	let inactiveLoaded = false;
+	let placesLoaded = false;
+	/** @type {any[] | null} */ let lastShown = null;
+	/** @type {string | null} */ let lastDots = null;
+	let lastRingsKey = '';
 	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	const load = cachedLoader((path) => fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status} for ${path}`)))));
@@ -182,31 +191,65 @@
 
 	/** A ring needs its schools and houses of worship. An older link can ask for the rings alone. @param {Record<string, boolean>} t */
 	const withPlaces = (t) => ((t.rings_liquor || t.rings_cannabis) && !t.school && !t.worship ? { ...t, school: true, worship: true } : t);
+	const needsPlaces = () => on.school || on.worship || on.religious || on.rings_liquor || on.rings_cannabis;
+
+	/** Load inactive liquor points on demand (not needed on initial load unless turned on). */
+	async function ensureInactive() {
+		if (inactiveLoaded) return;
+		const [extra] = await Promise.all([load(`${data.slug}/map-inactive.json`), first]);
+		if (inactiveLoaded) return;
+		inactiveLoaded = true;
+		records = { type: 'FeatureCollection', features: [...records.features, ...extra.features] };
+		mapped = { ...mapped, liquor_inactive: extra.features.length };
+		if (ready) map.getSource('records')?.setData(records);
+	}
+
+	/** Load schools and houses of worship on demand (off by default). */
+	async function ensurePlaces() {
+		if (placesLoaded) return;
+		const [sw] = await Promise.all([load(`data/${data.slug}/schools-worship.geojson`), first]);
+		if (placesLoaded) return;
+		placesLoaded = true;
+		places = sw;
+		if (ready) map.getSource('sw')?.setData(places);
+	}
 
 	/** @param {import('#lib/mapState.js').MapState} link @param {() => boolean} gone */
 	async function draw(link, gone) {
-		const [lib, { default: workerUrl }, outline, list, c311, sw, basemap] = await Promise.all([
+		// Start district data fetches immediately, in parallel with MapLibre and the basemap,
+		// without blocking new ml.Map() (so MapLibre's worker, sprite, tiles and fonts start early).
+		const wantInactive = on.liquor_inactive || link.pick?.kind === 'rec' || !!link.sel;
+		const wantPlaces = needsPlaces() || link.pick?.kind === 'sw';
+		first = Promise.all([
+			load(`${data.slug}/map-records.json`),
+			load(`data/${data.slug}/points-311.geojson`),
+			wantInactive ? load(`${data.slug}/map-inactive.json`) : Promise.resolve(null),
+			wantPlaces ? load(`data/${data.slug}/schools-worship.geojson`) : Promise.resolve(null)
+		]).then(([live, c311, past, sw]) => {
+			if (gone()) return;
+			inactiveLoaded = !!past;
+			records = { type: 'FeatureCollection', features: [...live.features, ...(past?.features ?? [])] };
+			mapped = Object.fromEntries(DRAW.map((k) => [k, records.features.filter((/** @type {any} */ f) => f.properties.source === k).length]));
+			expiring = expiringDatesSoon(live.expiring_dates ?? [], nycToday());
+			calls = c311.features;
+			if (sw) {
+				places = sw;
+				placesLoaded = true;
+			}
+			// The totals and bars do not wait for the map.
+			loaded = true;
+		});
+		first.catch(() => {}); // handled where it is awaited, below
+		const [lib, { default: workerUrl }, outline, basemap] = await Promise.all([
 			import('maplibre-gl'),
 			import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
 			// This district's own outline: all 71 together are 3.8 MB (#92).
 			load(`data/lookup/outline-${data.slug}.json`),
-			// list.json, not points.geojson: a license's card shows its type and dates (#134).
-			load(`data/${data.slug}/list.json`),
-			load(`data/${data.slug}/points-311.geojson`),
-			load(`data/${data.slug}/schools-worship.geojson`),
 			chooseBasemap()
 		]);
 		if (gone()) return;
 		ml = lib;
 		ml.setWorkerUrl(workerUrl);
-		records = recordPoints(list);
-		mapped = Object.fromEntries(DRAW.map((k) => [k, records.features.filter((/** @type {any} */ f) => f.properties.source === k).length]));
-		expiring = expiringSoon(list.liquor_active ?? [], nycToday());
-		calls = c311.features;
-		places = sw;
-		loaded = true;
-		await tick();
-		if (gone()) return;
 		basemapLine = basemapNote(basemap.kind);
 		const box = bounds([outline.geometry]);
 		map = new ml.Map({ container, style: basemap.kind === 'city' ? grayCityStyle(basemap.style) : basemap.style, bounds: box, fitBoundsOptions: { padding: room() }, minZoom: 9, attributionControl: false });
@@ -223,31 +266,33 @@
 			console.warn('SLAM map error:', e?.error?.message ?? e);
 			switcher.handle(e);
 		});
-		map.on('load', () => {
-			if (!base.length) base = Object.keys(map.getStyle().sources);
-			addLayers(outline, LABEL_FONT[basemap.kind]);
-			ready = true;
-			const at = searched();
-			if (at) new ml.Marker({ color: PIN }).setLngLat(at).addTo(map);
-			if (link.view) map.jumpTo({ center: [link.view.lon, link.view.lat], zoom: link.view.z, pitch: link.view.pitch ?? 0, bearing: link.view.bearing ?? 0 });
-			else if (at) map.jumpTo({ center: at, zoom: 17 });
-			whole = link.whole;
-			squeeze = whole ? 1 : 0;
-			paint();
-			stand();
-			reopen(link);
-			map.on('moveend', writeState);
-			map.on('pitch', stand);
-			map.on('resize', stand);
-			map.on('render', placeNumbers);
-			map.on('click', tapped);
-			map.on('mousemove', (/** @type {any} */ e) => (map.getCanvas().style.cursor = under(e.point, 4) ? 'pointer' : ''));
-			writeState();
-			if (near) drawNear();
-			failed = false;
-			status = 'Map loaded. Tap anything on it to see its details.';
-			neighbors();
-		});
+		const mapLoaded = new Promise((ok) => map.once('load', ok));
+		await Promise.all([first, mapLoaded]);
+		await tick();
+		if (gone()) return;
+		if (!base.length) base = Object.keys(map.getStyle().sources);
+		addLayers(outline, LABEL_FONT[basemap.kind]);
+		ready = true;
+		const at = searched();
+		if (at) new ml.Marker({ color: PIN }).setLngLat(at).addTo(map);
+		if (link.view) map.jumpTo({ center: [link.view.lon, link.view.lat], zoom: link.view.z, pitch: link.view.pitch ?? 0, bearing: link.view.bearing ?? 0 });
+		else if (at) map.jumpTo({ center: at, zoom: 17 });
+		whole = link.whole;
+		squeeze = whole ? 1 : 0;
+		paint();
+		stand();
+		reopen(link);
+		map.on('moveend', writeState);
+		map.on('pitch', stand);
+		map.on('resize', stand);
+		map.on('render', placeNumbers);
+		map.on('click', tapped);
+		map.on('mousemove', (/** @type {any} */ e) => (map.getCanvas().style.cursor = under(e.point, 4) ? 'pointer' : ''));
+		writeState();
+		if (near) drawNear();
+		failed = false;
+		status = 'Map loaded. Tap anything on it to see its details.';
+		neighbors();
 	}
 
 	/** ?lon=&lat=, from an address search on another page (#59). @returns {[number, number] | null} */
@@ -341,9 +386,15 @@
 		map.setFilter('records', has('source', DRAW));
 		map.setFilter('records-edge', has('source', DRAW));
 		map.setFilter('sw', has('k', PLACES.map((p) => p[0])));
-		spots = pointSummaries({ features: shown });
-		map.getSource('c311').setData(spots);
-		map.getSource('c311-each').setData(dots === 'dots' ? { ...EMPTY, features: shown } : EMPTY);
+		if (shown !== lastShown || dots !== lastDots) {
+			if (shown !== lastShown) {
+				spots = pointSummaries({ features: shown });
+				map.getSource('c311').setData(spots);
+			}
+			map.getSource('c311-each').setData(dots === 'dots' ? { ...EMPTY, features: shown } : EMPTY);
+			lastShown = shown;
+			lastDots = dots;
+		}
 		drawRings();
 		stand();
 	}
@@ -352,6 +403,9 @@
 	function drawRings() {
 		if (!ready) return;
 		const one = sel?.kind === 'sw' && sel.at;
+		const key = `${places.features.length}|${on.school ? 1 : 0}${on.worship ? 1 : 0}${ringsOn.liquor ? 1 : 0}${ringsOn.cannabis ? 1 : 0}|${one ? one.join(',') : ''}`;
+		if (key === lastRingsKey) return;
+		lastRingsKey = key;
 		const features = one ? [{ geometry: { type: 'Point', coordinates: sel?.at }, properties: sel?.props }] : places.features.filter((/** @type {any} */ f) => on[f.properties.k]);
 		map.getSource('rings').setData(ringFeatures({ features }, ringSpecs(data.ring_ft, one && !ringsOn.liquor && !ringsOn.cannabis ? undefined : ringsOn)));
 	}
@@ -435,7 +489,7 @@
 	}
 
 	/** Rings need their places, and places take their rings along. @param {string} k */
-	function flip(k) {
+	async function flip(k) {
 		status = '';
 		if (k.startsWith('rings_') && on[k] && !on.school && !on.worship) {
 			on.school = on.worship = true;
@@ -443,6 +497,14 @@
 		} else if ((k === 'school' || k === 'worship') && !on.school && !on.worship && (on.rings_liquor || on.rings_cannabis)) {
 			on.rings_liquor = on.rings_cannabis = false;
 			status = 'The distance rings are off now too.';
+		}
+		try {
+			await Promise.all([on.liquor_inactive && ensureInactive(), needsPlaces() && ensurePlaces()]);
+		} catch {
+			// Never a switch that is on with nothing drawn.
+			if (!inactiveLoaded) on.liquor_inactive = false;
+			if (!placesLoaded) on.school = on.worship = on.religious = on.rings_liquor = on.rings_cannabis = false;
+			status = MISSED;
 		}
 		changed();
 	}
@@ -719,7 +781,7 @@
 				{#each tags as t (t.c)}
 					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(spot([t.c.lon, t.c.lat]))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
 				{/each}
-				<p class="status" class:shown={failed} role="status">{status}</p>
+				<p class="status" class:shown={failed || status === MISSED} role="status">{status}</p>
 				<div class="tools" class:four={mounted && !searchIn && !panelOpen} role="group" aria-label="Zoom, 3D and find">
 					<button type="button" aria-label="Zoom in" onclick={() => map?.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
 					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>

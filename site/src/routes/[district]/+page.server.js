@@ -11,5 +11,18 @@ export function load({ params }) {
 	const manifest = readData('manifest.json');
 	const district = manifest.districts[params.district];
 	if (!district) error(404, 'Unknown district');
-	return { slug: params.district, district, lists: readData(`${params.district}/list.json`) };
+	const list = readData(`${params.district}/list.json`);
+	// Only the default Liquor tab (pending + active) is rendered on first load; inactive licenses
+	// and the other tabs are fetched from static/data/<district>/list.json on demand.
+	return {
+		slug: params.district,
+		district,
+		initial: {
+			liquor_pending: list.liquor_pending,
+			liquor_active: list.liquor_active,
+			liquor_inactive_count: list.liquor_inactive.length,
+			c311_total: list.complaints_311.total,
+			c311_start: list.complaints_311.start
+		}
+	};
 }
