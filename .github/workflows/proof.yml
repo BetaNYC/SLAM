@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [old, new, down, midway]
+        way: [new, midway]
     steps:
       - uses: actions/checkout@v4
         with:

@@ -46,7 +46,7 @@ def server(tmp_path, monkeypatch):
     pad = put(root, "slam/pad.parquet", """SELECT 'X' AS name, '44' AS number, 'wilson av' AS street,
         '11237' AS zipcode, '-73.9' AS lon, '40.7' AS lat, '{"bin":"3","bbl":"4","version":"26d"}' AS addendum_json_pad
         UNION ALL SELECT 'City Hall', NULL, NULL, '10007', '-74.0', '40.7', '{"bin":"1","bbl":"2"}'""")
-    c = {y: put(root, f"311/{y}.parquet", f"""SELECT {y}0 + i AS unique_key, 50.5 AS latitude,
+    c = {y: put(root, f"311/{y}/a.parquet", f"""SELECT {y}0 + i AS unique_key, 50.5 AS latitude,
         TIMESTAMP '{y}-03-04 05:06:07' AS created_date, 'Restaurant' AS location_type FROM range(3) t(i)""")
          for y in range(2021, 2027)}
     now = datetime.now(UTC)
@@ -180,6 +180,7 @@ def test_a_column_that_is_gone_means_the_publisher(server, monkeypatch):
     lambda d: d["years"].pop(2),
     lambda d: d["years"].pop(),
     lambda d: d["years"][1].update(total=99),
+    lambda d: d["years"][-1].update(files=d["years"][-2]["files"]),  # the same number of rows
 ])
 def test_part_of_311_is_not_311(server, change):
     server.edit("311/files.json", change)
@@ -210,12 +211,41 @@ def test_no_rows_is_never_an_answer(server):
         p.rows(ACTIVE, select=FIELDS, where="zipcode = '00000'", order="licensepermitid")
 
 
-def test_a_server_that_trickles_runs_out_of_time(tmp_path, monkeypatch):
+def test_lists_that_break_later_leave_the_good_ones(server):
+    """build.py still needs the refresh date for the datasets it already read."""
+    p = server.pool()
+    p.open(pool.ID_311, since=2022)
+    bad_bytes(server)
+    server.edit("refresh.json", lambda d: d.pop("started"))
+    with pytest.raises(KeyError):
+        p.open(ACTIVE)
+    assert p.refresh["started"]
+
+
+@pytest.mark.parametrize("change", [
+    lambda fs: fs.pop(),  # one of the parks and airports
+    lambda fs: fs[3].update(geometry=None),
+    lambda fs: fs.clear(),
+])
+def test_outlines_must_all_be_there(change):
+    fs = [{"properties": {"boro_cd": str(d["boro_cd"])}, "geometry": {
+        "type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}} for d in build.DISTRICTS.values()]
+    build.check_outlines({"features": fs})
+    change(fs)
+    with pytest.raises((RuntimeError, TypeError)):
+        build.check_outlines({"features": fs})
+
+
+@pytest.mark.parametrize("headers_too", [False, True])
+def test_a_server_that_trickles_runs_out_of_time(tmp_path, monkeypatch, headers_too):
     """Bytes keep coming, so no read ever times out; the budget still ends it, for good."""
     class Slow(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            self.send_response(200)
-            self.end_headers()
+            if headers_too:
+                self.wfile.write(b"HTTP/1.0 200 OK\r\nX: ")
+            else:
+                self.send_response(200)
+                self.end_headers()
             try:
                 while True:
                     self.wfile.write(b" ")

@@ -181,6 +181,17 @@ def top_up_311(s, where: str, rows: list[dict]) -> list[dict]:
     return rows + add
 
 
+def check_outlines(got: dict) -> None:
+    """Every district SLAM builds is there, once, with a shape."""
+    cds = [int(f["properties"]["boro_cd"]) for f in got["features"]]
+    dmod.check_citywide(cds)
+    if missing := {d["boro_cd"] for d in DISTRICTS.values()} - set(cds):
+        raise RuntimeError(f"no outline for {sorted(missing)}")
+    for f in got["features"]:
+        if not list(_coords(f["geometry"])):
+            raise RuntimeError(f"empty outline for {f['properties']['boro_cd']}")
+
+
 def warn(text: str) -> None:
     """A line people see: on GitHub it is a yellow note on the run's own page."""
     print(f"::warning title=data.beta.nyc::{text}", flush=True)
@@ -572,7 +583,7 @@ def main(argv=None) -> int:
         "districts", lambda: pool.geojson(DISTRICT_SOURCE["id"]),
         lambda: net.get_json(net.soql_url(DISTRICT_SOURCE["domain"], DISTRICT_SOURCE["id"],
                                           {"$order": "boro_cd", "$limit": 200}, fmt="geojson")),
-        check=lambda got: dmod.check_citywide(int(f["properties"]["boro_cd"]) for f in got["features"])))
+        check=check_outlines))
     citywide = dmod.check_citywide(int(f["properties"]["boro_cd"]) for f in dgeo_all["features"])
     DREG = dmod.registry(int(f["properties"]["boro_cd"]) for f in dgeo_all["features"])
     log("districts", **{k: v for k, v in citywide.items() if k != "joint_interest_area_ids"})
@@ -665,16 +676,18 @@ def main(argv=None) -> int:
     # same ZIP or county. The two lists put a few licenses in different boroughs (#92:
     # OCM-CAURD-26-000371 is on Adam Clayton Powell Jr Blvd in one and in the Bronx in the other).
     # The retail list can also name one shop twice, with its address written two ways (587 5th Ave).
-    pad_pq = None
+    pad = None
     if pool:
         try:
             pool.open(poolmod.ID_PAD)
-            pad_pq = padmatch.ensure_pad(CACHE / "pad", False, log=log, copy=pool.files[poolmod.ID_PAD][0])
+            pad = padmatch.PadIndex(padmatch.ensure_pad(CACHE / "pad", False, log=log,
+                                                        copy=pool.files[poolmod.ID_PAD][0]))
         except Exception as exc:
             log("pool_fallback", source="address_file", error=str(exc)[:300])
             warn(f"the City's address file came from its publisher instead: {str(exc)[:300]}")
-    pad_pq = pad_pq or padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
-    pad = padmatch.PadIndex(pad_pq) if pad_pq else None
+    if not pad:
+        pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
+        pad = padmatch.PadIndex(pad_pq) if pad_pq else None
     recs = shop_addresses(recs, pad)
     retail, before = {}, len(recs)
     for r in recs:

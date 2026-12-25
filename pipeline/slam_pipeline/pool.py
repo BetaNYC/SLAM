@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 import time
 import urllib.request
 from datetime import UTC, datetime, timedelta
@@ -55,36 +56,45 @@ class Pool:
 
     def _get(self, path: str) -> bytes:
         """One file. A slow or hanging server uses up BUDGET_S and then counts as down, so the build
-        always has time left to read everything from the publishers."""
-        last: Exception | None = None
+        always has time left to read everything from the publishers. The request runs in a thread
+        because a server that trickles its answer never trips a socket timeout."""
+        last: object = None
         for attempt in range(1, TRIES + 1):
-            began, body = time.monotonic(), bytearray()
-            try:
-                req = urllib.request.Request(f"{self.base}/{path}", headers={"User-Agent": net.USER_AGENT})
-                with urllib.request.urlopen(req, timeout=READ_TIMEOUT_S) as r:
-                    while chunk := r.read1(1 << 20) if hasattr(r, "read1") else r.read(1 << 20):
-                        body += chunk
-                        if self.spent + time.monotonic() - began > BUDGET_S:
-                            raise PoolError(f"{path}: too slow, {BUDGET_S} seconds used up")
-                return bytes(body)
-            except net.RETRYABLE as exc:
-                last = exc
-                net.log("http_retry", url=path, attempt=attempt, error=str(exc)[:200])
-            finally:
-                self.spent += time.monotonic() - began
-            if self.spent > BUDGET_S:
-                break
+            left = BUDGET_S - self.spent
+            if left <= 0:
+                raise PoolError(f"{path}: too slow, {BUDGET_S} seconds used up")
+            answer: list = []
+
+            def ask(answer=answer):
+                try:
+                    req = urllib.request.Request(f"{self.base}/{path}",
+                                                 headers={"User-Agent": net.USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=READ_TIMEOUT_S) as r:
+                        answer.append(r.read())
+                except Exception as exc:
+                    answer.append(exc)
+
+            began = time.monotonic()
+            t = threading.Thread(target=ask, daemon=True)
+            t.start()
+            t.join(left)
+            self.spent += time.monotonic() - began
+            if answer and isinstance(answer[0], bytes):
+                return answer[0]
+            last = answer[0] if answer else "too slow"
+            net.log("http_retry", url=path, attempt=attempt, error=str(last)[:200])
             time.sleep(attempt)
         raise PoolError(f"{path}: {last}")
 
     def load(self) -> None:
-        self.refresh = json.loads(self._get("refresh.json"))
-        started, finished = (datetime.fromisoformat(self.refresh[k]) for k in ("started", "finished"))
+        refresh = json.loads(self._get("refresh.json"))
+        started, finished = (datetime.fromisoformat(refresh[k]) for k in ("started", "finished"))
         age = (datetime.now(UTC) - finished).total_seconds() / 3600
         if age > MAX_AGE_HOURS or started > finished:
             raise PoolError(f"the last refresh finished {age:.0f} hours ago (started {started})")
-        self.sets = {s["id"]: s for s in json.loads(self._get("slam/built.json"))["sets"]}
-        self.c311 = json.loads(self._get("311/files.json"))
+        sets = {s["id"]: s for s in json.loads(self._get("slam/built.json"))["sets"]}
+        c311 = json.loads(self._get("311/files.json"))
+        self.refresh, self.sets, self.c311 = refresh, sets, c311  # all three, or the last good ones
 
     def not_refreshed(self, dataset_id: str) -> str | None:
         """Why this dataset's copy may be old, in the server's own words."""
@@ -115,6 +125,9 @@ class Pool:
         for y in years.values():
             if (n := sum(f["rows"] for f in y["files"])) != y["total"] or not n:
                 raise PoolError(f"311 for {y['year']} lists {n} of its {y['total']} rows")
+            paths = {f["path"] for f in y["files"]}
+            if len(paths) != len(y["files"]) or any(not q.startswith(f"{y['year']}/") for q in paths):
+                raise PoolError(f"311 for {y['year']} lists a file twice, or another year's")
         return [{**f, "path": f"311/{f['path']}"} for y in years.values() for f in y["files"]]
 
     def _download(self, f: dict) -> Path:
