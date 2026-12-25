@@ -190,6 +190,7 @@
 	.sel-note p { margin: 0; }
 	.small { font-size: 0.85rem; }
 	.panel p { margin: 0.4rem 0; }
+	.panel h2 + p { margin-right: 44px; }
 	.panel .btn, .tap { display: inline-flex; align-items: center; min-height: 44px; }
 	@media (max-width: 52rem) { .panel { max-height: none; } }
 </style>

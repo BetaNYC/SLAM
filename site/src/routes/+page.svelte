@@ -78,6 +78,8 @@
 		resized();
 		small.addEventListener('change', resized);
 		panelOpen = roomy.matches;
+		// On a very short screen the open search box would cover the city: it starts as a button.
+		searchOpen = !matchMedia('(max-width: 767px) and (max-height: 575px)').matches;
 		mounted = true;
 		onList = location.hash === '#list';
 		k = Math.max(0, MEASURES.findIndex((x) => x.key === new URLSearchParams(location.search).get('show')));
@@ -481,7 +483,7 @@
 	.wide { grid-column: 1 / 3; }
 	details li button:hover, details li button[aria-current] { background: #fff; color: #14305e; }
 
-	.page { max-width: 900px; padding: 20px 28px 40px; }
+	.page { max-width: 900px; margin: 0 auto; padding: 20px 28px 40px; }
 	.page h2 { font-size: 21px; }
 	.page > p { margin: 6px 0 10px; }
 	thead th { background: none; border-bottom: 2px solid var(--line); vertical-align: bottom; }

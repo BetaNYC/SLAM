@@ -96,7 +96,7 @@
 </dl>
 <p class="no-print"><a class="btn go" href={resolve('/[district]/map', { district: data.slug })}>See it on the map</a></p>
 
-<div class="tabs" role="tablist" aria-label="Record types">
+<div class="tabs no-print" role="tablist" aria-label="Record types">
 	{#each TABS as t, i (t.id)}
 		<button
 			role="tab"
@@ -110,7 +110,7 @@
 	{/each}
 </div>
 
-<div class="toolbar">
+<div class="toolbar no-print">
 	<label>
 		Filter this tab
 		<input type="search" bind:value={q} placeholder="name, address, type…" />

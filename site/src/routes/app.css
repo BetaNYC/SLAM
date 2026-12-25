@@ -4,6 +4,8 @@
 	   secondary blue #B8D6FF for hover, border gray #949494 for UI borders.
 	   Map data colors (format.js) and the amber focus ring are functional, not brand colors. */
 	--blue: #2359a8;
+	/* The ring around what the keyboard is on: blue on white, amber on blue, at least 3:1 on both. */
+	--focus: #2359a8;
 	--blue-dark: #2359a8;
 	--blue-secondary: #b8d6ff;
 	--ink: #414141;
@@ -26,12 +28,16 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: var(--blue-dark); }
-a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible, label:focus-within {
-	outline: 3px solid #f59e0b;
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+	outline: 3px solid var(--focus);
 	outline-offset: 2px;
 }
+/* Focused by the page itself, so a screen reader starts there; there is nothing to press. */
+:is(h1, h2, section):focus { outline: none; }
+main label:has(> input[type='checkbox']) { display: inline-flex; align-items: center; gap: 0.4rem; }
+@media (pointer: coarse) { main label:has(> input[type='checkbox']) { min-height: 44px; } }
 .wrap { max-width: 72rem; margin: 0 auto; padding: 0 calc(1rem + var(--r)) 0 1rem; }
-.skip { position: absolute; left: -9999px; top: 0; background: var(--blue); color: #fff; padding: 0.5rem 1rem; z-index: 10; min-height: 44px; display: inline-flex; align-items: center; box-sizing: border-box; }
+.skip { position: absolute; left: -9999px; top: 0; background: var(--blue); color: #fff; --focus: #f59e0b; padding: 0.5rem 1rem; z-index: 10; min-height: 44px; display: inline-flex; align-items: center; box-sizing: border-box; }
 .skip:focus { left: 0.5rem; }
 h1, h2, h3 { font-family: var(--font-head); }
 main { padding-top: 1rem; padding-bottom: 2rem; }

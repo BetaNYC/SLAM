@@ -122,7 +122,7 @@
 	let ask = 0;
 	/** @type {{focus: () => void} | undefined} */
 	let nearCard = $state();
-	/** @type {{open: () => void} | undefined} */
+	/** @type {{open: (button?: HTMLElement) => void} | undefined} */
 	let report = $state();
 
 	/** @type {HTMLElement} */ let container;
@@ -383,15 +383,17 @@
 			const r = e.getBoundingClientRect();
 			return { left: r.left - at.left, right: r.right - at.left, top: r.top - at.top, bottom: r.bottom - at.top };
 		});
-		const next = placeTags(tallest, columns.ends, { w: at.width, h: at.height }, off);
+		const next = placeTags(tallest, columns.ends, { w: at.width - covered(), h: at.height }, off);
 		if (next.length || tags.length) tags = next;
 	}
+
+	/** How much of the right side Safari's own buttons cover, in pixels. */
+	const covered = () => parseFloat(getComputedStyle(container).getPropertyValue('--r')) || 0;
 
 	/** Room around what the map shows, for whatever floats over it now. */
 	function room() {
 		if (!sheet) return { top: 30, left: 70, right: 30, bottom: 40 };
-		const edge = parseFloat(getComputedStyle(container).getPropertyValue('--r')) || 0; // what Safari's own buttons cover
-		return { top: 24, left: 20, right: 24 + edge, bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.6) };
+		return { top: 24, left: 20, right: 24 + covered(), bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.6) };
 	}
 
 	/** The word for each card in a link. @type {Record<string, import('#lib/mapState.js').Pick['kind']>} */
@@ -544,6 +546,7 @@
 			drawRings();
 		}
 		await tick();
+		if (next?.kind === 'area') document.getElementById('panel-h')?.focus(); // MapPanel does this for the rest
 		if (ready) map.resize();
 		if (move && next?.at && ready && card) {
 			// Only as far as needed: a card must not cover what it is about.
@@ -728,7 +731,7 @@
 						{@render search()}
 					</section>
 				{/if}
-				{#if tall}
+				{#if tall && searchIn !== 'map'}
 					<button type="button" id="tower" onclick={setWhole}>{whole ? 'Back to big disks' : 'See whole tower'}</button>
 				{/if}
 				{#if sel}
@@ -737,7 +740,7 @@
 							{@const o = by[sel.props.slug]}
 							<section class="panel" aria-labelledby="panel-h">
 								<button class="close" type="button" onclick={closeCard} aria-label="Close details">×</button>
-								<h2 id="panel-h">{o.name}</h2>
+								<h2 id="panel-h" tabindex="-1">{o.name}</h2>
 								<p>{o.hood}{#if !o.cb}. Not in any community district.{/if}</p>
 								<p>This map is only {me.name}.</p>
 								<button type="button" class="go" onclick={() => go(o.slug)}>Open {o.name}'s map</button>
@@ -766,8 +769,7 @@
 					<button type="button" class="open" bind:this={openButton} aria-expanded="false" onclick={() => setPanel(true)}>Map options</button>
 				{/if}
 			</div>
-			<!-- Under the open options on a phone, so not reachable then. -->
-			<section class="strip" class:shut={!keyOpen} inert={sheet && panelOpen} aria-label="Totals and key">
+			<section class="strip" class:shut={!keyOpen} aria-label="Totals and key">
 				<p>
 					<b>{loaded ? fmt(shown.length) : '…'}</b> 311 complaints<br />
 					<span>{span}.{#if part && end === months.length - 1}{` ${monthName(months[end])} is not finished.`}{/if}<br /></span>
@@ -833,7 +835,7 @@
 				</fieldset>
 				<button type="button" class="plain" onclick={reset}>Reset to default</button>
 			</div>
-			<div class="part"><button type="button" class="plain" onclick={() => report?.open()}>Report a data problem</button></div>
+			<div class="part"><button type="button" class="plain" onclick={(e) => report?.open(e.currentTarget)}>Report a data problem</button></div>
 			<details class="about">
 				<summary>About this map</summary>
 				<p>
@@ -881,14 +883,16 @@
 	.tools .tilt[aria-pressed='true'] { background: var(--blue); color: #fff; }
 	.card :global(:is(.near-card, .panel)) { max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; }
 	.card :global(:is(.near-card, .panel):focus-visible) { outline-offset: 2px; }
-	.card { max-height: min(70%, 460px); }
+	/* Beside the buttons, not over them. */
+	.card { left: 64px; max-height: min(70%, 460px); }
 	.panel { position: relative; }
 	.panel h2 { margin: 0 44px 4px 0; font-size: 1.15rem; }
 	.panel p { margin: 4px 0; }
+	.panel h2 + p { margin-right: 44px; }
 	.close { position: absolute; top: -6px; right: -8px; width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 1.4rem; line-height: 1; }
 	.panel .go { margin-top: 8px; border: 0; }
 	.tag { position: absolute; z-index: 2; min-width: 44px; height: 44px; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; color: #1f2937; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; white-space: nowrap; }
-	#tower { position: absolute; z-index: 3; top: 264px; left: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); font-weight: 700; }
+	#tower { position: absolute; z-index: 3; top: 10px; left: 64px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); font-weight: 700; }
 
 	.strip strong { color: var(--blue); }
 	/* With the options open beside a small map, the key needs the room more than the bars do. */
@@ -915,13 +919,12 @@
 	.plain:hover { background: #fff; color: var(--blue); }
 
 	@media (min-width: 768px) and (max-height: 599px) {
-		.card { max-height: calc(100% - 74px); }
+		.card { left: auto; max-height: calc(100% - 74px); }
 	}
 	@media (max-width: 767px) {
 		/* Never as tall as the five buttons beside it. */
-		.card { max-height: max(180px, min(58%, 100% - 330px)); }
-		/* Under the bar on the left, across from the zoom buttons. */
-		#tower { top: 10px; left: 10px; }
+		.card { left: 10px; max-height: max(180px, min(58%, 100% - 330px)); }
+		#tower { left: 10px; }
 		.strip p { min-height: 0; }
 	}
 	@media (max-width: 767px) and (max-height: 699px) {

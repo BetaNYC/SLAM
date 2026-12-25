@@ -197,6 +197,20 @@ test('district map: schools that share a spot can each be opened, and a link ope
 	await context.close();
 });
 
+test('Escape in an empty search box closes what the box is in, on both maps', async ({ browser }) => {
+	for (const path of ['/', `/${d}/map/`]) {
+		const { page, context } = await open(browser, path, [390, 844]);
+		if (path !== '/') await page.getByRole('button', { name: 'Find an address or neighborhood' }).click();
+		await page.locator('#addr-search-input').fill('x');
+		await page.keyboard.press('Escape');
+		await expect(page.locator('#addr-search-input')).toHaveValue('');
+		await page.keyboard.press('Escape');
+		await expect(page.locator('.float')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Find an address or neighborhood' })).toBeFocused();
+		await context.close();
+	}
+});
+
 test('district map: a searched address keeps its words, with or without a page nearby', async ({ browser }) => {
 	const id = busiestAddress();
 	const a = JSON.parse(readFileSync(`static/data/address/${id}.json`, 'utf8'));
@@ -222,6 +236,7 @@ test('district map: tapping a neighbor offers its own map', async ({ browser }) 
 	await waitForMap(page);
 	await expect.poll(async () => (await middle(page), page.locator('.card h2').count())).toBe(1);
 	await expect(page.locator('.card')).toContainText('This map is only');
+	await expect(page.locator('.card h2')).toBeFocused();
 	const name = await page.locator('.card h2').innerText();
 	await page.getByRole('button', { name: `Open ${name}'s map` }).click();
 	await expect(page.locator('#area option:checked')).toHaveText(name);
@@ -344,7 +359,7 @@ for (const size of SIZES)
 			page.evaluate((edge) => {
 				const out = [];
 				for (const e of document.querySelectorAll('.topbar select, .topbar nav a, .stage button, .shut-key, .top button, .card button, .card a')) {
-					if (!e.checkVisibility() || e.closest('.addr-search, [inert]')) continue;
+					if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.addr-search')) continue;
 					const r = e.getBoundingClientRect();
 					const scrolled = e.closest('.card, aside')?.getBoundingClientRect();
 					if (scrolled && (r.bottom > scrolled.bottom || r.top < scrolled.top)) continue;

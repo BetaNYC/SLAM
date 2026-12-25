@@ -6,7 +6,7 @@
 :where(.fullmap) :is(main, aside) :is(h2, h3, p) { margin: 0; }
 :where(.fullmap) main h2 { color: var(--blue); line-height: 1.25; }
 :where(.fullmap) :is(main, aside) :is(button, select) { font: inherit; color: inherit; cursor: pointer; }
-.fullmap select:focus-visible, .fullmap .card:focus-visible, .fullmap aside:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.fullmap select:focus-visible, .fullmap .card:focus-visible, .fullmap aside:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .fullmap .card:focus-visible, .fullmap aside:focus-visible { outline-offset: -3px; }
 .fullmap .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .fullmap .x { position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--blue); }
@@ -25,11 +25,11 @@
 .fullmap .status.shown { z-index: 2; inset: 45% 20px auto; width: auto; height: auto; clip: auto; margin: auto; max-width: 360px; padding: 8px 12px; background: #fff; border-left: 4px solid #b71a03; }
 .fullmap .tools { position: absolute; z-index: 3; top: 10px; left: 10px; display: grid; gap: 6px; }
 .fullmap .tools button { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); }
-.fullmap .float { position: absolute; z-index: 6; top: 10px; left: 66px; width: 340px; padding: 8px 10px 10px; background: #fff; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.33); }
+.fullmap .float { position: absolute; z-index: 6; top: 10px; left: 66px; width: 340px; padding: 0 10px 10px; background: #fff; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.33); }
 .fullmap .float > p { margin-top: 5px; font-size: 13px; }
 .fullmap .addr-search { max-width: none; }
 .fullmap .addr-search label { margin-bottom: 4px; padding-right: 40px; font: 700 15px var(--font-head); }
-.fullmap .float .addr-search label { color: var(--blue); }
+.fullmap .float .addr-search label { display: flex; align-items: center; min-height: 44px; margin: 0; color: var(--blue); line-height: 1.25; } /* the X is beside it */
 .fullmap .near-me { margin-top: 8px; }
 .fullmap aside .near-me button { background: #fff; color: var(--blue); }
 .fullmap .addr-search input { height: 44px; padding: 0 10px; font-size: 16px; }
@@ -48,7 +48,7 @@
 .fullmap .strip .shut-key { position: absolute; top: 2px; right: 8px; min-width: 60px; height: 44px; border: 0; background: none; color: var(--blue); font-weight: 600; font-size: 14px; }
 .fullmap .shut ul, .fullmap .shut p span { display: none; }
 
-.fullmap aside { position: relative; flex: none; width: 352px; height: 100%; overflow-y: auto; padding: 0 14px 24px; z-index: 8; border-left: 3px solid var(--blue); background: var(--blue); color: #fff; }
+.fullmap aside { position: relative; flex: none; width: 352px; height: 100%; overflow-y: auto; padding: 0 14px 24px; z-index: 8; border-left: 3px solid var(--blue); background: var(--blue); color: #fff; --focus: #f59e0b; }
 .fullmap aside :is(h2, h3) { color: inherit; font-size: 15px; }
 .fullmap aside h3 { margin: 12px 0 4px; }
 .fullmap aside a { color: inherit; }
@@ -78,6 +78,8 @@
 	.fullmap .card { bottom: 64px; right: calc(10px + var(--r)); width: auto; max-width: 360px; max-height: max(100px, min(56%, 100% - 286px)); }
 	.fullmap aside { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: auto; max-height: 50dvh; border: 0; border-top: 3px solid var(--blue); border-radius: 12px 12px 0 0; box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.4); padding-right: calc(14px + var(--r)); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 	.fullmap:not(.mounted) aside { display: none; }
+	/* The open options cover these, so the keyboard must not land on them. */
+	.fullmap:has(aside) :is(.strip, .maplibregl-ctrl-attrib) { visibility: hidden; }
 	.fullmap .top { margin-right: calc(-14px - var(--r)); padding-right: calc(4px + var(--r)); }
 	.fullmap .open { right: calc(10px + var(--r)); }
 	.fullmap .status.shown { right: calc(20px + var(--r)); }
@@ -94,7 +96,7 @@
 	/* Near me sits beside the search box, so the whole city still fits under them. */
 	.fullmap .float .addr-search input { width: calc(100% - 116px); }
 	.fullmap .float .near-me { margin-top: 4px; }
-	.fullmap .float .near-me button { position: absolute; top: 31px; right: 10px; width: 110px; padding: 0; gap: 6px; }
+	.fullmap .float .near-me button { position: absolute; top: 44px; right: 10px; width: 110px; padding: 0; gap: 6px; }
 	.fullmap .float > p { display: none; }
 	.fullmap .card { max-height: max(100px, min(56%, 100% - 186px)); }
 }

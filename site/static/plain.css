@@ -1,12 +1,12 @@
 /* For the few pages that are plain files, not built by the site: page not found, and the pages that forward an old
    address. The same bar and type as every other page (src/lib/TopBar.svelte, src/routes/app.css). */
-:root { --blue: #2359a8; --ink: #414141; --r: 0px; font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; color: var(--ink); line-height: 1.45; }
+:root { --blue: #2359a8; --focus: #2359a8; --ink: #414141; --r: 0px; font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; color: var(--ink); line-height: 1.45; }
 @media (device-width: 466px) and (min-width: 450px) and (max-width: 500px) { :root { --r: 84px; } }
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: var(--blue); }
-a:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
-header { display: flex; align-items: center; padding: 0 calc(18px + var(--r)) 0 18px; border-bottom: 1px solid #b8d6ff; background: var(--blue); color: #fff; font: 16px/1.4 'Roboto', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
+a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+header { display: flex; align-items: center; padding: 0 calc(18px + var(--r)) 0 18px; border-bottom: 1px solid #b8d6ff; background: var(--blue); color: #fff; --focus: #f59e0b; font: 16px/1.4 'Roboto', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
 header a { color: #fff; text-decoration: none; }
 header a:hover { text-decoration: underline; }
 header .row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; }

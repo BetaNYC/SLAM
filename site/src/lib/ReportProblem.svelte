@@ -12,7 +12,11 @@
 	/** @type {'' | 'sending' | 'sent' | 'busy' | 'failed'} */
 	let stage = $state('');
 
-	export function open() {
+	/** Where the keyboard goes back to. Safari does not focus a button that is clicked. @type {HTMLElement | undefined} */
+	let from;
+	/** @param {HTMLElement} [button] */
+	export function open(button) {
+		from = button;
 		if (stage === 'sent') stage = '';
 		dialog.showModal();
 	}
@@ -26,7 +30,7 @@
 	}
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="fb-h" class="fb">
+<dialog bind:this={dialog} aria-labelledby="fb-h" class="fb" onclose={() => from?.focus()}>
 	<h2 id="fb-h">{FB.title}</h2>
 	{#if stage === 'sent'}
 		<p role="status">{FB.sent}</p>
@@ -64,7 +68,7 @@
 	p { margin: 0.4rem 0; }
 	label { display: block; font-weight: 600; margin: 0.6rem 0 0.2rem; }
 	textarea, input { width: 100%; min-height: 44px; font: inherit; font-size: 16px; padding: 0.4rem; border: 1px solid var(--line); border-radius: 3px; }
-	textarea:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+	textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 	button { min-height: 44px; padding: 0 1rem; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: #fff; font: inherit; cursor: pointer; }
 	.secondary { background: #fff; color: var(--blue); }
 	.buttons { display: flex; gap: 0.5rem; }

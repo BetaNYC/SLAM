@@ -56,16 +56,16 @@
 
 <style>
 	/* One blue bar (Noel, 2026-12-25): a row on a computer, two on a phone. static/plain.css has the same one. */
-	header { position: relative; z-index: 9; flex: none; display: flex; align-items: center; padding: 0 calc(18px + var(--r)) 0 18px; border-bottom: 1px solid var(--blue-secondary); background: var(--blue); color: #fff; font: 16px/1.4 var(--font-head); }
+	header { position: relative; z-index: 9; flex: none; display: flex; align-items: center; padding: 0 calc(18px + var(--r)) 0 18px; border-bottom: 1px solid var(--blue-secondary); background: var(--blue); color: #fff; --focus: #f59e0b; font: 16px/1.4 var(--font-head); }
 	header a { color: #fff; text-decoration: none; }
 	header a:hover { text-decoration: underline; }
 	.row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; }
 	.logo { display: flex; align-items: center; min-height: 44px; }
 	.logo img { display: block; filter: brightness(0) invert(1); }
 	h1, .name { margin: 0; padding-left: 14px; border-left: 1px solid var(--blue-secondary); color: #fff; font: 700 22px/1.25 var(--font-head); }
-	h1 a { display: inline-block; }
+	h1 a { display: inline-flex; align-items: center; min-height: 44px; }
 	header :global(#area) { appearance: none; min-width: 0; max-width: 250px; height: 44px; padding: 0 34px 0 12px; border: 0; border-radius: 4px; font: inherit; font-weight: 700; color: var(--blue); cursor: pointer; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232359a8' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center / 12px; }
-	header :global(#area:focus-visible) { outline: 3px solid #f59e0b; outline-offset: 2px; }
+	header :global(#area:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 	nav { display: flex; }
 	nav a { display: flex; align-items: center; min-height: 56px; padding: 4px 14px 0; border-bottom: 4px solid transparent; white-space: nowrap; }
 	nav a[aria-current] { font-weight: 700; border-color: #fff; }
