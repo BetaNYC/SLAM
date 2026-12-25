@@ -129,6 +129,8 @@ vector basemap, through one module, `site/src/lib/basemap.js`.
 
 ## Sources (all verified from `/api/views/<id>.json`, 2026-11-04)
 
+Since 2026-12-25 the rows are read through data.beta.nyc, with these portals as the backup (#160, README "Data sources").
+
 | Key | Dataset | Filter |
 |---|---|---|
 | districts | NYC `5crt-au7u` Community Districts | `boro_cd in (101,304)` |

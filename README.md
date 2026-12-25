@@ -92,13 +92,17 @@ Tests: `npm test` (`site/tests/visitCount.test.js`: the counter's own tests, SLA
 
 ## Updating the data
 
-The workflow (`.github/workflows/v2-deploy.yml`) rebuilds and publishes the site on every push to `v2`, by hand from the Actions tab, and nightly at 10:17 UTC (about 5 to 6 am in New York). `v2` is the default branch, so the nightly run is on: it has run every morning since 2026-11-06 (#90). It needs no secrets; every source is open and keyless. GitHub Pages takes the site straight from the run, so no copy of each night is kept in the repository (#89); the `gh-pages` branch holds the copies from before that. Each run's site can be downloaded, or put back by re-running its "publish" job alone, for a week.
+The workflow (`.github/workflows/v2-deploy.yml`) rebuilds and publishes the site on every push to `v2`, by hand from the Actions tab, and nightly at 10:17 UTC (about 5 to 6 am in New York). `v2` is the default branch, so the nightly run is on: it has run every morning since 2026-11-06 (#90). It needs no secrets; every source is open and keyless. It starts about six hours after data.beta.nyc begins its own nightly refresh. GitHub Pages takes the site straight from the run, so no copy of each night is kept in the repository (#89); the `gh-pages` branch holds the copies from before that. Each run's site can be downloaded, or put back by re-running its "publish" job alone, for a week.
 
 Every pull request to `v2` runs the site tests and the accessibility checks (`.github/workflows/v2-site-a11y.yml`) on the data last published. The checks are axe-core against WCAG 2.0, 2.1 and 2.2 A and AA on every kind of page, at desktop size and at 360 x 800 and 390 x 844; keyboard use of the maps; and the maps at six screen sizes, from a small phone to a desktop. Any serious or critical axe violation fails the run, and the deploy workflow runs the same checks before it publishes.
 
 ## Data sources
 
-Every dataset is read from its portal's own API, and its fields are checked against that portal's own column list (`pipeline/slam_pipeline/sources.py`).
+Every dataset is read through [data.beta.nyc](https://data.beta.nyc/group/slam), BetaNYC's data server, which copies each one from its publisher every night at 11:15 pm in New York ([#160](https://github.com/BetaNYC/SLAM/issues/160), `pipeline/slam_pipeline/pool.py`). The build asks for the server's file lists first, then checks every file's size and sha256 and that it has the columns SLAM reads (`pipeline/slam_pipeline/sources.py`).
+
+**If data.beta.nyc has a problem, the site still builds.** When the server is down, its last refresh is more than 36 hours old, or one file is missing, damaged or was not refreshed, the build reads that dataset from the publisher's own API, as it did before, and the run's page on GitHub shows a yellow warning that says which dataset and why. `uv run python build.py --direct` reads everything from the publishers.
+
+Two things still come from their publishers every night: SLA's LAMP web map (to check that the per-license links work) and GeoSearch, for the few addresses the City's address file cannot match.
 
 | What | Dataset | ID |
 |---|---|---|
