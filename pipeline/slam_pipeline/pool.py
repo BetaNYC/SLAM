@@ -57,7 +57,8 @@ class Pool:
     def _get(self, path: str) -> bytes:
         """One file. A slow or hanging server uses up BUDGET_S and then counts as down, so the build
         always has time left to read everything from the publishers. The request runs in a thread
-        because a server that trickles its answer never trips a socket timeout."""
+        because a server that trickles its answer never trips a socket timeout; one left behind ends
+        with the build."""
         last: object = None
         for attempt in range(1, TRIES + 1):
             left = BUDGET_S - self.spent
@@ -125,8 +126,9 @@ class Pool:
         for y in years.values():
             if (n := sum(f["rows"] for f in y["files"])) != y["total"] or not n:
                 raise PoolError(f"311 for {y['year']} lists {n} of its {y['total']} rows")
-            paths = {f["path"] for f in y["files"]}
-            if len(paths) != len(y["files"]) or any(not q.startswith(f"{y['year']}/") for q in paths):
+            full = [f for f in y["files"] if f["rows"]]  # two empty files may well be the same
+            if (any(len({f[k] for f in full}) != len(full) for k in ("path", "sha256"))
+                    or any(not f["path"].startswith(f"{y['year']}/") for f in full)):
                 raise PoolError(f"311 for {y['year']} lists a file twice, or another year's")
         return [{**f, "path": f"311/{f['path']}"} for y in years.values() for f in y["files"]]
 

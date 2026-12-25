@@ -451,8 +451,8 @@ def _write_pad(source: str, pq: Path) -> None:
         FROM {source}
         WHERE (number IS NULL OR number = '') AND name IS NOT NULL AND name <> ''
     ) TO '{new[1]}' (FORMAT parquet)""")
-    if not con.execute(f"SELECT count(*) FROM read_parquet('{new[0]}')").fetchone()[0]:
-        raise RuntimeError("the City's address file has no addresses")
+    if not all(con.execute(f"SELECT count(*) FROM read_parquet('{p}')").fetchone()[0] for p in new):
+        raise RuntimeError("the City's address file has no addresses or no named places")
     for p in new:  # both at once, so a failure above leaves the last good pair
         p.replace(p.with_suffix(".parquet"))
 

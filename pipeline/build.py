@@ -188,7 +188,7 @@ def check_outlines(got: dict) -> None:
     if missing := {d["boro_cd"] for d in DISTRICTS.values()} - set(cds):
         raise RuntimeError(f"no outline for {sorted(missing)}")
     for f in got["features"]:
-        if not list(_coords(f["geometry"])):
+        if not [(float(x), float(y)) for x, y in _coords(f["geometry"])]:
             raise RuntimeError(f"empty outline for {f['properties']['boro_cd']}")
 
 

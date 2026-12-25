@@ -181,6 +181,8 @@ def test_a_column_that_is_gone_means_the_publisher(server, monkeypatch):
     lambda d: d["years"].pop(),
     lambda d: d["years"][1].update(total=99),
     lambda d: d["years"][-1].update(files=d["years"][-2]["files"]),  # the same number of rows
+    lambda d: d["years"][-1].update(total=6, files=[*d["years"][-1]["files"], {
+        **d["years"][-1]["files"][0], "path": "2026/b.parquet"}]),
 ])
 def test_part_of_311_is_not_311(server, change):
     server.edit("311/files.json", change)
@@ -225,6 +227,7 @@ def test_lists_that_break_later_leave_the_good_ones(server):
 @pytest.mark.parametrize("change", [
     lambda fs: fs.pop(),  # one of the parks and airports
     lambda fs: fs[3].update(geometry=None),
+    lambda fs: fs[3]["geometry"]["coordinates"][0].append([1]),
     lambda fs: fs.clear(),
 ])
 def test_outlines_must_all_be_there(change):
@@ -232,7 +235,7 @@ def test_outlines_must_all_be_there(change):
         "type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}} for d in build.DISTRICTS.values()]
     build.check_outlines({"features": fs})
     change(fs)
-    with pytest.raises((RuntimeError, TypeError)):
+    with pytest.raises((RuntimeError, TypeError, ValueError)):
         build.check_outlines({"features": fs})
 
 
@@ -324,10 +327,12 @@ def test_a_bad_address_file_leaves_the_last_good_one(tmp_path):
     folder = tmp_path / "pad"
     folder.mkdir()
     (folder / "pad.parquet").write_text("last good")
-    f = put(tmp_path, "slam/odd.parquet", "SELECT 1 AS id")
-    with pytest.raises(duckdb.Error):
-        padmatch.ensure_pad(folder, False, copy=tmp_path / "slam" / f["path"])
-    assert (folder / "pad.parquet").read_text() == "last good"
+    one = "SELECT '1' AS number, '{}' AS addendum_json_pad, 'X' AS street, '1' AS lon, '1' AS lat, '1' AS zipcode, '' AS name"
+    for sql in ("SELECT 1 AS id", one):  # the wrong columns; no named places
+        f = put(tmp_path, "slam/odd.parquet", sql)
+        with pytest.raises((duckdb.Error, RuntimeError)):
+            padmatch.ensure_pad(folder, False, copy=tmp_path / "slam" / f["path"])
+        assert (folder / "pad.parquet").read_text() == "last good"
 
 
 def test_the_publishers_address_file_replaces_our_copy(tmp_path, monkeypatch):
@@ -337,7 +342,8 @@ def test_the_publishers_address_file_replaces_our_copy(tmp_path, monkeypatch):
     (folder / "pad.parquet").write_text("ours")
     (folder / "pad.json").write_text('{"copy": "abc"}')
     csv = tmp_path / "pad.csv"
-    csv.write_text('name,number,street,zipcode,lon,lat,addendum_json_pad\n,1,MAIN ST,10001,-74.0,40.7,"{""bin"":""9""}"\n')
+    csv.write_text('name,number,street,zipcode,lon,lat,addendum_json_pad\n,1,MAIN ST,10001,-74.0,40.7,'
+                   '"{""bin"":""9""}"\nCITY HALL,,,10007,-74.0,40.7,"{""bin"":""1""}"\n')
     monkeypatch.setattr(padmatch, "PAD_URL", csv.as_uri())
     out = padmatch.ensure_pad(folder, False)
     assert duckdb.connect().execute(f"SELECT num, bin FROM '{out}'").fetchall() == [("1", "9")]
