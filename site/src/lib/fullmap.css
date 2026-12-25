@@ -1,7 +1,7 @@
 /* A map that fills the window (#142): the front page and every district's map. The map runs to the edges, the
    options are on the right, a strip with the key is at the bottom, and on a phone the options start closed.
    Bare tags sit under :where() so a component's own styles win over these. */
-.fullmap { --h: 32px; position: fixed; inset: 0; height: 100dvh; display: flex; overflow: hidden; background: #fff; font-size: 15px; line-height: 1.4; }
+.fullmap { --h: 32px; position: fixed; inset: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: #fff; font-size: 15px; line-height: 1.4; }
 @media (pointer: coarse) { .fullmap { --h: 44px; } }
 :where(.fullmap) :is(main, aside) :is(h2, h3, p) { margin: 0; }
 :where(.fullmap) main h2 { color: var(--blue); line-height: 1.25; }
@@ -12,6 +12,8 @@
 .fullmap .x { position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--blue); }
 .fullmap :is(.x, .tools) svg { display: block; margin: auto; }
 
+/* Under the bar: the map, with the options beside it. */
+.fullmap .under { position: relative; flex: 1; min-height: 0; display: flex; }
 .fullmap main { flex: 1; min-width: 0; min-height: 0; padding: 0; display: flex; flex-direction: column; }
 .fullmap #map { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -21,9 +23,9 @@
 .fullmap .maplibregl-ctrl-attrib { max-width: calc(100vw - 170px - var(--r)); font-size: 11px; }
 .fullmap .status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .fullmap .status.shown { z-index: 2; inset: 45% 20px auto; width: auto; height: auto; clip: auto; margin: auto; max-width: 360px; padding: 8px 12px; background: #fff; border-left: 4px solid #b71a03; }
-.fullmap .tools { position: absolute; z-index: 3; top: 104px; left: 10px; display: grid; gap: 6px; }
+.fullmap .tools { position: absolute; z-index: 3; top: 10px; left: 10px; display: grid; gap: 6px; }
 .fullmap .tools button { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); }
-.fullmap .float { position: absolute; z-index: 6; top: 104px; left: 66px; width: 340px; padding: 8px 10px 10px; background: #fff; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.33); }
+.fullmap .float { position: absolute; z-index: 6; top: 10px; left: 66px; width: 340px; padding: 8px 10px 10px; background: #fff; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.33); }
 .fullmap .float > p { margin-top: 5px; font-size: 13px; }
 .fullmap .addr-search { max-width: none; }
 .fullmap .addr-search label { margin-bottom: 4px; padding-right: 40px; font: 700 15px var(--font-head); }
@@ -63,15 +65,13 @@
 .fullmap aside [open] > summary::after { content: '−'; }
 .fullmap .about p { margin: 0 0 10px; font-size: 13px; }
 
-/* A wide, short screen (a phone on its side): zoom in a row, the card on the right. */
+/* A wide, short screen (a phone on its side): the card on the right. */
 @media (min-width: 768px) and (max-height: 599px) {
-	.fullmap .tools { grid-auto-flow: column; }
-	.fullmap .stage .float { top: 158px; left: 10px; }
 	.fullmap .card { left: auto; right: 10px; bottom: 64px; max-height: calc(100% - 74px); }
 }
-/* Phones: a plain header on top, and the options come up from the bottom, half the screen at most. */
+/* Phones: the options come up from the bottom, half the screen at most. */
 @media (max-width: 767px) {
-	.fullmap { flex-direction: column; }
+	.fullmap .under { flex-direction: column; }
 	.fullmap .tools { top: 10px; left: auto; right: calc(10px + var(--r)); }
 	.fullmap .stage .float { top: 10px; left: 10px; right: calc(64px + var(--r)); width: auto; max-width: 340px; }
 	/* Never as tall as the buttons beside it: 4 buttons and their gaps are 214px. */

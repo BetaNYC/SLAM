@@ -179,7 +179,7 @@
 
 	/** Room around what the map shows, for whatever floats over it now. */
 	function room() {
-		if (!sheet) return { top: 110, left: 70, right: 30, bottom: 40 };
+		if (!sheet) return { top: 30, left: 70, right: 30, bottom: 40 };
 		const edge = parseFloat(getComputedStyle(container).getPropertyValue('--r')) || 0; // what Safari's own buttons cover
 		return { top: (floating?.offsetHeight ?? 0) + 24, left: 14, right: 60 + edge, bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.7) };
 	}
@@ -338,8 +338,9 @@
 
 <div class="app fullmap" class:mounted>
 	<a class="skip" href="#list">Skip to the list of districts</a>
-	<TopBar float title="what is licensed, pending and permitted in each community district" districts={m.districts} slug={picked} current={onList ? 'list' : 'map'} map="#map" list="#list" onpick={(s) => (s ? choose(s) : closeCard())} />
+	<TopBar title="what is licensed, pending and permitted in each community district" districts={m.districts} slug={picked} current={onList ? 'list' : 'map'} map="#map" list="#list" onpick={(s) => (s ? choose(s) : closeCard())} />
 
+	<div class="under">
 	<main>
 		<section id="list" aria-labelledby="list-h">
 			<div class="page">
@@ -453,6 +454,7 @@
 			<details class="about"><summary>About this map</summary>{@render sources()}</details>
 		</aside>
 	{/if}
+	</div>
 </div>
 
 <style>
@@ -460,8 +462,6 @@
 	   shows the list and anything else the map. */
 	#list { display: none; flex: 1; min-height: 0; overflow-y: auto; background: #fff; }
 	#list:target { display: block; }
-	.app:has(#list:target) { flex-direction: column; }
-	.app:has(#list:target) :global(.topbar) { position: static; border-radius: 0; }
 	#list:target ~ :global(#map), .app:has(#list:target) aside { display: none; }
 
 	.card > h2, .card > p { margin: 0 36px 4px 0; }

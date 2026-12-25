@@ -6,11 +6,11 @@
 
 	/**
 	 * `title` makes the site's name the page's heading, with these words after it for a screen reader.
-	 * `float`: the bar sits on a full-screen map. `noClient`: the page runs without the site's code.
-	 * @type {{districts: any, slug?: string | null, current?: 'map' | 'list' | 'about' | 'glossary' | '', title?: string, float?: boolean,
+	 * `noClient`: the page runs without the site's code.
+	 * @type {{districts: any, slug?: string | null, current?: 'map' | 'list' | 'about' | 'glossary' | '', title?: string,
 	 *   noClient?: boolean, map: string, list: string, onpick: (slug: string | null) => void}}
 	 */
-	let { districts, slug = null, current = '', title = '', float = false, noClient = false, map, list, onpick } = $props();
+	let { districts, slug = null, current = '', title = '', noClient = false, map, list, onpick } = $props();
 	const all = $derived(areas(districts));
 	const plainMenu = $derived(
 		`<select id="area" aria-label="Community district" onchange="location.href=this.value"><option value="${resolve('/', {})}">All of New York City</option>${byBorough(all)
@@ -24,7 +24,7 @@
 	<noscript><style>#area { display: none !important }</style></noscript>
 </svelte:head>
 
-<header class="topbar" class:over={float}>
+<header class="topbar">
 	<div class="row">
 		<a class="logo" href="https://beta.nyc/"><img src={asset('/betanyc-logo.svg')} alt="BetaNYC" width="77" height="26" /></a>
 		{#if title}
@@ -55,30 +55,29 @@
 </header>
 
 <style>
-	header { --h: 32px; position: relative; z-index: 6; padding-right: var(--r); border-bottom: 3px solid var(--blue); background: #fff; font-size: 15px; line-height: 1.4; }
-	@media (pointer: coarse) { header { --h: 44px; } }
-	.row { display: flex; align-items: center; gap: 10px; padding: 6px 14px 0; }
-	.logo { display: flex; align-items: center; min-height: 32px; }
-	.logo img { display: block; }
-	h1, .name { margin: 0; color: var(--blue); font: 700 18px/1.25 var(--font-head); }
-	h1 a, .name { display: flex; align-items: center; min-height: 32px; color: var(--blue); text-decoration: none; }
-	.name:hover, h1 a:hover { text-decoration: underline; }
-	header :global(#area) { appearance: none; min-width: 0; max-width: 210px; height: max(36px, var(--h)); padding: 0 30px 0 10px; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-weight: 700; font-size: 16px; color: var(--blue); cursor: pointer; text-overflow: ellipsis; background: var(--bg-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232359a8' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center / 12px; }
+	/* One blue bar (Noel, 2026-12-25): a row on a computer, two on a phone. static/plain.css has the same one. */
+	header { position: relative; z-index: 9; flex: none; display: flex; align-items: center; padding: 0 calc(18px + var(--r)) 0 18px; border-bottom: 1px solid var(--blue-secondary); background: var(--blue); color: #fff; font: 16px/1.4 var(--font-head); }
+	header a { color: #fff; text-decoration: none; }
+	header a:hover { text-decoration: underline; }
+	.row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; }
+	.logo { display: flex; align-items: center; min-height: 44px; }
+	.logo img { display: block; filter: brightness(0) invert(1); }
+	h1, .name { margin: 0; padding-left: 14px; border-left: 1px solid var(--blue-secondary); color: #fff; font: 700 22px/1.25 var(--font-head); }
+	h1 a { display: inline-block; }
+	header :global(#area) { appearance: none; min-width: 0; max-width: 250px; height: 44px; padding: 0 34px 0 12px; border: 0; border-radius: 4px; font: inherit; font-weight: 700; color: var(--blue); cursor: pointer; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232359a8' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center / 12px; }
 	header :global(#area:focus-visible) { outline: 3px solid #f59e0b; outline-offset: 2px; }
-	nav { display: flex; padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
-	nav a { display: flex; align-items: center; min-height: max(40px, var(--h)); padding: 0 9px; font-size: 14px; white-space: nowrap; text-decoration: none; border-bottom: 3px solid transparent; }
-	nav a:hover { text-decoration: underline; }
-	nav a[aria-current] { font-weight: 700; border-color: var(--blue); }
-	nav a:focus-visible { outline-offset: -3px; }
+	nav { display: flex; }
+	nav a { display: flex; align-items: center; min-height: 56px; padding: 4px 14px 0; border-bottom: 4px solid transparent; white-space: nowrap; }
+	nav a[aria-current] { font-weight: 700; border-color: #fff; }
+	nav a:focus-visible { outline-offset: -4px; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-	.over { border: 0; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.27); }
-	@media (min-width: 768px) {
-		.over { position: absolute; top: 10px; left: 10px; padding: 0; border-radius: 6px; }
-	}
 	@media (max-width: 767px) {
+		header { display: block; padding: 0 calc(2px + var(--r)) 0 2px; }
+		.row { gap: 12px; padding: 0 10px; }
 		.logo { display: none; }
-		nav a { padding: 0 6px; }
-		.row { padding: 6px 12px 0; }
+		h1, .name { padding: 0; border: 0; }
+		header :global(#area) { flex: 1; max-width: none; }
+		nav a { min-height: 44px; padding: 4px 11px 0; }
 	}
 	@media print { header { display: none; } }
 </style>

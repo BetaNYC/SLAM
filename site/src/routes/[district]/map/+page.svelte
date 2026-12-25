@@ -361,7 +361,7 @@
 	function placeNumbers() {
 		if (!up || !columns) return;
 		const at = container.getBoundingClientRect();
-		const off = [...document.querySelectorAll('.topbar, .tools, .stage .float, .stage .card, .stage .open, #tower')].map((e) => {
+		const off = [...document.querySelectorAll('.tools, .stage .float, .stage .card, .stage .open, #tower')].map((e) => {
 			const r = e.getBoundingClientRect();
 			return { left: r.left - at.left, right: r.right - at.left, top: r.top - at.top, bottom: r.bottom - at.top };
 		});
@@ -371,7 +371,7 @@
 
 	/** Room around what the map shows, for whatever floats over it now. */
 	function room() {
-		if (!sheet) return { top: 110, left: 70, right: 30, bottom: 40 };
+		if (!sheet) return { top: 30, left: 70, right: 30, bottom: 40 };
 		const edge = parseFloat(getComputedStyle(container).getPropertyValue('--r')) || 0; // what Safari's own buttons cover
 		return { top: 24, left: 20, right: 24 + edge, bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.6) };
 	}
@@ -665,9 +665,10 @@
 
 <div class="app fullmap" class:mounted>
 	<a class="skip" href={resolve('/[district]', { district: data.slug })}>Skip to this district as a list</a>
-	<TopBar float title="map of {data.district.label}" districts={m.districts} slug={data.slug} current="map"
+	<TopBar title="map of {data.district.label}" districts={m.districts} slug={data.slug} current="map"
 		map={resolve('/[district]/map', { district: data.slug })} list={resolve('/[district]', { district: data.slug })} onpick={go} />
 
+	<div class="under">
 	<main>
 		<section id="map" aria-label="Map of the district">
 			<div class="stage">
@@ -834,6 +835,7 @@
 			</details>
 		</aside>
 	{/if}
+	</div>
 	<ReportProblem bind:this={report} slug={data.slug} />
 </div>
 
@@ -850,7 +852,7 @@
 	.close { position: absolute; top: -6px; right: -8px; width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 1.4rem; line-height: 1; }
 	.panel .go { margin-top: 8px; border: 0; }
 	.tag { position: absolute; z-index: 2; min-width: 44px; height: 44px; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; color: #1f2937; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; white-space: nowrap; }
-	#tower { position: absolute; z-index: 3; top: 262px; left: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); font-weight: 700; }
+	#tower { position: absolute; z-index: 3; top: 264px; left: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); font-weight: 700; }
 
 	.strip strong { color: var(--blue); }
 	/* With the options open beside a small map, the key needs the room more than the bars do. */
@@ -877,7 +879,6 @@
 	.plain:hover { background: #fff; color: var(--blue); }
 
 	@media (min-width: 768px) and (max-height: 599px) {
-		#tower { top: 158px; left: 170px; }
 		.card { max-height: calc(100% - 74px); }
 	}
 	@media (max-width: 767px) {
