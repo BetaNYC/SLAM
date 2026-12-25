@@ -5,7 +5,7 @@ import { KEYS, packKeys, parseHash, buildHash, loadPrefs, savePrefs, PREFS_KEY, 
 
 const KNOWN = KEYS;
 
-const NONE = { from: null, to: null, whole: false, pick: null };
+const NONE = { from: null, to: null, whole: false, pick: null, q: null, m: null };
 const C311 = ['noise', 'drinking', 'dining', 'other'];
 
 test('hash round-trips view, layers, 311 style and selection', () => {
@@ -18,8 +18,16 @@ test('hash round-trips dates, the whole tower and a dot with no address page (#1
 	const s = { view: { z: 16, lat: 40.7, lon: -73.9, pitch: 55, bearing: -20 }, whole: true, on: ['noise', 'school'], from: '2023-01', to: '2024-06', pick: { kind: /** @type {const} */ ('sw'), lat: 40.655047, lon: -73.96143 } };
 	const h = buildHash(s);
 	assert.equal(h, 'v=16.00/40.70000/-73.90000&pitch=55&bearing=-20&whole=1&on=noise,school&from=2023-01&to=2024-06&pick=sw/40.655047/-73.961430');
-	assert.deepEqual(parseHash(h), { ...s, c311: null, sel: null });
+	assert.deepEqual(parseHash(h), { ...NONE, ...s, c311: null, sel: null });
 	for (const bad of ['from=2023-13', 'to=1999-01', 'whole=yes', 'pick=sw/1/2', 'pick=<b>/40.65/-73.96', 'pick=sw/10.65/-73.96']) assert.deepEqual(parseHash(bad), { ...NONE, view: null, on: null, c311: null, sel: null }, bad);
+});
+
+test('a link keeps which record at a shared spot, and a searched address with the page that stands in for it', () => {
+	const at = { lat: 40.707738, lon: -73.96894 };
+	for (const s of [{ pick: { kind: /** @type {const} */ ('rec'), ...at, i: 1 } }, { sel: '3072409', pick: { kind: /** @type {const} */ ('c311'), ...at } }, { sel: '3072409', pick: { kind: /** @type {const} */ ('at'), ...at }, q: '432 Rogers Ave, Brooklyn & "more"', m: 29 }])
+		assert.deepEqual(parseHash(buildHash({ view: null, ...s })), { ...NONE, view: null, on: null, c311: null, sel: null, ...s });
+	assert.equal(parseHash('m=12345&q=').m, null);
+	assert.equal(parseHash('m=12345&q=').q, null);
 });
 
 test('links from the old maps open the same layers (#141)', () => {

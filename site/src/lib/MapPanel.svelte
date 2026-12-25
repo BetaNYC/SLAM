@@ -6,17 +6,22 @@
 	import { SOURCE_SHORT, SOURCE_COLOR, GRADE_LABEL, SW_KIND, swName, c311Group, boundariesUrl, statusLabel } from '#lib/format.js';
 	import DistanceNote from '#lib/DistanceNote.svelte';
 	import { SOURCE_LABEL } from '#lib/format.js';
+	import { toFt } from '#lib/addressGroups.js';
 	import { dayName } from '#lib/months.js';
 	import { RING_NOTE, ringLegendText, ringSpecs } from '#lib/rings.js';
 
 	/**
 	 * @type {{
 	 *   sel: {aid?: string, kind: string, props?: any} | null,
+	 *   spot?: any,
+	 *   mates?: any[],
+	 *   onpick?: (sel: any) => void,
 	 *   ringFt: import('#lib/rings.js').RingFt,
 	 *   onclose: () => void
 	 * }}
 	 */
-	let { sel, ringFt, onclose } = $props();
+	// `spot`: the 311 complaints at the open spot, for the dates and kinds on now. `mates`: what else is drawn there.
+	let { sel, spot = null, mates = [], onpick = () => {}, ringFt, onclose } = $props();
 
 	/** @type {any} */
 	let a = $state(null);
@@ -56,6 +61,7 @@
 		if (h && (document.activeElement === document.body || document.activeElement === null)) h.focus();
 	});
 
+	const many = (/** @type {number} */ n) => `${n.toLocaleString('en-US')} 311 complaint${n === 1 ? '' : 's'}`;
 	/** Top 311 complaint types at the address, all years. */
 	const top311 = $derived((a?.c311?.by_type_year ?? []).slice(0, 4));
 </script>
@@ -70,6 +76,15 @@
 	</div>
 {/snippet}
 
+{#snippet shared()}
+	{#if mates.length}
+		<p>Also at this spot:</p>
+		<ul class="mates">
+			{#each mates as x, i (i)}<li><button type="button" onclick={() => onpick(x)}>{x.kind === 'sw' ? swName({ name: x.props.n, kind: x.props.k, street: x.props.s }) : `${x.props.name || '(no name in the source)'} (${SOURCE_SHORT[x.props.source]})`}</button></li>{/each}
+		</ul>
+	{/if}
+{/snippet}
+
 {#if sel}
 	<section class="panel" aria-labelledby="panel-h">
 		<button class="close" type="button" onclick={onclose} aria-label="Close details">×</button>
@@ -82,15 +97,12 @@
 			{:else if a}
 				<h2 id="panel-h" tabindex="-1" bind:this={heading}>{a.street}</h2>
 				<p class="muted">{a.city ?? ''} {a.zip ?? ''}{#if a.bin}{` · BIN ${a.bin}`}{/if}</p>
-				{#if sel.kind === 'record'}{@render record(sel.props)}{/if}
-				<p><a class="btn" href={addressHref(a.id)}>Open the full address page</a></p>
+				{#if sel.kind === 'record'}{@render record(sel.props)}{@render shared()}{/if}
+				{#if sel.props?.m}<p class="sel-note">You searched for {sel.props.label}. There is no page for that building, so this is the nearest address page on file, about {toFt(sel.props.m)} ft away.</p>{/if}
+				<p><a class="btn" href={addressHref(a.id, sel.props?.m ? { q: sel.props.label, m: String(sel.props.m) } : undefined)}>Open the full address page</a></p>
 				{#if boundariesUrl(a.lon, a.lat)}<p><a class="tap" href={boundariesUrl(a.lon, a.lat)}>Districts for this address on Boundaries Map</a></p>{/if}
 
-				{#if sel.kind === 'c311' && sel.props}
-					<p class="sel-note">You selected a 311 complaint: <strong>{sel.props.t}</strong>, {sel.props.d}.</p>
-				{:else if sel.kind === 'c311point' && sel.props}
-					<p class="sel-note">You selected {sel.props.n} 311 complaints at this point.</p>
-				{/if}
+				{#if sel.kind === 'c311point'}<p class="sel-note">You selected {many(spot?.n ?? 0)} at this point, for the dates and kinds on the map now.{#if spot}{` ${spot.types}.`}{/if}</p>{/if}
 
 				<h3>At this address ({a.records.length})</h3>
 				<ul class="recs">
@@ -102,7 +114,7 @@
 					{/each}
 				</ul>
 
-				<h3>311 complaints at this address ({a.c311?.n ?? 0})</h3>
+				<h3>311 complaints at this address, all dates ({a.c311?.n ?? 0})</h3>
 				{#if top311.length}
 					<ul class="plain">
 						{#each top311 as t (t.type)}
@@ -136,6 +148,7 @@
 		{:else if sel.kind === 'record'}
 			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{sel.props.street || '(no address)'}</h2>
 			{@render record(sel.props)}
+			{@render shared()}
 			<p>This record has no address page.</p>
 		{:else if sel.kind === 'address'}
 			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{sel.props?.label ?? 'This address'}</h2>
@@ -144,19 +157,20 @@
 			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{swName({ name: sel.props.n, kind: sel.props.k, street: sel.props.s })}</h2>
 			<p>{SW_KIND[sel.props.k] ?? ''}{#if sel.props.t}: {sel.props.t}{/if}</p>
 			<p class="muted">{sel.props.s || '(no address)'}</p>
+			{@render shared()}
 			{#if sel.props.k !== 'religious'}
 				<h3>Distance rings (approximate)</h3>
 				<ul class="plain">{#each ringSpecs(ringFt).filter((r) => r.k === sel.props.k) as r (r.key)}<li>{ringLegendText(r)}</li>{/each}</ul>
 				<p class="small">{RING_NOTE}</p>
 			{/if}
-		{:else if sel.kind === 'c311' && sel.props}
-			<h2 id="panel-h" tabindex="-1" bind:this={heading}>311 complaint</h2>
-			<p><strong>{sel.props.t}</strong>, {sel.props.d}</p>
-			<p class="muted">{sel.props.s || '(no address)'}. No SLAM address page matches this complaint.</p>
-		{:else if sel.kind === 'c311point' && sel.props}
-			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{sel.props.n} 311 complaints here</h2>
-			<p class="muted">{sel.props.s || '(no address)'} · newest {sel.props.d}</p>
-			<p>{sel.props.types}</p>
+		{:else if sel.kind === 'c311point'}
+			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{many(spot?.n ?? 0)} here</h2>
+			{#if spot}
+				<p class="muted">{spot.s || '(no address)'} · newest {spot.d}</p>
+				<p>{spot.types}</p>
+			{:else}
+				<p>None here for the dates and kinds on the map now.</p>
+			{/if}
 		{/if}
 	</section>
 {/if}
@@ -167,6 +181,8 @@
 	.panel h2:focus { outline: none; }
 	.panel h3 { font-size: 1rem; margin: 0.9rem 0 0.3rem; }
 	.close { position: absolute; top: -6px; right: -8px; width: 44px; height: 44px; font-size: 1.4rem; line-height: 1; background: none; border: 0; cursor: pointer; color: var(--ink); padding: 0; }
+	.mates { margin: 0; padding: 0; list-style: none; }
+	.mates button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--blue-dark); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; cursor: pointer; }
 	.recs, .plain { list-style: none; padding: 0; margin: 0; font-size: 0.9rem; }
 	.recs li, .plain li { padding: 0.2rem 0; border-bottom: 1px solid #f1f1f1; }
 	.dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.35rem; }

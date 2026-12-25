@@ -143,6 +143,76 @@ test('district map: tapping a license, a school and another district each open a
 	await context.close();
 });
 
+test('district map: an open 311 spot follows the dates, and its link opens the same spot', async ({ browser }) => {
+	const calls = JSON.parse(readFileSync(`static/data/${d}/points-311.geojson`, 'utf8')).features;
+	/** @type {Record<string, any[]>} */
+	const spots = {};
+	for (const f of calls) (spots[f.geometry.coordinates.join()] ??= []).push(f);
+	const [at, here] = Object.entries(spots).sort((a, b) => b[1].length - a[1].length)[0];
+	const [lon, lat] = at.split(',');
+	const n = here.filter((f) => f.properties.d >= '2025-01').length;
+	const { page, context } = await open(browser, `/${d}/map/#v=18.50/${lat}/${lon}&on=c311`);
+	await page.waitForTimeout(500);
+	await middle(page);
+	await expect(page.locator('.panel')).toContainText(`${fmt(here.length)} 311 complaint`);
+	await page.locator('#from').focus();
+	await page.locator('#from').selectOption({ label: 'Jan 2025' });
+	await expect(page.locator('#from')).toBeFocused(); // the card changes without taking the keyboard
+	await expect(page.locator('.panel')).toContainText(`${fmt(n)} 311 complaint`);
+	await page.locator('#dots').selectOption('dots');
+	expect(await hash(page)).toContain('pick=c311/');
+	await page.reload();
+	await waitForMap(page);
+	await expect(page.locator('.panel')).toContainText(`${fmt(n)} 311 complaint`);
+	await page.locator('#dots').selectOption('sized');
+	expect(await hash(page)).toContain('c311=sized');
+	for (const k of ['Noise (commercial)', 'Drinking', 'Outdoor dining', 'Other (health, smoking and more)']) await page.locator('fieldset[data-group="311"]').getByRole('checkbox', { name: k }).uncheck();
+	await expect(page.locator('.panel')).toContainText('0 311 complaints');
+	await context.close();
+});
+
+test('district map: schools that share a spot can each be opened, and a link opens the same one', async ({ browser }) => {
+	const list = JSON.parse(readFileSync(`static/data/${d}/schools-worship.geojson`, 'utf8')).features.filter((/** @type {any} */ f) => f.properties.k === 'school');
+	const at = list.map((/** @type {any} */ f) => f.geometry.coordinates.join());
+	const spot = at.find((/** @type {string} */ c, /** @type {number} */ i) => at.indexOf(c) !== i);
+	test.skip(!spot, 'no shared school spot in this build');
+	const names = list.filter((/** @type {any} */ f) => f.geometry.coordinates.join() === spot).length;
+	const [x, y] = spot.split(',');
+	// Zoomed out, where the map's own coordinates are a meter or more off.
+	const { page, context } = await open(browser, `/${d}/map/#v=12.00/${y}/${x}&on=school`);
+	await page.goto(`/${d}/map/#v=18.50/${y}/${x}&on=school`); // a link in the same tab starts the map over
+	await page.waitForFunction(() => location.hash.includes('v=18.50') && location.hash.includes('c311='));
+	await waitForMap(page);
+	await page.waitForTimeout(500);
+	await middle(page);
+	const mates = page.locator('.mates button');
+	await expect(mates).toHaveCount(names - 1);
+	const want = await mates.last().innerText();
+	await mates.last().click();
+	await expect(page.locator('.panel h2')).toHaveText(want);
+	await expect(page.locator('.panel h2')).toBeFocused();
+	await page.reload();
+	await waitForMap(page);
+	await expect(page.locator('.panel h2')).toHaveText(want);
+	await context.close();
+});
+
+test('district map: a searched address keeps its words, with or without a page nearby', async ({ browser }) => {
+	const id = busiestAddress();
+	const a = JSON.parse(readFileSync(`static/data/address/${id}.json`, 'utf8'));
+	const at = `pick=at/${a.lat.toFixed(6)}/${a.lon.toFixed(6)}&q=1%20Test%20St`;
+	const { page, context } = await open(browser, `/${a.district}/map/#sel=${id}&${at}&m=29`);
+	await expect(page.locator('.panel')).toContainText('You searched for 1 Test St.');
+	await expect(page.getByRole('link', { name: 'Open the full address page' })).toHaveAttribute('href', /m=29/);
+	await page.goto('about:blank');
+	await page.goto(`/${a.district}/map/#${at}`);
+	await waitForMap(page);
+	await page.reload();
+	await waitForMap(page);
+	await expect(page.locator('.panel h2')).toHaveText('1 Test St');
+	await context.close();
+});
+
 test('district map: tapping a neighbor offers its own map', async ({ browser }) => {
 	const { page, context } = await open(browser, `/${d}/map/`);
 	const L = JSON.parse(readFileSync(`static/data/lookup/outline-${d}.json`, 'utf8')).geometry.coordinates.flat(2);

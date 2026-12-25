@@ -66,6 +66,8 @@
 	let calls = $state.raw([]);
 	/** @type {any} */
 	let places = $state.raw(EMPTY);
+	/** @type {any} */
+	let records = $state.raw(EMPTY);
 	/** How many of each record have a spot on the map. @type {Record<string, number>} */
 	let mapped = $state({});
 	/** Active liquor licenses that come up for renewal in the next six months. */
@@ -98,9 +100,20 @@
 	/** Layers from a link are shown, not saved, until the person changes something (#118). */
 	let gate = prefsGate(null);
 
-	/** What the card shows. @typedef {{kind: 'record' | 'address' | 'c311' | 'c311point' | 'sw' | 'area', aid?: string, props?: any, at?: [number, number]}} Sel */
+	/** What the card shows. @typedef {{kind: 'record' | 'address' | 'c311point' | 'sw' | 'area', aid?: string, props?: any, at?: [number, number]}} Sel */
 	/** @type {Sel | null} */
 	let sel = $state.raw(null);
+	/** Same coordinates, to the 6 decimals the files and links have. @param {number[]} a @param {number[]} b */
+	const same = (a, b) => Math.abs(a[0] - b[0]) < 6e-7 && Math.abs(a[1] - b[1]) < 6e-7;
+	/** The complaints at the open 311 spot, for the dates and kinds that are on now. */
+	const spotNow = $derived.by(() => (sel?.kind === 'c311point' && sel.at ? summary(sel.at) : null));
+	/** What else is drawn at exactly the open dot's spot, under it. An address's own card lists all its records. @type {Sel[]} */
+	const mates = $derived.by(() => {
+		const { kind, at, aid, props } = sel ?? {};
+		if (!at || (kind !== 'record' && kind !== 'sw')) return [];
+		const here = (/** @type {any[]} */ list, /** @type {string} */ key) => list.filter((/** @type {any} */ f) => on[f.properties[key]] && f.properties !== props && (!aid || f.properties.aid !== aid) && same(f.geometry.coordinates, at));
+		return [...here(records.features, 'source').map(asRecord), ...here(places.features, 'k').map(asPlace)];
+	});
 	/** Where someone is, and what is around them. In this page's memory only.
 	 * @type {{here: import('#lib/nearMe.js').Here, rows: import('#lib/nearMe.js').NearRow[]} | null} */
 	let near = $state.raw(null);
@@ -122,6 +135,7 @@
 	/** @type {{remove: () => void} | null} */ let you = null;
 	/** @type {ReturnType<typeof columnLayer> | null} */ let columns = null;
 	/** @type {import('#lib/columns.js').Column[]} */ let tallest = [];
+	/** The flat map's 311 circles. @type {any} */ let spots = EMPTY;
 	/** The features the columns were last built from. @type {any[] | null} */ let built = null;
 	/** How squeezed the columns are, 0 to 1, and when that was last worked out. */
 	let squeeze = 0, squeezed = 0;
@@ -185,8 +199,8 @@
 		if (gone()) return;
 		ml = lib;
 		ml.setWorkerUrl(workerUrl);
-		const records = recordPoints(list);
-		mapped = Object.fromEntries(DRAW.map((k) => [k, records.features.filter((f) => f.properties.source === k).length]));
+		records = recordPoints(list);
+		mapped = Object.fromEntries(DRAW.map((k) => [k, records.features.filter((/** @type {any} */ f) => f.properties.source === k).length]));
 		expiring = expiringSoon(list.liquor_active ?? [], nycToday());
 		calls = c311.features;
 		places = sw;
@@ -211,7 +225,7 @@
 		});
 		map.on('load', () => {
 			if (!base.length) base = Object.keys(map.getStyle().sources);
-			addLayers(outline, records, LABEL_FONT[basemap.kind]);
+			addLayers(outline, LABEL_FONT[basemap.kind]);
 			ready = true;
 			const at = searched();
 			if (at) new ml.Marker({ color: PIN }).setLngLat(at).addTo(map);
@@ -221,7 +235,7 @@
 			squeeze = whole ? 1 : 0;
 			paint();
 			stand();
-			reopen(link, records);
+			reopen(link);
 			map.on('moveend', writeState);
 			map.on('pitch', stand);
 			map.on('resize', stand);
@@ -243,21 +257,23 @@
 		return q.has('lon') && q.has('lat') && at.every(Number.isFinite) && Math.abs(at[0] + 74) < 1 && Math.abs(at[1] - 40.7) < 1 ? at : null;
 	}
 
-	/** The card a link was made with. @param {import('#lib/mapState.js').MapState} link @param {any} records */
-	function reopen(link, records) {
-		if (link.sel) {
-			const f = records.features.find((/** @type {any} */ x) => x.properties.aid === link.sel) ?? calls.find((x) => x.properties.aid === link.sel);
-			select({ kind: 'address', aid: link.sel, at: f?.geometry.coordinates }, false);
-		} else if (link.pick) {
-			const { kind, lon, lat } = link.pick;
-			const list = kind === 'sw' ? places.features : pointSummaries({ features: shown }).features;
-			const f = list.find((/** @type {any} */ x) => distanceM(lon, lat, x.geometry.coordinates[0], x.geometry.coordinates[1]) < 1);
-			if (f) select({ kind: kind === 'sw' ? 'sw' : 'c311point', props: f.properties, at: f.geometry.coordinates }, false);
+	/** The card a link was made with. @param {import('#lib/mapState.js').MapState} link */
+	function reopen({ sel: aid, pick, q, m }) {
+		if (pick) {
+			const at = /** @type {[number, number]} */ ([pick.lon, pick.lat]);
+			if (pick.kind === 'at') return select({ kind: 'address', aid: aid ?? undefined, props: q ? { label: q, m } : undefined, at }, false);
+			const list = pick.kind === 'sw' ? places : pick.kind === 'rec' ? records : { features: calls };
+			const here = atSpot(list, at);
+			const f = here[pick.i ?? 0] ?? here[0];
+			if (f) return select(pick.kind === 'sw' ? asPlace(f) : pick.kind === 'rec' ? asRecord(f) : { kind: 'c311point', aid: aid ?? undefined, at: f.geometry.coordinates }, false);
 		}
+		if (!aid) return;
+		const f = records.features.find((/** @type {any} */ x) => x.properties.aid === aid) ?? calls.find((x) => x.properties.aid === aid);
+		select({ kind: 'address', aid, at: f?.geometry.coordinates }, false);
 	}
 
-	/** @param {any} outline @param {any} records @param {string[]} font */
-	function addLayers(outline, records, font) {
+	/** @param {any} outline @param {string[]} font */
+	function addLayers(outline, font) {
 		const under = map.getStyle().layers.find((/** @type {any} */ l) => l.type === 'symbol')?.id;
 		map.addSource('others', { type: 'geojson', data: EMPTY });
 		map.addLayer({ id: 'others', type: 'fill', source: 'others', paint: { 'fill-color': '#2359a8', 'fill-opacity': 0.22 } }, under);
@@ -274,18 +290,19 @@
 		map.addLayer({ id: 'rings-cannabis', type: 'line', source: 'rings', filter: ['==', ['get', 'can'], true], paint: { 'line-color': RING_COLOR.cannabis, 'line-width': 2, 'line-dasharray': [3, 2] } });
 		map.addLayer({ id: 'rings-label', type: 'symbol', source: 'rings', minzoom: 16, layout: { 'symbol-placement': 'line', 'symbol-spacing': 600, 'text-field': ['get', 'text'], 'text-font': font, 'text-size': 11, 'text-keep-upright': true }, paint: { 'text-color': '#1f2937', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
 		// 311 complaints on a flat map: a circle for each spot, sized by count, or a dot each.
-		map.addSource('c311', { type: 'geojson', data: EMPTY });
-		map.addSource('c311-each', { type: 'geojson', data: EMPTY });
+		// generateId numbers each feature by its place in its file, so a tap finds the file's own feature (under()).
+		map.addSource('c311', { type: 'geojson', data: EMPTY, generateId: true });
+		map.addSource('c311-each', { type: 'geojson', data: EMPTY, generateId: true });
 		map.addLayer({ id: 'c311-each', type: 'circle', source: 'c311-each', paint: c311DotPaint() });
 		map.addLayer({ id: 'c311', type: 'circle', source: 'c311', paint: { 'circle-radius': sizedRadiusExpr(), 'circle-color': groupColorExpr(), 'circle-opacity': 0.8, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
 		map.addLayer({ id: 'c311-n', type: 'symbol', source: 'c311', filter: ['>=', ['get', 'n'], 10], layout: { 'text-field': ['to-string', ['get', 'n']], 'text-font': font, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff', 'text-halo-color': '#1f2937', 'text-halo-width': 1.2 } });
-		map.addSource('sw', { type: 'geojson', data: places });
+		map.addSource('sw', { type: 'geojson', data: places, generateId: true });
 		map.addLayer({ id: 'sw', type: 'circle', source: 'sw', paint: { 'circle-radius': 6, 'circle-color': ['match', ['get', 'k'], 'school', SW_COLOR.school, 'worship', SW_COLOR.worship, SW_COLOR.religious], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
 		// Each record is a dot with a white edge over a dark one, so it stands out on park, water and land. A
 		// pending application is an open circle: a shape cue as well as color (format.js SOURCE_HOLLOW).
 		const open = ['in', ['get', 'source'], ['literal', SOURCE_HOLLOW]];
 		const color = ['match', ['get', 'source'], ...DRAW.flatMap((k) => [k, SOURCE_COLOR[k]]), DOT_EDGE];
-		map.addSource('records', { type: 'geojson', data: records });
+		map.addSource('records', { type: 'geojson', data: records, generateId: true });
 		map.addLayer({ id: 'records-edge', type: 'circle', source: 'records', paint: { 'circle-radius': 7.5, 'circle-color': DOT_EDGE } });
 		map.addLayer({ id: 'records', type: 'circle', source: 'records', layout: { 'circle-sort-key': ['index-of', ['get', 'source'], ['literal', DRAW]] }, paint: { 'circle-radius': ['case', open, 4, 5], 'circle-color': ['case', open, '#fff', color], 'circle-stroke-color': ['case', open, color, '#fff'], 'circle-stroke-width': ['case', open, 2.5, 1.5] } });
 		map.addSource('picked', { type: 'geojson', data: EMPTY });
@@ -324,7 +341,8 @@
 		map.setFilter('records', has('source', DRAW));
 		map.setFilter('records-edge', has('source', DRAW));
 		map.setFilter('sw', has('k', PLACES.map((p) => p[0])));
-		map.getSource('c311').setData(pointSummaries({ features: shown }));
+		spots = pointSummaries({ features: shown });
+		map.getSource('c311').setData(spots);
 		map.getSource('c311-each').setData(dots === 'dots' ? { ...EMPTY, features: shown } : EMPTY);
 		drawRings();
 		stand();
@@ -376,22 +394,28 @@
 		return { top: 24, left: 20, right: 24 + edge, bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.6) };
 	}
 
+	/** The word for each card in a link. @type {Record<string, import('#lib/mapState.js').Pick['kind']>} */
+	const PICK = { sw: 'sw', c311point: 'c311', record: 'rec', address: 'at' };
+
 	/** Put the view, layers, dates and open card in the link, and save the layer choices (#75). */
 	function writeState() {
 		if (!ready) return;
 		const { lng, lat } = map.getCenter();
 		const list = KEYS.filter((k) => on[k]);
-		const at = sel && !sel.aid && sel.at;
+		const at = sel?.at && sel.kind !== 'area' && !nearSomeone(sel.at[0], sel.at[1]) ? sel.at : null;
+		const i = at && sel?.kind !== 'c311point' && sel?.kind !== 'address' ? atSpot(sel?.kind === 'sw' ? places : records, at).findIndex((/** @type {any} */ f) => f.properties === sel?.props) : 0;
 		const hash = buildHash({
 			// After Near me, a link never says the map is close to that person (#156).
 			view: nearSomeone(lng, lat) ? null : { z: map.getZoom(), lat, lon: lng, pitch: map.getPitch(), bearing: map.getBearing() },
 			whole: up && whole,
 			on: list,
-			c311: dots === 'dots' ? dots : null,
+			c311: dots,
 			from: from ? months[from] : null,
 			to: end < months.length - 1 ? months[end] : null,
 			sel: sel?.aid ?? null,
-			pick: at && sel?.kind !== 'area' && !nearSomeone(at[0], at[1]) ? { kind: sel?.kind === 'sw' ? 'sw' : 'c311', lon: at[0], lat: at[1] } : null
+			pick: at && sel ? { kind: PICK[sel.kind], lon: at[0], lat: at[1], i } : null,
+			q: at && sel?.kind === 'address' ? sel.props?.label : null,
+			m: at && sel?.kind === 'address' ? sel.props?.m : null
 		});
 		if (location.hash.slice(1) !== hash) replaceState(`${location.pathname}${location.search}#${hash}`, {});
 		if (gate.open) storePrefs(localStorage, { on: list, c311: dots });
@@ -466,28 +490,38 @@
 				return Math.hypot(q.x - p.x, q.y - p.y);
 			};
 			const list = map.queryRenderedFeatures([[p.x - slop, p.y - slop], [p.x + slop, p.y + slop]], { layers: [id] });
-			return list.sort((/** @type {any} */ a, /** @type {any} */ b) => d(a) - d(b))[0] ?? null;
+			const hit = list.sort((/** @type {any} */ a, /** @type {any} */ b) => d(a) - d(b))[0];
+			// The map draws from tiles, with coordinates up to a few meters off: use the file's own feature.
+			const f = hit && { records, sw: places, c311: spots, 'c311-each': { features: shown } }[id]?.features[hit.id];
+			return f && distanceM(f.geometry.coordinates[0], f.geometry.coordinates[1], hit.geometry.coordinates[0], hit.geometry.coordinates[1]) < 10 ? f : null;
 		};
 		const r = closest('records');
-		if (r) return { kind: 'record', aid: r.properties.aid || undefined, props: r.properties, at: r.geometry.coordinates };
+		if (r) return asRecord(r);
 		const s = closest('sw');
-		if (s) return { kind: 'sw', props: s.properties, at: s.geometry.coordinates };
+		if (s) return asPlace(s);
 		const col = up ? columns?.hit(p.x, p.y, slop) : null;
-		if (col) return spot(col);
-		const n = closest('c311') ?? null;
-		if (n) return { kind: 'c311point', aid: n.properties.aid || undefined, props: n.properties, at: n.geometry.coordinates };
+		if (col) return spot([col.lon, col.lat]);
+		const n = closest('c311');
+		if (n) return { kind: 'c311point', aid: n.properties.aid || undefined, at: n.geometry.coordinates };
+		// Dots at one spot are drawn one on another, so a dot opens its whole spot.
 		const e = closest('c311-each');
-		if (e) return { kind: 'c311', aid: e.properties.aid || undefined, props: e.properties, at: e.geometry.coordinates };
+		if (e) return spot(e.geometry.coordinates);
 		const o = map.queryRenderedFeatures(p, { layers: ['others'] })[0];
 		return o ? { kind: 'area', props: { slug: o.properties.slug } } : null;
 	}
 
-	/** A column's spot, with its complaints added up. @param {import('#lib/columns.js').Column} col @returns {Sel} */
-	function spot(col) {
-		const here = shown.filter((f) => f.geometry && distanceM(col.lon, col.lat, f.geometry.coordinates[0], f.geometry.coordinates[1]) < 0.2);
-		const f = pointSummaries({ features: here }).features[0];
-		return { kind: 'c311point', aid: f?.properties.aid || undefined, props: f?.properties, at: [col.lon, col.lat] };
+	/** The complaints at one spot, added up. @param {number[]} at @returns {any} */
+	function summary(at) {
+		return pointSummaries({ features: atSpot({ features: shown }, at) }).features[0]?.properties ?? null;
 	}
+	/** @param {{features: any[]}} fc @param {number[]} at @returns {any[]} */
+	const atSpot = (fc, at) => fc.features.filter((f) => f.geometry && same(f.geometry.coordinates, at));
+	/** @param {any} at @returns {Sel} */
+	const spot = (at) => ({ kind: 'c311point', aid: summary(at)?.aid || undefined, at });
+	/** @param {any} f @returns {Sel} */
+	const asRecord = (f) => ({ kind: 'record', aid: f.properties.aid || undefined, props: f.properties, at: f.geometry.coordinates });
+	/** @param {any} f @returns {Sel} */
+	const asPlace = (f) => ({ kind: 'sw', props: f.properties, at: f.geometry.coordinates });
 
 	/** @param {any} e */
 	function tapped(e) {
@@ -616,10 +650,11 @@
 	function found(slug, at) {
 		if (slug !== data.slug) return go(slug, at);
 		if (!at) return;
-		const aid = at.href && new URL(at.href, location.href).searchParams.get('id');
+		// A page nearby stands in for an address with none of its own: `m` is how far away it is (#59).
+		const { id: aid, m } = Object.fromEntries(at.href ? new URL(at.href, location.href).searchParams : []);
 		const here = /** @type {[number, number]} */ ([at.lon, at.lat]);
 		if (ready) map.jumpTo({ center: here, zoom: 17 });
-		select(aid ? { kind: 'address', aid, at: here } : { kind: 'address', props: { label: at.label }, at: here });
+		select({ kind: 'address', aid, props: aid && !m ? undefined : { label: at.label, m: +m || null }, at: here });
 	}
 
 	/** Another district's map, with the same layers and dates. A full page load: the map starts over.
@@ -628,7 +663,7 @@
 		if (!slug) return location.assign(resolve('/', {}));
 		if (slug === data.slug) return;
 		const q = at ? `?${new URLSearchParams({ lon: at.lon.toFixed(6), lat: at.lat.toFixed(6) })}` : '';
-		const hash = buildHash({ view: null, on: gate.open ? null : KEYS.filter((k) => on[k]), from: from ? months[from] : null, to: end < months.length - 1 ? months[end] : null });
+		const hash = buildHash({ view: null, on: gate.open ? null : KEYS.filter((k) => on[k]), c311: gate.open ? null : dots, from: from ? months[from] : null, to: end < months.length - 1 ? months[end] : null });
 		location.assign(`${resolve('/[district]/map', { district: slug }).replace(/\/$/, '')}/${q}${hash ? `#${hash}` : ''}`);
 	}
 
@@ -645,7 +680,8 @@
 </script>
 
 <svelte:head><title>Map: {data.district.label} — SLAM</title></svelte:head>
-<svelte:window {onkeydown} />
+<!-- A link to another view of this same map, opened in this tab: the page reads its link once, so start over. -->
+<svelte:window {onkeydown} onhashchange={(e) => e.oldURL.split('#')[0] === e.newURL.split('#')[0] && location.reload()} />
 
 {#snippet icon(/** @type {string} */ d)}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path {d} /></svg>{/snippet}
 
@@ -674,7 +710,7 @@
 			<div class="stage">
 				<div class="map" bind:this={container} role="region" aria-label="Map of {data.district.label}. The List tab has the same places as text."></div>
 				{#each tags as t (t.c)}
-					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(spot(t.c))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
+					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(spot([t.c.lon, t.c.lat]))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
 				{/each}
 				<p class="status" class:shown={failed} role="status">{status}</p>
 				<div class="tools" class:four={mounted && !searchIn && !panelOpen} role="group" aria-label="Zoom, 3D and find">
@@ -707,7 +743,7 @@
 								<button type="button" class="go" onclick={() => go(o.slug)}>Open {o.name}'s map</button>
 							</section>
 						{:else}
-							<MapPanel {sel} ringFt={data.ring_ft} onclose={closeCard} />
+							<MapPanel {sel} spot={spotNow} {mates} ringFt={data.ring_ft} onpick={select} onclose={closeCard} />
 						{/if}
 					</div>
 				{:else if near}

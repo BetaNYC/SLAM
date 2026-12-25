@@ -77,8 +77,9 @@ export function knownKeys(keys, known) {
 
 /**
  * @typedef {{z: number, lat: number, lon: number, pitch?: number, bearing?: number}} View
- * @typedef {{kind: 'sw' | 'c311', lat: number, lon: number}} Pick a dot with no address page, by its place
- * @typedef {{view: View | null, on: string[] | null, c311: string | null, sel: string | null, from: string | null, to: string | null, whole: boolean, pick: Pick | null}} MapState
+ * @typedef {{kind: 'sw' | 'c311' | 'rec' | 'at', lat: number, lon: number, i?: number}} Pick the open card, by its place: a
+ *   school or house of worship, a 311 spot, a record, or a searched address. `i` is which one, when several share the spot.
+ * @typedef {{view: View | null, on: string[] | null, c311: string | null, sel: string | null, from: string | null, to: string | null, whole: boolean, pick: Pick | null, q: string | null, m: number | null}} MapState
  */
 
 /**
@@ -108,7 +109,7 @@ export function parseHash(hash, known = KEYS) {
 	const c = p.get('c311');
 	const sel = p.get('sel');
 	const month = (/** @type {string | null} */ m) => (m && /^20\d\d-(0[1-9]|1[0-2])$/.test(m) ? m : null);
-	const at = /^(sw|c311)\/(\d\d\.\d{1,6})\/(-\d\d\.\d{1,6})$/.exec(p.get('pick') ?? '');
+	const at = /^(sw|c311|rec|at)\/(\d\d\.\d{1,6})\/(-\d\d\.\d{1,6})(?:\/(\d{1,3}))?$/.exec(p.get('pick') ?? '');
 	return {
 		view,
 		on,
@@ -116,7 +117,10 @@ export function parseHash(hash, known = KEYS) {
 		from: month(p.get('from')),
 		to: month(p.get('to')),
 		whole: p.get('whole') === '1',
-		pick: at && Math.abs(+at[2] - 40.7) < 1 && Math.abs(+at[3] + 74) < 1 ? { kind: /** @type {'sw' | 'c311'} */ (at[1]), lat: +at[2], lon: +at[3] } : null,
+		pick: at && Math.abs(+at[2] - 40.7) < 1 && Math.abs(+at[3] + 74) < 1 ? { kind: /** @type {Pick['kind']} */ (at[1]), lat: +at[2], lon: +at[3], ...(at[4] ? { i: +at[4] } : {}) } : null,
+		// A searched address: its words, and how many meters off the page that stands in for it is (#59).
+		q: p.get('q')?.slice(0, 120) || null,
+		m: /^\d{1,3}$/.test(p.get('m') ?? '') ? Number(p.get('m')) : null,
 		sel: sel && /^[A-Za-z0-9_-]{1,40}$/.test(sel) ? sel : null
 	};
 }
@@ -134,7 +138,7 @@ export function packKeys(on) {
  * map keeps the person's saved layers or the defaults (#118). An empty `on` list is different: it
  * means every layer off. `view` is null when the view would give away where someone is (#156,
  * nearSomeone in nearMe.js): the link then opens the whole district.
- * @param {{view: View | null, on?: string[] | null, c311?: string | null, sel?: string | null, from?: string | null, to?: string | null, whole?: boolean, pick?: Pick | null}} s
+ * @param {{view: View | null, on?: string[] | null, c311?: string | null, sel?: string | null, from?: string | null, to?: string | null, whole?: boolean, pick?: Pick | null, q?: string | null, m?: number | null}} s
  */
 export function buildHash(s) {
 	const parts = [];
@@ -150,7 +154,9 @@ export function buildHash(s) {
 	if (s.from) parts.push(`from=${s.from}`);
 	if (s.to) parts.push(`to=${s.to}`);
 	if (s.sel) parts.push(`sel=${s.sel}`);
-	else if (s.pick) parts.push(`pick=${s.pick.kind}/${s.pick.lat.toFixed(6)}/${s.pick.lon.toFixed(6)}`);
+	if (s.pick) parts.push(`pick=${s.pick.kind}/${s.pick.lat.toFixed(6)}/${s.pick.lon.toFixed(6)}${(s.pick.i ?? 0) > 0 ? `/${s.pick.i}` : ''}`);
+	if (s.q) parts.push(`q=${encodeURIComponent(s.q)}`);
+	if (s.m) parts.push(`m=${s.m}`);
 	return parts.join('&');
 }
 
