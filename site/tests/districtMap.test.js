@@ -83,7 +83,7 @@ test('the map draws only colors from the tested map palette (tests/mapPalette.te
 
 // ---- License dates from list.json and the six-month count.
 import { existsSync } from 'node:fs';
-import { recordPoints, expiringSoon, addMonths, nycToday } from '../src/lib/records.js';
+import { recordPoints, liveMapRecords, expiringDatesSoon, expiringSoon, addMonths, nycToday } from '../src/lib/records.js';
 
 const DATA = 'static/data/bk-cd9';
 const built = existsSync(`${DATA}/list.json`) && existsSync(`${DATA}/points.geojson`);
@@ -117,4 +117,20 @@ test('expiringSoon counts active licenses expiring today through six months out'
 	];
 	assert.equal(expiringSoon(rows, '2026-11-24'), 3);
 	assert.match(nycToday(new Date('2026-11-25T03:00:00Z')), /^2026-11-24$/); // 10 pm in New York
+});
+
+test('liveMapRecords leaves out inactive licenses and keeps every active expiration date', () => {
+	const list = {
+		liquor_active: [
+			{ source: 'liquor_active', rid: '1', name: 'A', lon: -73.95, lat: 40.66, date_label: 'Expires', date: '2026-12-31' },
+			{ source: 'liquor_active', rid: '2', name: 'Unmapped', date_label: 'Expires', date: '2027-01-15' }
+		],
+		liquor_inactive: [{ source: 'liquor_inactive', rid: '3', name: 'Old', lon: -73.95, lat: 40.66, date_label: 'Expiration date', date: '2024-01-01' }],
+		restaurants: { rows: [{ camis: '1', dba: 'R' }] }
+	};
+	const live = liveMapRecords(list);
+	assert.equal(live.features.length, 1);
+	assert.equal(live.features[0].properties.source, 'liquor_active');
+	assert.deepEqual(live.expiring_dates, ['2026-12-31', '2027-01-15']);
+	assert.equal(expiringDatesSoon(live.expiring_dates, '2026-11-24'), expiringSoon(list.liquor_active, '2026-11-24'));
 });

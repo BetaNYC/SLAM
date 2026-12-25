@@ -1,6 +1,6 @@
 <script>
 	import { scrollRegion } from '#lib/scrollRegion.js';
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
 	import RecordTable from './RecordTable.svelte';
 	import { MEASURES, areas } from '#lib/cityMap.js';
@@ -27,6 +27,59 @@
 	let showSports = $state(false);
 	let showInactive = $state(false);
 
+	/** Full list.json is loaded on demand for inactive licenses and non-default tabs. @type {any} */
+	let fullLists = $state.raw(null);
+	let loadingLists = $state(false);
+	let listsError = $state('');
+	/** @type {Map<string, Promise<any>>} */
+	const listCache = new Map();
+
+	$effect(() => {
+		void data.slug;
+		fullLists = null;
+		loadingLists = false;
+		listsError = '';
+		tab = 'liquor';
+		showInactive = false;
+	});
+
+	function ensureFullLists() {
+		if (fullLists) return Promise.resolve(fullLists);
+		const slug = data.slug;
+		let p = listCache.get(slug);
+		if (!p) {
+			p = fetch(asset(/** @type {any} */ (`data/${slug}/list.json`))).then((r) =>
+				r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))
+			);
+			listCache.set(slug, p);
+			p.catch(() => listCache.delete(slug));
+		}
+		loadingLists = true;
+		listsError = '';
+		return p.then(
+			(j) => {
+				if (data.slug === slug) {
+					fullLists = j;
+					loadingLists = false;
+				}
+				return j;
+			},
+			(err) => {
+				if (data.slug === slug) {
+					listsError = `Could not load this tab: ${err.message}.`;
+					loadingLists = false;
+				}
+				return null;
+			}
+		);
+	}
+
+	/** @param {string} id */
+	function pickTab(id) {
+		tab = id;
+		if (id !== 'liquor') ensureFullLists();
+	}
+
 	/** @param {any[]} rows */
 	function filt(rows) {
 		const needle = q.trim().toLowerCase();
@@ -36,30 +89,30 @@
 		);
 	}
 
-	const L = $derived(data.lists);
+	const L = $derived(fullLists);
 	const lampLevel = $derived(data.manifest.sla_license.lamp.level);
 	const noPlace = $derived(data.manifest.no_location?.active_by_borough[data.district.borough] ?? 0);
 	const lampQuery = $derived(data.manifest.sla_license.lamp_query);
-	const pending = $derived(filt(L.liquor_pending));
-	const active = $derived(filt(L.liquor_active));
-	const inactive = $derived(filt(L.liquor_inactive));
+	const pending = $derived(filt(data.initial.liquor_pending));
+	const active = $derived(filt(data.initial.liquor_active));
+	const inactive = $derived(L ? filt(L.liquor_inactive) : []);
 	// OCM In-Process applicants first, like pending liquor applications (#110)
-	const cannabisSplit = $derived(splitCannabisInProcess(filt([...L.cannabis_retail, ...L.cannabis_license])));
+	const cannabisSplit = $derived(L ? splitCannabisInProcess(filt([...L.cannabis_retail, ...L.cannabis_license])) : { inProcess: [], other: [] });
 	const cannabis = $derived([...cannabisSplit.inProcess, ...cannabisSplit.other]);
-	const dining = $derived(filt(L.dining_out));
-	const events = $derived(filt(L.street_events.filter((/** @type {any} */ e) => showSports || !e.sport)));
-	const C = $derived(L.complaints_311);
-	const c311 = $derived(filt(C.recent));
+	const dining = $derived(L ? filt(L.dining_out) : []);
+	const events = $derived(L ? filt(L.street_events.filter((/** @type {any} */ e) => showSports || !e.sport)) : []);
+	const C = $derived(L?.complaints_311 ?? null);
+	const c311 = $derived(C ? filt(C.recent) : []);
 	const src311 = $derived(data.manifest.sources.complaints_311);
-	const R = $derived(L.restaurants);
+	const R = $derived(L?.restaurants ?? null);
 	let gradeFilter = $state('');
-	const rest = $derived(filt(R.rows.filter((/** @type {any} */ r) => !gradeFilter || r.grade === gradeFilter)));
+	const rest = $derived(R ? filt(R.rows.filter((/** @type {any} */ r) => !gradeFilter || r.grade === gradeFilter)) : []);
 	const srcRest = $derived(data.manifest.sources.restaurant_inspections);
 	const noBoard = $derived(data.manifest.restaurants_without_a_board);
 	const REST_COLS = ['camis', 'dba', 'street', 'zip', 'grade', 'grade_date', 'last_inspected', 'bin', 'aid', 'placed'];
 
-	const SWL = $derived(L.schools_worship);
-	const swRows = $derived(filt(SWL.rows.map((/** @type {any} */ r) => ({ ...r, kind_label: SW_KIND[r.kind] }))));
+	const SWL = $derived(L?.schools_worship ?? null);
+	const swRows = $derived(SWL ? filt(SWL.rows.map((/** @type {any} */ r) => ({ ...r, kind_label: SW_KIND[r.kind] }))) : []);
 	const SW_COLS = ['kind_label', 'name', 'type', 'street', 'ft_outside', 'note'];
 	const REC_COLS = ['source', 'rid', 'name', 'legal_name', 'dba', 'street', 'street2', 'city', 'zip', 'type', 'cls', 'ltype', 'lclass', 'status', 'date_label', 'date', 'lat', 'lon'];
 	const C311_COLS = ['rid', 'date', 'type', 'descriptor', 'street', 'zip', 'agency', 'status'];
@@ -81,7 +134,7 @@
 		const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
 		if (!n) return;
 		const next = TABS[(i + n + TABS.length) % TABS.length];
-		tab = next.id;
+		pickTab(next.id);
 		document.getElementById(`tab-${next.id}`)?.focus();
 	}
 </script>
@@ -92,7 +145,7 @@
 <p class="hood">{data.district.label}{#if me.cb}{`: ${me.hood}`}{:else}. Not in any community district.{/if}</p>
 <dl class="counts">
 	{#each MEASURES as x, i (x.key)}<div><dd>{me.n[i].toLocaleString('en-US')}</dd><dt>{x.words}</dt></div>{/each}
-	<div><dd>{C.total.toLocaleString('en-US')}</dd><dt>311 complaints since {C.start.slice(0, 4)}</dt></div>
+	<div><dd>{data.initial.c311_total.toLocaleString('en-US')}</dd><dt>311 complaints since {data.initial.c311_start.slice(0, 4)}</dt></div>
 </dl>
 <p class="no-print"><a class="btn go" href={resolve('/[district]/map', { district: data.slug })}>See it on the map</a></p>
 
@@ -104,7 +157,9 @@
 			aria-selected={tab === t.id}
 			aria-controls="panel"
 			tabindex={tab === t.id ? 0 : -1}
-			onclick={() => (tab = t.id)}
+			onmouseenter={() => t.id !== 'liquor' && ensureFullLists()}
+			onfocus={() => t.id !== 'liquor' && ensureFullLists()}
+			onclick={() => pickTab(t.id)}
 			onkeydown={(e) => tabKey(e, i)}>{t.label}</button
 		>
 	{/each}
@@ -122,9 +177,18 @@
 	{#if tab === 'liquor'}
 		<RecordTable rows={pending} caption="Pending applications (SLA)" {lampLevel} {lampQuery} />
 		<RecordTable rows={active} caption="Active licenses (SLA)" {lampLevel} {lampQuery} />
-		<label class="no-print"><input type="checkbox" bind:checked={showInactive} /> Show inactive licenses ({L.liquor_inactive.length})</label>
+		<label class="no-print" onmouseenter={() => ensureFullLists()}>
+			<input type="checkbox" bind:checked={showInactive} onchange={() => showInactive && ensureFullLists()} />
+			Show inactive licenses ({data.initial.liquor_inactive_count})
+		</label>
 		{#if showInactive}
-			<RecordTable rows={inactive} caption="Inactive licenses (SLA)" {lampLevel} {lampQuery} />
+			{#if L}
+				<RecordTable rows={inactive} caption="Inactive licenses (SLA)" {lampLevel} {lampQuery} />
+			{:else if listsError}
+				<p role="alert">{listsError}</p>
+			{:else}
+				<p role="status">Loading inactive licenses…</p>
+			{/if}
 		{/if}
 		{#if noPlace}
 			<p class="note">
@@ -135,6 +199,12 @@
 		{/if}
 		<SlaLicenseNote manifest={data.manifest} keys={showInactive ? ['liquor_pending', 'liquor_active', 'liquor_inactive'] : ['liquor_pending', 'liquor_active']} />
 		<p class="note">No "new this week" badge yet: SLAM keeps no history between runs.</p>
+	{:else if !L}
+		{#if listsError}
+			<p role="alert">{listsError}</p>
+		{:else}
+			<p role="status">Loading…</p>
+		{/if}
 	{:else if tab === 'cannabis'}
 		<RecordTable rows={cannabisSplit.inProcess} caption="In process, not yet issued (OCM)" showClass={false} />
 		<RecordTable rows={cannabisSplit.other} caption="Cannabis retail dealers and licenses (OCM)" showClass={false} />
