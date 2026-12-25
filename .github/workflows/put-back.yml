@@ -1,0 +1,59 @@
+# Put a saved version of the whole site back, data included, in about two minutes.
+# Actions tab > "Put back a saved version" > Run workflow > type the version (release-1.0).
+#
+# It first turns OFF the build workflow, so the next push or scheduled run cannot replace the old site.
+# While it is off, the data does not refresh. To go back to normal updates (after fixing or
+# reverting the code): Actions tab > the build workflow > Enable workflow, then Run workflow.
+#
+# To save the version that is live now, before a big change (the file lives a day or more):
+#   gh run download <run id of the last good deploy> -n github-pages
+#   mv artifact.tar site.tar && gzip site.tar
+#   gh release create release-X.Y site.tar.gz --target <commit> --latest=false --notes "..."
+name: Put back a saved version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Saved version (a release with a site.tar.gz file)"
+        required: true
+        default: release-1.0
+
+permissions:
+  contents: read
+  actions: write # to turn off the build workflow
+  pages: write
+  id-token: write
+
+concurrency:
+  group: slam-v2-deploy
+  cancel-in-progress: false
+
+jobs:
+  put-back:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Get the saved site
+        run: |
+          gh release download "$VERSION" -p site.tar.gz
+          mkdir saved
+          tar xzf site.tar.gz -C saved
+          test -f saved/index.html
+      - name: Turn off the build workflow
+        run: gh workflow disable v2-deploy.yml
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: saved
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Say what happened
+        run: |
+          echo "$VERSION is live. The build workflow is OFF, so the data will not refresh until it is enabled again." >> "$GITHUB_STEP_SUMMARY"
