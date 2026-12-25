@@ -72,7 +72,7 @@
 	);
 </script>
 
-<svelte:head><title>{title} — SLAM v2 prototype</title></svelte:head>
+<svelte:head><title>{title} — SLAM</title></svelte:head>
 
 {#if view.kind === 'ok'}
 	{#key view.a.id}

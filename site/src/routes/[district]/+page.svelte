@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
 	import RecordTable from './RecordTable.svelte';
+	import { MEASURES, areas } from '#lib/cityMap.js';
 	import CountTable311 from '#lib/CountTable311.svelte';
 	import Complaints311Table from '#lib/Complaints311Table.svelte';
 	import SlaLicenseNote from '#lib/SlaLicenseNote.svelte';
@@ -10,6 +11,7 @@
 
 	/** @type {{data: any}} */
 	let { data } = $props();
+	const me = $derived(areas(data.manifest.districts).find((a) => a.slug === data.slug) ?? areas(data.manifest.districts)[0]);
 
 	const TABS = [
 		{ id: 'liquor', label: 'Liquor' },
@@ -84,13 +86,15 @@
 	}
 </script>
 
-<svelte:head><title>{data.district.label} — SLAM v2 prototype</title></svelte:head>
+<svelte:head><title>{data.district.label} — SLAM</title></svelte:head>
 
-<p class="no-print"><a href={resolve('/', {})}>All districts</a></p>
-<h1>My district: {data.district.label}</h1>
-<p>
-	<a class="btn secondary" href={resolve('/[district]/map', { district: data.slug })}>View on map</a>
-</p>
+<h1>{me.name}</h1>
+<p class="hood">{data.district.label}{#if me.cb}{`: ${me.hood}`}{:else}. Not in any community district.{/if}</p>
+<dl class="counts">
+	{#each MEASURES as x, i (x.key)}<div><dd>{me.n[i].toLocaleString('en-US')}</dd><dt>{x.words}</dt></div>{/each}
+	<div><dd>{C.total.toLocaleString('en-US')}</dd><dt>311 complaints since {C.start.slice(0, 4)}</dt></div>
+</dl>
+<p class="no-print"><a class="btn go" href={resolve('/[district]/map', { district: data.slug })}>See it on the map</a></p>
 
 <div class="tabs" role="tablist" aria-label="Record types">
 	{#each TABS as t, i (t.id)}
@@ -130,7 +134,7 @@
 			</p>
 		{/if}
 		<SlaLicenseNote manifest={data.manifest} keys={showInactive ? ['liquor_pending', 'liquor_active', 'liquor_inactive'] : ['liquor_pending', 'liquor_active']} />
-		<p class="note">No "new this week" badge yet: the prototype keeps no history between runs.</p>
+		<p class="note">No "new this week" badge yet: SLAM keeps no history between runs.</p>
 	{:else if tab === 'cannabis'}
 		<RecordTable rows={cannabisSplit.inProcess} caption="In process, not yet issued (OCM)" showClass={false} />
 		<RecordTable rows={cannabisSplit.other} caption="Cannabis retail dealers and licenses (OCM)" showClass={false} />
@@ -217,8 +221,8 @@
 			"Current grade" is the grade from the newest graded inspection; "Not yet inspected" means the
 			Health Department lists the restaurant with no inspection yet. {R.stats.on_page_by_bin + R.stats.on_page_by_point}
 			of {R.total} are on an address page ({R.stats.on_page_by_bin} by BIN, {R.stats.on_page_by_point} by location);
-			the other {R.stats.not_on_a_page} are listed here only, because no address page in this
-			prototype shares their BIN or lists their street address within about {data.manifest.address_geocode.nearest_page_m} m.
+			the other {R.stats.not_on_a_page} are listed here only, because no address page
+			shares their BIN or lists their street address within about {data.manifest.address_geocode.nearest_page_m} m.
 		</p>
 	{:else if tab === 'sw'}
 		<div class="table-scroll" use:scrollRegion>
@@ -285,3 +289,13 @@
 		<p class="note">Street events have no coordinates in the source, so they are list-only. Each row is one occurrence; one permit can have many dates.</p>
 	{/if}
 </div>
+
+<style>
+	h1 { margin-bottom: 0; }
+	.hood { margin: 0 0 0.75rem; }
+	.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; margin: 0 0 0.75rem; }
+	.counts div { padding: 0.5rem 0.75rem; border-top: 3px solid var(--blue); background: var(--bg-soft); }
+	dt { font-size: 0.9rem; }
+	dd { margin: 0; font: 700 1.35rem/1.2 var(--font-head); color: var(--blue); font-variant-numeric: tabular-nums; }
+	.go { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+</style>

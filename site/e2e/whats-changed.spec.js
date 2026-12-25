@@ -127,8 +127,8 @@ test("home page: What's changed is one tap past About", async ({ page }) => {
 	await expect(page.locator('h1')).toHaveText("What's changed");
 });
 
-// map2 (#134) fills the window and has no footer; its About section links What's changed.
-for (const p of pages().filter((x) => x.name !== 'map2' && x.name !== 'home')) {
+// The maps fill the window and have no footer; their menu has About.
+for (const p of pages().filter((x) => !x.map && x.name !== 'home')) {
 	test(`footer: ${p.name} page links to What's changed`, async ({ page }) => {
 		await page.goto(p.path);
 		await ready(page, p);

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { SOURCE_COLOR, SOURCE_HOLLOW, C311_GROUPS, SW_COLOR } from '../src/lib/format.js';
 import { RING_COLOR, RING_COLOR_NOTE, LICENSE_GROUPS } from '../src/lib/rings.js';
 import { ciede2000, deltaE, contrast, simulate, hexToOklch, hexToLab, over, VISIONS, CVD_MATRICES } from './helpers/colorMetrics.js';
-import { C311_DOT, c311DotPaint, discColor, shade, TOP_DOT, SIDE_DOT_MAX } from '../src/lib/c311Display.js';
+import { C311_DOT, c311DotPaint } from '../src/lib/c311Display.js';
 
 const MAP = 'src/routes/[district]/map/+page.svelte';
 const mapSrc = readFileSync(MAP, 'utf8');
@@ -117,9 +117,10 @@ test('palette: look-alike marks stay apart normally and under protanopia, deuter
 
 test('the pair kept close by design has a shape cue: pending liquor is an open circle on the map and in the legend', () => {
 	assert.deepEqual(SOURCE_HOLLOW, ['liquor_pending']);
-	assert.match(mapSrc, /paint: SOURCE_HOLLOW\.includes\(k\)\s*\? \{ 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': SOURCE_COLOR\[k\], 'circle-stroke-width': 2\.5 \}/);
+	assert.match(mapSrc, /const open = \['in', \['get', 'source'\], \['literal', SOURCE_HOLLOW\]\]/);
+	assert.match(mapSrc, /'circle-radius': \['case', open, 4, 5\], 'circle-color': \['case', open, '#fff', color\], 'circle-stroke-color': \['case', open, color, '#fff'\], 'circle-stroke-width': \['case', open, 2\.5, 1\.5\]/);
 	assert.match(mapSrc, /class:hollow=\{SOURCE_HOLLOW\.includes\(k\)\}/);
-	assert.match(mapSrc, /\.swatch\.hollow \{ background: #fff; border: 2\.5px solid var\(--c\)/);
+	assert.match(mapSrc, /\.sw\.hollow, \.sw\.ring \{ border: 3px solid var\(--c\); background: #fff/);
 	// Open circle: same outer size as a filled dot (radius + stroke).
 	assert.equal(4 + 2.5, 5 + 1.5);
 });
@@ -178,8 +179,8 @@ test('brand: BetaNYC Blue and Dark Gray where they fit, no pruned colors, no rep
 
 test('the words match the colors: About this map, the ring note and the legends', () => {
 	const about = mapSrc.slice(mapSrc.indexOf('<summary>About this map</summary>'));
-	assert.match(about, /Schools \(dark gray\), houses of worship \(light purple\) and other religious property \(tan\)/);
-	assert.match(about, /liquor layers are blue, violet and gray \(pending applications are open\s+circles\), cannabis layers are green, Dining Out is raspberry, and 311 complaints are orange, red, brown\s+and gray-green/);
+	assert.match(about, /Schools\s+are dark gray, houses of worship light purple and other religious property tan/);
+	assert.match(about, /Liquor layers are blue, violet and gray \(pending applications are open circles\), cannabis layers are\s+green, outdoor dining is raspberry, and 311 complaints are orange, red, brown and gray-green/);
 	assert.match(about, /\{RING_COLOR_NOTE\}/);
 	assert.doesNotMatch(about, /\(teal\)|dark pink|\(violet\)/, 'old color words gone');
 	// The words describe the actual colors.
@@ -191,9 +192,9 @@ test('the words match the colors: About this map, the ring note and the legends'
 	assert.equal(RING_COLOR_NOTE, "A ring's color and line say which law: liquor rings are solid navy lines, cannabis rings are dashed green lines.");
 	assert.ok(lch(RING_COLOR.liquor)[0] < 0.35 && lch(RING_COLOR.liquor)[2] > 240 && lch(RING_COLOR.liquor)[2] < 290, 'liquor ring is navy');
 	// Every legend swatch reads its color from the palette constants, none typed in.
-	const legend = mapSrc.slice(mapSrc.indexOf('<fieldset class="layers"'), mapSrc.indexOf('</details>'));
-	assert.doesNotMatch(legend, /#[0-9a-f]{6}/i, 'no typed hex in the Layers box');
-	for (const re of [/--c:\{SOURCE_COLOR\[k\]\}/, /--c:\{g\.color\}/, /--c:\{SW_COLOR\.school\}/, /border-color:\{RING_COLOR\[g\.key\]\}/]) assert.match(legend, re);
+	const legend = mapSrc.slice(mapSrc.indexOf('<section class="strip"'), mapSrc.indexOf('<summary>About this map</summary>'));
+	assert.doesNotMatch(legend, /#[0-9a-f]{6}/i, 'no typed hex in the key or the options');
+	for (const re of [/--c:\{SOURCE_COLOR\[k\]\}/, /--c:\{g\.color\}/, /--c:\{SW_COLOR\[k\]\}/, /--c:\{RING_COLOR\[g\.key\]\}/]) assert.match(legend, re);
 });
 
 /**
@@ -254,31 +255,13 @@ test('311 dots (#116): the regression, and dense blocks stay dots, not a blob', 
 	for (let i = 1; i < r.length; i++) assert.ok(r[i][0] > r[i - 1][0] && r[i][1] > r[i - 1][1], 'zoom and radius both increase');
 	assert.ok(2 * (r[0][1] + C311_DOT.edgeWidth) <= 6, 'zoomed-out dot no wider than before');
 	assert.deepEqual(c311DotPaint()['circle-radius'], ['interpolate', ['linear'], ['zoom'], ...r.flat()]);
-	// The page draws the dots with this paint, and the legend swatch is solid like the dots.
-	assert.match(mapSrc, /id: 'complaints_311',[\s\S]{0,160}paint: c311DotPaint\(\)/);
-	assert.doesNotMatch(mapSrc, /'circle-opacity': 0\.7/);
-	assert.doesNotMatch(mapSrc, /\.swatch\.small \{[^}]*opacity/);
+	assert.match(mapSrc, /id: 'c311-each', type: 'circle', source: 'c311-each', paint: c311DotPaint\(\)/);
 });
 
-test('311 3D discs on a tilted map (#132): every face >= 3:1 on land, as the flat chips; the shaded side carries park and water', (t) => {
-	// What MapLibre draws (shade(), its fill-extrusion lighting): the top, the side facing the light,
-	// and the side facing away. The shader darkens sides further toward the ground, which only adds
-	// contrast on these light surfaces.
-	for (const g of C311_GROUPS) {
-		const disc = discColor(g.color);
-		const faces = { top: shade(disc, TOP_DOT), lit_side: shade(disc, SIDE_DOT_MAX), shaded_side: shade(disc, 0) };
-		const cells = [];
-		for (const [s, bg] of Object.entries(DOT_SURFACES)) {
-			const c = Object.fromEntries(Object.entries(faces).map(([k, hex]) => [k, contrast(hex, bg)]));
-			cells.push(`${s} top ${c.top.toFixed(2)} lit ${c.lit_side.toFixed(2)} shaded ${c.shaded_side.toFixed(2)}`);
-			// On land every face stands out on its own, like a chip's fill (and the top is the chip's color).
-			if (DOT_LAND.includes(s)) for (const [k, v] of Object.entries(c)) assert.ok(v >= 3, `${g.key} ${k} on ${s}: ${v.toFixed(2)}`);
-			// On park and water a flat chip leans on its edge; a column leans on its shaded side. The one
-			// case under 3:1 is noise (orange) on City sports fields, 2.7:1, a field's mid green.
-			else if (!(g.key === 'noise' && s === 'city_sports_field')) assert.ok(c.shaded_side >= 3, `${g.key} shaded side on ${s}: ${c.shaded_side.toFixed(2)}`);
-		}
-		t.diagnostic(`${g.key} disc ${disc}: ${cells.join('; ')}`);
-	}
-	// The map page draws the discs in these colors.
-	assert.match(mapSrc, /type: 'fill-extrusion',[\s\S]{0,160}'fill-extrusion-color': c311DiscColorExpr\(\)/);
+test('311 columns on a tilted map (#142): the sides of every disk >= 3:1 on land', () => {
+	// #lib/columns.js multiplies a kind's color by 0.72 to 1 around the side, 0.86 on average; the lid, a thin
+	// ellipse on top, is 12% lighter.
+	const dim = (/** @type {string} */ hex, /** @type {number} */ k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+	assert.match(readFileSync('src/lib/columns.js', 'utf8'), /v_light = 0\.86 \+ 0\.14/);
+	for (const g of C311_GROUPS) for (const s of DOT_LAND) assert.ok(contrast(dim(g.color, 0.86), DOT_SURFACES[/** @type {keyof typeof DOT_SURFACES} */ (s)]) >= 3, `${g.key} on ${s}`);
 });

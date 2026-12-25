@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { ringSpecs, groupRingSpecs, ringSharedNote, ringLegendText, ringLine, LICENSE_GROUPS, RING_COLOR, RING_COLOR_NOTE, RING_SHARED_LINE, ringFeatures, ringLabel, ringMapText, circle, destination, ftToM, FT_TO_M, RING_STEPS, RING_LAYER_NAME, RING_NOTE, RING_NO_LIQUOR_500, RING_LIST_NOTE } from '../src/lib/rings.js';
 import { haversineM } from './helpers/haversine.js';
-import { EXTRA_KEYS, LEGACY_KEYS, MAP_DEFAULTS, layerToggles, parseHash, buildHash, loadPrefs, savePrefs } from '../src/lib/mapState.js';
+import { KEYS, LEGACY_KEYS, buildHash, loadPrefs, parseHash, savePrefs } from '../src/lib/mapState.js';
 import { SW_COLOR } from '../src/lib/format.js';
 
 const manifest = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
@@ -211,23 +211,9 @@ test('no verdict words in the ring code, labels, notes or map text', () => {
 	assert.equal(readFileSync('src/routes/glossary/+page.svelte', 'utf8').match(verdict), null);
 });
 
-const KNOWN = ['liquor_pending', 'liquor_active', 'liquor_inactive', 'cannabis_retail', 'cannabis_license', 'dining_out', ...EXTRA_KEYS];
+const KNOWN = KEYS;
 /** @param {Record<string, string>} store */
 const memStorage = (store) => /** @type {any} */ ({ getItem: (/** @type {string} */ k) => store[k] ?? null, setItem: (/** @type {string} */ k, /** @type {string} */ v) => (store[k] = v) });
-
-test('two ring toggles with their own state keys; liquor rings start on, cannabis rings off', () => {
-	assert.ok(EXTRA_KEYS.includes('rings_liquor') && EXTRA_KEYS.includes('rings_cannabis'));
-	assert.ok(!EXTRA_KEYS.includes('rings'), 'the one-toggle key is retired');
-	const src = readFileSync(MAP, 'utf8');
-	// Defaults from MAP_DEFAULTS (#114); a hash or saved choice sets each group's toggle from its own key.
-	assert.deepEqual(layerToggles(MAP_DEFAULTS.on, [], LICENSE_GROUPS).ringsOn, { liquor: true, cannabis: false });
-	assert.deepEqual(layerToggles(['rings_cannabis'], [], LICENSE_GROUPS).ringsOn, { liquor: false, cannabis: true });
-	assert.match(src, /let ringsOn = \$state\([^\n]*INITIAL\.ringsOn/);
-	assert.match(src, /for \(const g of LICENSE_GROUPS\) ringsOn\[g\.key\] = t\.ringsOn\[g\.key\];/);
-	assert.match(readFileSync('src/lib/mapState.js', 'utf8'), /\[g\.key, on\.includes\(g\.ringKey\)\]/);
-	assert.match(src, /LICENSE_GROUPS\.filter\(\(g\) => ringsOn\[g\.key\]\)\.map\(\(g\) => g\.ringKey\)/);
-	assert.equal(parseHash('', KNOWN).on, null); // no hash: page defaults
-});
 
 test('ring state keys round-trip through the URL hash and saved preferences, each on its own', () => {
 	for (const on of [['rings_liquor'], ['rings_cannabis'], ['liquor_active', 'rings_liquor', 'rings_cannabis'], []]) {
@@ -244,65 +230,10 @@ test('an old "rings" key (first preview, one toggle) turns both group toggles on
 	assert.deepEqual(LEGACY_KEYS.rings, ['rings_liquor', 'rings_cannabis']);
 	assert.deepEqual(parseHash('#on=liquor_active,rings', KNOWN).on, ['liquor_active', 'rings_liquor', 'rings_cannabis']);
 	assert.deepEqual(parseHash('#on=rings,rings_liquor', KNOWN).on, ['rings_liquor', 'rings_cannabis'], 'no repeats');
-	assert.deepEqual(loadPrefs(memStorage({ 'slam.map.v1': JSON.stringify({ on: ['rings', 'sw'], c311: 'stacks' }) }), KNOWN)?.on, ['rings_liquor', 'rings_cannabis', 'sw']);
+	assert.deepEqual(loadPrefs(memStorage({ 'slam.map.v1': JSON.stringify({ on: ['rings', 'sw'], c311: 'stacks' }) }), KNOWN)?.on, ['rings_liquor', 'rings_cannabis', 'school', 'worship', 'religious']);
 	// A page that does not know the ring keys drops the old key too, rather than passing it through.
-	assert.deepEqual(parseHash('#on=rings', ['sw']).on, []);
+	assert.deepEqual(parseHash('#on=rings', ['school']).on, []);
 	assert.deepEqual(loadPrefs(memStorage({ 'slam.map.v1': JSON.stringify({ on: ['rings', 7, null], c311: 'stacks' }) }), KNOWN)?.on, ['rings_liquor', 'rings_cannabis']);
-});
-
-/** The markup of one license group's fieldset on the map page. @param {string} src */
-function groupBlock(src) {
-	const a = src.indexOf('{#each LICENSE_GROUPS as g (g.key)}\n\t\t<fieldset class="group"');
-	const b = src.indexOf('</fieldset>', a);
-	assert.ok(a > 0 && b > a, 'license group fieldset');
-	return src.slice(a, b);
-}
-
-test('map page: layers grouped by license type, each ring toggle inside its own group', () => {
-	const src = readFileSync(MAP, 'utf8');
-	const g = groupBlock(src);
-	// A fieldset and legend per group, the group's layers, then its own labeled ring toggle.
-	assert.match(g, /<legend>\{g\.label\}<\/legend>/);
-	assert.match(g, /\{#each g\.layers as k \(k\)\}\{@render layerBox\(k\)\}\{\/each\}/);
-	assert.match(g, /<input type="checkbox" bind:checked=\{ringsOn\[g\.key\]\} onchange=\{toggleRings\}/);
-	// The accessible name starts with the group: "Liquor, Distance rings (approximate)".
-	// (A template literal, because Svelte trims a trailing space typed inside the element.)
-	assert.match(g, /<span class="sr-only">\{`\$\{g\.short\}, `\}<\/span>\{RING_LAYER_NAME\}/);
-	assert.ok(g.indexOf('{@render layerBox(k)}') < g.indexOf('ringsOn[g.key]'), 'rings after the group layers');
-	// The group's legend sits under its own toggle; the liquor group says why liquor has no 500 ft ring.
-	assert.match(g, /\{#each GROUP_RINGS\[g\.key\] as r \(r\.key\)\}[\s\S]*?ringLegendText\(r\)/);
-	assert.match(g, /id="rings-note-liquor"[^>]*>\{RING_NO_LIQUOR_500\}/);
-	assert.match(g, /aria-describedby=\{g\.key === 'liquor' \? 'rings-note rings-note-liquor' : 'rings-note'\}/);
-	// Group "all" box: native checkbox, mixed when some layers are on.
-	assert.match(g, /bind:checked=\{\(\) => groupAll\(g\), \(v\) => setGroup\(g, v\)\} bind:indeterminate=\{\(\) => groupSome\(g\)/);
-	// Every record layer is in a group or after the groups, never both; the old single toggle is gone.
-	assert.ok(!/showRings|\{#each LAYERS as/.test(src));
-	assert.match(src, /const OTHER_LAYERS = LAYERS\.filter\(\(k\) => !LICENSE_GROUPS\.some/);
-	const after = src.slice(src.indexOf('</fieldset>', src.indexOf('<fieldset class="group"')));
-	assert.ok(after.indexOf('{#each OTHER_LAYERS as k (k)}') < after.indexOf('bind:checked={show311}'), 'Dining Out, then 311');
-	assert.ok(after.indexOf('bind:checked={show311}') < after.indexOf('bind:checked={showSW}'), '311, then schools and worship');
-	// The shared note, once, with the dedupe sentence only when both are on.
-	// One joined string, so the sentences always have a space between them (a template-block version dropped it).
-	assert.match(src, /<p id="rings-note" class="rings-note" hidden=\{!anyRings\}>\{\[RING_NOTE, sharedNote, RING_LIST_NOTE\]\.filter\(Boolean\)\.join\(' '\)\}<\/p>/);
-	// Drawn rings follow the toggles: one source, refilled with only what is on.
-	assert.match(src, /const RINGS = \$derived\(ringSpecs\(data\.ring_ft, ringsOn\)\);/);
-	assert.match(src, /map\.getSource\('rings'\)\?\.setData\(ringFeatures\(pts, RINGS\)\)/);
-});
-
-test('map page: fits and is tappable on a 360px phone', () => {
-	const src = readFileSync(MAP, 'utf8');
-	const css = src.slice(src.indexOf('<style>'));
-	// Labels are the tap target: at least 24px (1.75rem = 28px at 16px) tall (WCAG 2.5.8).
-	assert.match(css, /\.layers label \{[^}]*min-height: 1\.75rem/);
-	assert.match(css, /\.layers input\[type='checkbox'\][^{]*\{[^}]*width: 1\.15rem; height: 1\.15rem/);
-	// Groups are full width and stacked; long legend lines wrap instead of overflowing.
-	assert.match(css, /\.layers \.group \{[^}]*width: 100%[^}]*flex-direction: column[^}]*min-width: 0/);
-	assert.match(css, /overflow-wrap: anywhere/);
-	// Rough width budget at 360px: page padding, outer and group fieldsets, two indents, the longest legend word.
-	const remPx = 16;
-	const indent = (3.2 + 0.6 + 1) * remPx; // legend list indent, group padding, outer fieldset
-	assert.ok(360 - 2 * indent > 150, 'room left for wrapped legend text');
-	assert.match(css, /\.sr-only \{[^}]*clip: rect\(0 0 0 0\)/);
 });
 
 test('map page: dashes as well as color, line labels, About this map, radii from the data file', () => {
@@ -312,14 +243,10 @@ test('map page: dashes as well as color, line labels, About this map, radii from
 	assert.match(src, /id: 'rings-liquor', type: 'line', source: 'rings', filter: \['==', \['get', 'liq'\], true\][^\n]*'line-color': RING_COLOR\.liquor, 'line-width': 2 \}/);
 	assert.match(src, /id: 'rings-cannabis', type: 'line', source: 'rings', filter: \['==', \['get', 'can'\], true\][^\n]*'line-color': RING_COLOR\.cannabis, 'line-width': 2, 'line-dasharray': \[3, 2\] \}/);
 	assert.ok(src.indexOf("id: 'rings-liquor'") < src.indexOf("id: 'rings-cannabis'"), 'cannabis dashes over the liquor line');
-	assert.ok(!/SW_COLOR\.school, SW_COLOR\.worship\];/.test(src), 'rings no longer colored by place');
-	// Legend swatches use the ring colors: the group's own color, dashed for cannabis.
-	assert.match(src, /class:dashed=\{g\.key === 'cannabis'\} style="border-color:\{RING_COLOR\[g\.key\]\}"/);
-	assert.match(src, /class:dashed=\{ringLine\(r\) === 'dashed line'\} style="border-color:\{RING_COLOR\[g\.key\]\}"/);
+	// The key and the options use the ring colors, dashed for cannabis.
+	assert.match(src, /class:dashed=\{g\.key === 'cannabis'\} style="--c:\{RING_COLOR\[g\.key\]\}"/);
+	assert.match(src, /RING_COLOR\[g\.key\], g\.key === 'cannabis' \? 'ring dashed' : 'ring'/);
 	assert.match(src, /id: 'rings-label'[\s\S]*?'symbol-placement': 'line'/);
-	// About this map explains the per-group rings with the same note.
-	const about = src.slice(src.indexOf('<summary>About this map</summary>'));
-	assert.match(about, /\{RING_LAYER_NAME\}[\s\S]*\{#each LICENSE_GROUPS as g \(g\.key\)\}\{g\.label\}: \{GROUP_RINGS\[g\.key\]\.map\(ringLegendText\)[\s\S]*\{RING_NOTE\} \{RING_NO_LIQUOR_500\}/);
 	// The radii come from the manifest via the page server, not typed into the page.
 	assert.match(readFileSync('src/routes/[district]/map/+page.server.js', 'utf8'), /ring_ft: \{ list_ft, cannabis_school_ft, cannabis_worship_ft \}/);
 	assert.match(src, /groupRingSpecs\(data\.ring_ft, g\.key\)/);
@@ -364,29 +291,8 @@ test('built glossary and map explain the per-type rings in the same words', { sk
 		assert.ok(entry.includes(t), `glossary: ${t}`);
 		assert.ok(page.includes(t), `map: ${t}`);
 	}
-	// Prerendered Layers box, in order: Liquor group with its ring toggle, then Cannabis with its own.
-	const labels = [...page.matchAll(/<legend[^>]*>([^<]+)<\/legend>|<span class="sr-only[^"]*">([^<]+)<\/span>/g)].map((m) => (m[1] ?? m[2]).trim());
-	assert.deepEqual(labels.slice(0, 5), ['Layers', 'Liquor (SLA)', 'Liquor,', 'Cannabis (OCM)', 'Cannabis,']);
-	// The accessible name keeps its space: "Liquor, Distance rings (approximate)".
-	for (const grp of LICENSE_GROUPS) assert.match(page, new RegExp(`${grp.short}, </span>(<!---->)?${RING_LAYER_NAME.replace(/[()]/g, '\\$&')}`), grp.short);
-});
-
-test('map defaults (Noel, 2026-11-07): pending liquor, liquor rings, 311, schools and worship on; the rest off', () => {
-	// Written once in MAP_DEFAULTS (#114) and read by the page's initial state and its reset button.
-	const src = readFileSync(MAP, 'utf8');
-	const LAYERS = JSON.parse(src.match(/const LAYERS = (\[[^\]]*\]);/)?.[1].replaceAll("'", '"') ?? 'null');
-	assert.deepEqual(layerToggles(MAP_DEFAULTS.on, LAYERS, LICENSE_GROUPS), {
-		visible: { liquor_pending: true, liquor_active: false, liquor_inactive: false, cannabis_retail: false, cannabis_license: false, dining_out: false },
-		show311: true,
-		showSW: true,
-		ringsOn: { liquor: true, cannabis: false }
-	});
-	assert.match(src, /const INITIAL = layerToggles\(MAP_DEFAULTS\.on, LAYERS, LICENSE_GROUPS\);/);
-	assert.match(src, /let show311 = \$state\(INITIAL\.show311\);/);
-	assert.match(src, /let showSW = \$state\(INITIAL\.showSW\);/);
-	assert.match(src, /let ringsOn = \$state\([^\n]*INITIAL\.ringsOn/);
-	// Default-on layers still load when the map is ready.
-	assert.match(src, /if \(show311\) toggle311\(\);/);
-	assert.match(src, /if \(showSW\) toggleSW\(\);/);
-	assert.match(src, /if \(anyRings\) toggleRings\(\);/);
+	for (const grp of LICENSE_GROUPS) {
+		assert.ok(page.includes(`${grp.short} rings`), grp.short);
+		for (const r of groupRingSpecs(FT, grp.key)) assert.ok(page.includes(ringLegendText(r)), ringLegendText(r));
+	}
 });

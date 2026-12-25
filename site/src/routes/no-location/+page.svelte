@@ -23,7 +23,7 @@
 	const outside = $derived(groups((r) => r.why === 'outside'));
 </script>
 
-<svelte:head><title>Liquor licenses with no location — SLAM v2 prototype</title></svelte:head>
+<svelte:head><title>Liquor licenses with no location — SLAM</title></svelte:head>
 
 <h1>Liquor licenses with no location</h1>
 <p>

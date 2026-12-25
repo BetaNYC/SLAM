@@ -1,139 +1,550 @@
 <script>
-	// MapLibre GL JS on the City's own vector basemap (NYC OTI), with OpenFreeMap as the
-	// fallback: see #lib/basemap.js. Vite worker via setWorkerUrl, per
-	// https://openfreemap.org/quick_start/. Points and outline are this site's own static files.
+	// A district's map (#141, #142): a map that fills the window, in the same shape as the front page. Every
+	// layer has its own switch in Map options, the strip at the bottom has the totals and the key, and tapping
+	// anything opens a card. The link keeps the view, the layers, the dates and the open card.
+	// MapLibre GL JS 6.16 API used: Map, Marker, fitBounds, easeTo, setFilter, setLayoutProperty, setStyle,
+	// queryRenderedFeatures, GeoJSONSource.setData, CustomLayerInterface (https://maplibre.org/maplibre-gl-js/docs/API/).
 	import { onMount, tick } from 'svelte';
-	import { resolve, asset } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { replaceState } from '$app/navigation';
+	import TopBar from '#lib/TopBar.svelte';
+	import AddressSearch from '#lib/AddressSearch.svelte';
 	import MapPanel from '#lib/MapPanel.svelte';
+	import MonthBars from '#lib/MonthBars.svelte';
 	import NearMe from '#lib/NearMe.svelte';
 	import NearCard from '#lib/NearCard.svelte';
-	import { FINDING, canCount, countHere, drawYou, nearBox, nearSomeone, whereAmI } from '#lib/nearMe.js';
-	import { cachedLoader } from '#lib/addressSearch.js';
-	import { areas } from '#lib/cityMap.js';
-	import { parseHash, buildHash, loadPrefs, storePrefs, clearPrefs, layerToggles, prefsGate, MAP_DEFAULTS, EXTRA_KEYS, initialLayersOpen, NARROW_QUERY } from '#lib/mapState.js';
-	import { SOURCE_SHORT, SOURCE_COLOR, SOURCE_HOLLOW, SW_COLOR, C311_GROUPS, c311ColorExpr } from '#lib/format.js';
-	import { C311_MODES, STACK_CAP, STACK_STEP_PX, c311DotPaint, stackChips, pointSummaries, groupColorExpr, sizedRadiusExpr, chipView, stackDiscs, columnTop, c311DiscColorExpr, DISC_REBUILD_ZOOM } from '#lib/c311Display.js';
-	import { chooseBasemap, basemapNote, basemapSwitcher, carryOverlays, SWITCH_NOTE, FALLBACK_STYLE_URL } from '#lib/basemap.js';
-	import { ringSpecs, groupRingSpecs, ringFeatures, ringLegendText, ringLine, ringSharedNote, LICENSE_GROUPS, RING_COLOR, RING_SHARED_LINE, RING_COLOR_NOTE, RING_LAYER_NAME, RING_NOTE, RING_NO_LIQUOR_500, RING_LIST_NOTE } from '#lib/rings.js';
+	import ReportProblem from '#lib/ReportProblem.svelte';
+	import { cachedLoader, distanceM } from '#lib/addressSearch.js';
+	import { chooseBasemap, grayCityStyle, basemapSwitcher, basemapNote, carryOverlays, FALLBACK_STYLE_URL, LABEL_FONT } from '#lib/basemap.js';
+	import { c311DotPaint, chipView, groupColorExpr, pointSummaries, sizedRadiusExpr } from '#lib/c311Display.js';
+	import { PIN, areas, bounds, middle } from '#lib/cityMap.js';
+	import { columnLayer, columnsFrom, placeTags, tooTall } from '#lib/columns.js';
+	import { C311_GROUPS, SOURCE_COLOR, SOURCE_HOLLOW, SW_COLOR, c311Group, fmtStamp } from '#lib/format.js';
+	import { expiringSoon, nycToday, recordPoints } from '#lib/records.js';
+	import { KEYS, MAP_DEFAULTS, buildHash, clearPrefs, loadPrefs, parseHash, prefsGate, storePrefs, toggles } from '#lib/mapState.js';
+	import { dayName, monthName, monthsBetween, perMonth, unfinished } from '#lib/months.js';
+	import { AIM, FINDING, canCount, countHere, drawYou, nearBox, nearSomeone, whereAmI } from '#lib/nearMe.js';
+	import { LICENSE_GROUPS, RING_COLOR, RING_COLOR_NOTE, RING_LAYER_NAME, RING_LIST_NOTE, RING_NOTE, RING_NO_LIQUOR_500, RING_SHARED_LINE, groupRingSpecs, ringFeatures, ringLegendText, ringSharedNote, ringSpecs } from '#lib/rings.js';
 	import 'maplibre-gl/dist/maplibre-gl.css';
+	import '#lib/fullmap.css';
 
 	/** @type {{data: any}} */
 	let { data } = $props();
-
-	const HALO = '-halo';
-	/** The dark edge around each record dot: 5.8:1 on the City's park green, 5.9:1 on its water blue. */
-	const DOT_EDGE = '#1f2937';
-	const LAYERS = ['liquor_pending', 'liquor_active', 'liquor_inactive', 'cannabis_retail', 'cannabis_license', 'dining_out'];
-	/** How the map first opens, from the one list of defaults that "Reset to default" also uses (#114). */
-	const INITIAL = layerToggles(MAP_DEFAULTS.on, LAYERS, LICENSE_GROUPS);
-	/** @type {Record<string, boolean>} */
-	let visible = $state({ ...INITIAL.visible });
-	/** @type {Record<string, number>} */
-	let counts = $state({});
-	let status = $state('Loading map…');
-	// 311 complaints: ON by default (MAP_DEFAULTS), fetched when the map loads.
-	let show311 = $state(INITIAL.show311);
-	/** @type {'idle' | 'loading' | 'ready'} */
-	let state311 = 'idle';
-	/** How 311 complaints are drawn: stacked chips, sized circles or plain dots (#29, compare). */
-	let mode311 = $state(MAP_DEFAULTS.c311);
-	/** Label font for 311 counts; each basemap serves its own fonts. */
-	let labelFont = ['Source Sans Pro Bold'];
-	const STACK_LAYERS = Array.from({ length: STACK_CAP }, (_, i) => `c311-stack-${i}`);
-	/** Stacked chips on a tilted map (#132): one fill-extrusion layer of discs, and the total above a full column. */
-	const DISC_LAYERS = ['c311-discs', 'c311-col-label'];
-	/** @type {Record<string, string[]>} */
-	const MODE_LAYERS = {
-		dots: ['complaints_311'],
-		stacks: [...STACK_LAYERS, 'c311-stack-label', ...DISC_LAYERS],
-		sized: ['c311-sized', 'c311-sized-label']
-	};
-	/** Stacked chips lie flat, or stand up as 3D discs while the map is tilted (#lib/c311Display.js chipView). @type {'flat' | '3d'} */
-	let view311 = 'flat';
-	/** The zoom the discs on the map were built for (-1: none built). */
-	let discZoom = -1;
-	/** @type {any} The district's 311 complaints, kept to rebuild the discs when the zoom moves. */
-	let pts311 = null;
+	const m = $derived(data.manifest);
+	const c = $derived(data.district.counts);
+	const all = $derived(areas(m.districts));
+	const by = $derived(Object.fromEntries(all.map((a) => [a.slug, a])));
+	const me = $derived(by[data.slug]);
+	const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 	const EMPTY = { type: 'FeatureCollection', features: [] };
-	// Schools and houses of worship (#60): ON by default (MAP_DEFAULTS), fetched when the map loads.
-	let showSW = $state(INITIAL.showSW);
-	/** @type {'idle' | 'loading' | 'ready'} */
-	let stateSW = 'idle';
-	/** @type {Promise<any> | null} The district's schools-worship.geojson, fetched once for points and rings. */
-	let swData = null;
-	// Distance rings around schools and houses of worship (#111): one toggle per license group, each
-	// drawing only its own law's rings; liquor on and cannabis off by default (MAP_DEFAULTS), built when first on.
-	let ringsOn = $state(/** @type {{liquor: boolean, cannabis: boolean}} */ ({ ...INITIAL.ringsOn }));
-	const anyRings = $derived(ringsOn.liquor || ringsOn.cannabis);
-	/** @type {'idle' | 'loading' | 'ready'} */
-	let stateRings = 'idle';
-	/** What is drawn: the groups' rings, a shared ring once (#lib/rings.js). */
-	const RINGS = $derived(ringSpecs(data.ring_ft, ringsOn));
-	/** Each group's own legend, the same whichever toggles are on. */
-	const GROUP_RINGS = $derived(Object.fromEntries(LICENSE_GROUPS.map((g) => [g.key, groupRingSpecs(data.ring_ft, g.key)])));
-	const sharedNote = $derived(ringSharedNote(RINGS));
-	/** Record layers outside the license groups (Dining Out). */
-	const OTHER_LAYERS = LAYERS.filter((k) => !LICENSE_GROUPS.some((g) => g.layers.includes(k)));
-	const RING_LINE_LAYERS = ['rings-casing', 'rings-liquor', 'rings-cannabis', 'rings-label'];
-	let mapReady = false;
-	/** What the side panel shows (#75). @type {{aid?: string, kind: 'address' | 'c311' | 'c311point' | 'sw', props?: any} | null} */
-	let sel = $state(null);
-	/** The Layers box is an accordion; its open state is remembered (#77). */
-	let layersOpen = $state(MAP_DEFAULTS.open);
-	const KNOWN = [...LAYERS, ...EXTRA_KEYS];
+
+	/** The record layers: key, words in Map options, words in the key. Drawn last to first. */
+	const RECORDS = [
+		{ h: 'Liquor', rows: [['liquor_active', 'Active licenses', 'Liquor'], ['liquor_pending', 'Pending applications', 'Liquor, pending'], ['liquor_inactive', 'Past licenses', 'Liquor, past']] },
+		{ h: 'Cannabis', rows: [['cannabis_retail', 'Registered retail dealers', 'Cannabis shop'], ['cannabis_license', 'Licenses, issued or in process', 'Cannabis license']] },
+		{ h: 'Outdoor dining', rows: [['dining_out', 'Outdoor dining permits', 'Outdoor dining']] }
+	];
+	const RECORD_ROWS = RECORDS.flatMap((g) => g.rows);
+	/** Bottom to top on the map: outdoor dining over cannabis over liquor. */
+	const DRAW = ['liquor_inactive', 'liquor_pending', 'liquor_active', 'cannabis_license', 'cannabis_retail', 'dining_out'];
+	const PLACES = [['school', 'Schools (K-12)', 'School', 'schools'], ['worship', 'Houses of worship', 'House of worship', 'worship'], ['religious', 'Other religious property', 'Other religious', 'religious']];
+	/** The dark edge around each record dot: 5.8:1 on park green, 5.9:1 on water blue. */
+	const DOT_EDGE = '#1f2937';
+	const TILT = { pitch: 55, bearing: -20 };
+
+	/** Every switch in Map options. */
+	let on = $state(toggles(MAP_DEFAULTS.on));
+	let dots = $state(MAP_DEFAULTS.c311);
+	const months = $derived(monthsBetween(m.complaints_311.start, m.complaints_311.through));
+	const part = $derived(unfinished(m.complaints_311.through));
+	let from = $state(0);
+	let to = $state(1e6);
+	const end = $derived(Math.min(to, months.length - 1));
+	const span = $derived(from === end ? monthName(months[from]) : `${monthName(months[from])} to ${monthName(months[end])}`);
+
+	/** @type {any[]} */
+	let calls = $state.raw([]);
+	/** @type {any} */
+	let places = $state.raw(EMPTY);
+	/** How many of each record have a spot on the map. @type {Record<string, number>} */
+	let mapped = $state({});
+	/** Active liquor licenses that come up for renewal in the next six months. */
+	let expiring = $state(0);
+	let loaded = $state(false);
+	const inDates = $derived(calls.filter((f) => f.properties.d.slice(0, 7) >= months[from] && f.properties.d.slice(0, 7) <= months[end]));
+	const shown = $derived(inDates.filter((f) => on[c311Group(f.properties.t).key]));
+	const kinds = $derived(Object.fromEntries(C311_GROUPS.map((g) => [g.key, inDates.filter((f) => c311Group(f.properties.t) === g).length])));
+	const bars = $derived(perMonth(months, calls.filter((f) => on[c311Group(f.properties.t).key])));
+	/** Records the State lists here with no usable spot. */
+	const unmapped = $derived(loaded ? c.liquor_active - (mapped.liquor_active ?? 0) + c.liquor_pending - (mapped.liquor_pending ?? 0) : 0);
+	const ringsOn = $derived({ liquor: on.rings_liquor, cannabis: on.rings_cannabis });
+	const sharedNote = $derived(ringSharedNote(ringSpecs(data.ring_ft, ringsOn)));
+
+	let mounted = $state(false);
+	let panelOpen = $state(true);
+	let searchOpen = $state(false);
+	let sheet = $state(false);
+	let keyOpen = $state(true);
+	let status = $state('Loading map…');
+	let failed = $state(false);
+	let basemapLine = $state('');
+	let up = $state(false);
+	let whole = $state(false);
+	/** The map is too short to show the tallest column. */
+	let tall = $state(false);
+	/** @type {import('#lib/columns.js').Tag[]} */
+	let tags = $state.raw([]);
+	const searchIn = $derived(!mounted ? '' : panelOpen && !sheet ? 'panel' : searchOpen && !panelOpen ? 'map' : '');
 	/** Layers from a link are shown, not saved, until the person changes something (#118). */
 	let gate = prefsGate(null);
 
-	/** Layer keys that are on, for the URL and saved preferences. */
-	function onKeys() {
-		return [...LAYERS.filter((k) => visible[k]), ...(show311 ? ['c311'] : []), ...(showSW ? ['sw'] : []), ...LICENSE_GROUPS.filter((g) => ringsOn[g.key]).map((g) => g.ringKey)];
-	}
-
-	/** Put the view, layers, 311 style and selection in the URL hash, and save layer choices (#75). */
-	function writeState() {
-		if (!mapReady || !map) return;
-		const c = map.getCenter();
-		const on = onKeys();
-		// After Near me, a link never says the map is close to that person (#156).
-		const view = nearSomeone(c.lng, c.lat) ? null : { z: map.getZoom(), lat: c.lat, lon: c.lng, pitch: map.getPitch(), bearing: map.getBearing() };
-		const hash = buildHash({ view, on, c311: mode311, sel: sel?.aid ?? null });
-		if (window.location.hash.slice(1) !== hash) replaceState(`${window.location.pathname}${window.location.search}#${hash}`, {});
-		if (gate.open) storePrefs(window.localStorage, { on, c311: mode311, open: layersOpen });
-	}
-
-	/**
-	 * Show something in the side panel and ring it on the map.
-	 * @param {{aid?: string, kind: 'address' | 'c311' | 'c311point' | 'sw', props?: any} | null} next
-	 * @param {number[]} [coords]
-	 */
-	async function select(next, coords) {
-		sel = next;
-		const src = map?.getSource('selected');
-		if (src) src.setData({ type: 'FeatureCollection', features: next && coords ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: coords }, properties: {} }] : [] });
-		await tick();
-		map?.resize();
-		writeState();
-	}
-
-	/** This site's own files, each fetched once: the map and Near me share them. */
-	const load = cachedLoader((path) => fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
-	/** District names as the front page says them, "Brooklyn CD 9". */
-	const names = $derived(Object.fromEntries(areas(data.manifest.districts).map((a) => [a.slug, a.name])));
-	/** Counts the taps on Near me: only the last one may answer. */
-	let ask = 0;
-	let nearSay = $state('');
+	/** What the card shows. @typedef {{kind: 'record' | 'address' | 'c311' | 'c311point' | 'sw' | 'area', aid?: string, props?: any, at?: [number, number]}} Sel */
+	/** @type {Sel | null} */
+	let sel = $state.raw(null);
 	/** Where someone is, and what is around them. In this page's memory only.
 	 * @type {{here: import('#lib/nearMe.js').Here, rows: import('#lib/nearMe.js').NearRow[]} | null} */
 	let near = $state.raw(null);
+	let nearSay = $state('');
+	/** Counts the taps on Near me: only the last one may answer. */
+	let ask = 0;
 	/** @type {{focus: () => void} | undefined} */
 	let nearCard = $state();
-	/** @type {{remove: () => void} | null} */
-	let you = null;
+	/** @type {{open: () => void} | undefined} */
+	let report = $state();
+
+	/** @type {HTMLElement} */ let container;
+	/** @type {HTMLElement | undefined} */ let panel = $state();
+	/** @type {HTMLElement | undefined} */ let card = $state();
+	/** @type {HTMLElement | undefined} */ let findButton = $state();
+	/** @type {HTMLElement | undefined} */ let openButton = $state();
+	/** @type {any} */ let map;
+	/** @type {any} */ let ml;
+	/** @type {{remove: () => void} | null} */ let you = null;
+	/** @type {ReturnType<typeof columnLayer> | null} */ let columns = null;
+	/** @type {import('#lib/columns.js').Column[]} */ let tallest = [];
+	/** The features the columns were last built from. @type {any[] | null} */ let built = null;
+	/** How squeezed the columns are, 0 to 1, and when that was last worked out. */
+	let squeeze = 0, squeezed = 0;
+	/** @type {string[]} */ let base = [];
+	/** What to focus again when the card closes. @type {Element | null} */ let cameFrom = null;
+	let ready = false;
+	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	const load = cachedLoader((path) => fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status} for ${path}`)))));
+
+	onMount(() => {
+		let gone = false;
+		const small = matchMedia('(max-width: 767px)');
+		const resized = () => (sheet = small.matches);
+		resized();
+		small.addEventListener('change', resized);
+		panelOpen = matchMedia('(min-width: 768px) and (min-height: 600px)').matches;
+		mounted = true;
+		// The link first, then saved choices, then the defaults (#75).
+		const link = parseHash(location.hash);
+		const saved = loadPrefs(localStorage);
+		gate = prefsGate(link.on);
+		on = withPlaces(toggles(link.on ?? saved?.on ?? MAP_DEFAULTS.on));
+		dots = link.c311 ?? saved?.c311 ?? MAP_DEFAULTS.c311;
+		const month = (/** @type {string | null} */ k, /** @type {number} */ none) => (k && months.includes(k) ? months.indexOf(k) : none);
+		from = month(link.from, 0);
+		to = month(link.to, months.length - 1);
+		if (from > to) [from, to] = [0, months.length - 1];
+		const failing = (/** @type {any} */ err) => {
+			console.warn('SLAM map error:', err);
+			failed = true;
+			status = 'The map has not loaded. The List tab has the same places as text.';
+		};
+		const slow = setTimeout(() => !ready && failing('slow'), 20_000);
+		draw(link, () => gone).catch(failing);
+		return () => {
+			gone = true;
+			ask++;
+			clearTimeout(slow);
+			small.removeEventListener('change', resized);
+			map?.remove();
+		};
+	});
+
+	/** A ring needs its schools and houses of worship. An older link can ask for the rings alone. @param {Record<string, boolean>} t */
+	const withPlaces = (t) => ((t.rings_liquor || t.rings_cannabis) && !t.school && !t.worship ? { ...t, school: true, worship: true } : t);
+
+	/** @param {import('#lib/mapState.js').MapState} link @param {() => boolean} gone */
+	async function draw(link, gone) {
+		const [lib, { default: workerUrl }, outline, list, c311, sw, basemap] = await Promise.all([
+			import('maplibre-gl'),
+			import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
+			// This district's own outline: all 71 together are 3.8 MB (#92).
+			load(`data/lookup/outline-${data.slug}.json`),
+			// list.json, not points.geojson: a license's card shows its type and dates (#134).
+			load(`data/${data.slug}/list.json`),
+			load(`data/${data.slug}/points-311.geojson`),
+			load(`data/${data.slug}/schools-worship.geojson`),
+			chooseBasemap()
+		]);
+		if (gone()) return;
+		ml = lib;
+		ml.setWorkerUrl(workerUrl);
+		const records = recordPoints(list);
+		mapped = Object.fromEntries(DRAW.map((k) => [k, records.features.filter((f) => f.properties.source === k).length]));
+		expiring = expiringSoon(list.liquor_active ?? [], nycToday());
+		calls = c311.features;
+		places = sw;
+		loaded = true;
+		await tick();
+		if (gone()) return;
+		basemapLine = basemapNote(basemap.kind);
+		const box = bounds([outline.geometry]);
+		map = new ml.Map({ container, style: basemap.kind === 'city' ? grayCityStyle(basemap.style) : basemap.style, bounds: box, fitBoundsOptions: { padding: room() }, minZoom: 9, attributionControl: false });
+		map.addControl(new ml.AttributionControl({ customAttribution: [], compact: false }), 'bottom-left');
+		base = typeof basemap.style === 'object' ? Object.keys(basemap.style.sources) : [];
+		// The City basemap can fail after start-up: swap once to OpenFreeMap, keeping our layers (#lib/basemap.js).
+		const switcher = basemapSwitcher(basemap.kind, () => {
+			map.setStyle(FALLBACK_STYLE_URL, { diff: false, transformStyle: carryOverlays(base, LABEL_FONT.fallback) });
+			// The columns are our own layer, which a style cannot carry over.
+			map.on('styledata', () => ready && map.getSource('c311') && !map.getLayer('columns') && addColumns());
+			basemapLine = basemapNote('fallback');
+		});
+		map.on('error', (/** @type {any} */ e) => {
+			console.warn('SLAM map error:', e?.error?.message ?? e);
+			switcher.handle(e);
+		});
+		map.on('load', () => {
+			if (!base.length) base = Object.keys(map.getStyle().sources);
+			addLayers(outline, records, LABEL_FONT[basemap.kind]);
+			ready = true;
+			const at = searched();
+			if (at) new ml.Marker({ color: PIN }).setLngLat(at).addTo(map);
+			if (link.view) map.jumpTo({ center: [link.view.lon, link.view.lat], zoom: link.view.z, pitch: link.view.pitch ?? 0, bearing: link.view.bearing ?? 0 });
+			else if (at) map.jumpTo({ center: at, zoom: 17 });
+			whole = link.whole;
+			squeeze = whole ? 1 : 0;
+			paint();
+			stand();
+			reopen(link, records);
+			map.on('moveend', writeState);
+			map.on('pitch', stand);
+			map.on('resize', stand);
+			map.on('render', placeNumbers);
+			map.on('click', tapped);
+			map.on('mousemove', (/** @type {any} */ e) => (map.getCanvas().style.cursor = under(e.point, 4) ? 'pointer' : ''));
+			writeState();
+			if (near) drawNear();
+			failed = false;
+			status = 'Map loaded. Tap anything on it to see its details.';
+			neighbors();
+		});
+	}
+
+	/** ?lon=&lat=, from an address search on another page (#59). @returns {[number, number] | null} */
+	function searched() {
+		const q = new URLSearchParams(location.search);
+		const at = /** @type {[number, number]} */ ([Number(q.get('lon')), Number(q.get('lat'))]);
+		return q.has('lon') && q.has('lat') && at.every(Number.isFinite) && Math.abs(at[0] + 74) < 1 && Math.abs(at[1] - 40.7) < 1 ? at : null;
+	}
+
+	/** The card a link was made with. @param {import('#lib/mapState.js').MapState} link @param {any} records */
+	function reopen(link, records) {
+		if (link.sel) {
+			const f = records.features.find((/** @type {any} */ x) => x.properties.aid === link.sel) ?? calls.find((x) => x.properties.aid === link.sel);
+			select({ kind: 'address', aid: link.sel, at: f?.geometry.coordinates }, false);
+		} else if (link.pick) {
+			const { kind, lon, lat } = link.pick;
+			const list = kind === 'sw' ? places.features : pointSummaries({ features: shown }).features;
+			const f = list.find((/** @type {any} */ x) => distanceM(lon, lat, x.geometry.coordinates[0], x.geometry.coordinates[1]) < 1);
+			if (f) select({ kind: kind === 'sw' ? 'sw' : 'c311point', props: f.properties, at: f.geometry.coordinates }, false);
+		}
+	}
+
+	/** @param {any} outline @param {any} records @param {string[]} font */
+	function addLayers(outline, records, font) {
+		const under = map.getStyle().layers.find((/** @type {any} */ l) => l.type === 'symbol')?.id;
+		map.addSource('others', { type: 'geojson', data: EMPTY });
+		map.addLayer({ id: 'others', type: 'fill', source: 'others', paint: { 'fill-color': '#2359a8', 'fill-opacity': 0.22 } }, under);
+		map.addLayer({ id: 'others-line', type: 'line', source: 'others', paint: { 'line-color': '#fff', 'line-width': 1.6 } }, under);
+		map.addSource('others-at', { type: 'geojson', data: EMPTY });
+		map.addLayer({ id: 'others-name', type: 'symbol', source: 'others-at', layout: { 'text-field': ['get', 't'], 'text-font': font, 'text-size': 13 }, paint: { 'text-color': DOT_EDGE, 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+		map.addSource('district', { type: 'geojson', data: outline });
+		map.addLayer({ id: 'district-casing', type: 'line', source: 'district', paint: { 'line-color': '#fff', 'line-width': 6, 'line-opacity': 0.85 } });
+		map.addLayer({ id: 'district-line', type: 'line', source: 'district', paint: { 'line-color': '#2359a8', 'line-width': 3 } });
+		// Distance rings (#lib/rings.js): liquor solid navy, cannabis dashed green; a shared ring has both.
+		map.addSource('rings', { type: 'geojson', data: EMPTY });
+		map.addLayer({ id: 'rings-casing', type: 'line', source: 'rings', paint: { 'line-color': '#fff', 'line-width': 4, 'line-opacity': 0.8 } });
+		map.addLayer({ id: 'rings-liquor', type: 'line', source: 'rings', filter: ['==', ['get', 'liq'], true], paint: { 'line-color': RING_COLOR.liquor, 'line-width': 2 } });
+		map.addLayer({ id: 'rings-cannabis', type: 'line', source: 'rings', filter: ['==', ['get', 'can'], true], paint: { 'line-color': RING_COLOR.cannabis, 'line-width': 2, 'line-dasharray': [3, 2] } });
+		map.addLayer({ id: 'rings-label', type: 'symbol', source: 'rings', minzoom: 16, layout: { 'symbol-placement': 'line', 'symbol-spacing': 600, 'text-field': ['get', 'text'], 'text-font': font, 'text-size': 11, 'text-keep-upright': true }, paint: { 'text-color': '#1f2937', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+		// 311 complaints on a flat map: a circle for each spot, sized by count, or a dot each.
+		map.addSource('c311', { type: 'geojson', data: EMPTY });
+		map.addSource('c311-each', { type: 'geojson', data: EMPTY });
+		map.addLayer({ id: 'c311-each', type: 'circle', source: 'c311-each', paint: c311DotPaint() });
+		map.addLayer({ id: 'c311', type: 'circle', source: 'c311', paint: { 'circle-radius': sizedRadiusExpr(), 'circle-color': groupColorExpr(), 'circle-opacity': 0.8, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+		map.addLayer({ id: 'c311-n', type: 'symbol', source: 'c311', filter: ['>=', ['get', 'n'], 10], layout: { 'text-field': ['to-string', ['get', 'n']], 'text-font': font, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff', 'text-halo-color': '#1f2937', 'text-halo-width': 1.2 } });
+		map.addSource('sw', { type: 'geojson', data: places });
+		map.addLayer({ id: 'sw', type: 'circle', source: 'sw', paint: { 'circle-radius': 6, 'circle-color': ['match', ['get', 'k'], 'school', SW_COLOR.school, 'worship', SW_COLOR.worship, SW_COLOR.religious], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+		// Each record is a dot with a white edge over a dark one, so it stands out on park, water and land. A
+		// pending application is an open circle: a shape cue as well as color (format.js SOURCE_HOLLOW).
+		const open = ['in', ['get', 'source'], ['literal', SOURCE_HOLLOW]];
+		const color = ['match', ['get', 'source'], ...DRAW.flatMap((k) => [k, SOURCE_COLOR[k]]), DOT_EDGE];
+		map.addSource('records', { type: 'geojson', data: records });
+		map.addLayer({ id: 'records-edge', type: 'circle', source: 'records', paint: { 'circle-radius': 7.5, 'circle-color': DOT_EDGE } });
+		map.addLayer({ id: 'records', type: 'circle', source: 'records', layout: { 'circle-sort-key': ['index-of', ['get', 'source'], ['literal', DRAW]] }, paint: { 'circle-radius': ['case', open, 4, 5], 'circle-color': ['case', open, '#fff', color], 'circle-stroke-color': ['case', open, color, '#fff'], 'circle-stroke-width': ['case', open, 2.5, 1.5] } });
+		map.addSource('picked', { type: 'geojson', data: EMPTY });
+		map.addLayer({ id: 'picked', type: 'circle', source: 'picked', paint: { 'circle-radius': 12, 'circle-opacity': 0, 'circle-stroke-color': DOT_EDGE, 'circle-stroke-width': 4 } });
+		addColumns();
+	}
+
+	function addColumns() {
+		columns = columnLayer(ml.MercatorCoordinate, 'columns', () => {
+			const now = performance.now(), step = Math.min(50, now - squeezed) / 600, goal = whole ? 1 : 0;
+			squeezed = now;
+			if (squeeze !== goal) {
+				squeeze = calm() ? goal : whole ? Math.min(1, squeeze + step) : Math.max(0, squeeze - step);
+				map.triggerRepaint();
+			}
+			return squeeze;
+		});
+		built = null;
+		map.addLayer(columns);
+		stand();
+	}
+
+	/** The districts around this one, for their names and a way there. The simple shapes the front page uses. */
+	async function neighbors() {
+		const geo = await load('city-shapes.json').catch(() => null);
+		if (!geo || !map?.getSource('others')) return;
+		const rest = geo.features.filter((/** @type {any} */ f) => f.properties.slug !== data.slug);
+		map.getSource('others').setData({ type: 'FeatureCollection', features: rest });
+		map.getSource('others-at').setData({ type: 'FeatureCollection', features: rest.map((/** @type {any} */ f) => ({ type: 'Feature', properties: { t: by[f.properties.slug]?.name ?? '' }, geometry: { type: 'Point', coordinates: middle(f.geometry) } })) });
+	}
+
+	/** Put every switch and the dates on the map. */
+	function paint() {
+		if (!ready) return;
+		const has = (/** @type {string} */ key, /** @type {readonly string[]} */ list) => ['in', ['get', key], ['literal', list.filter((k) => on[k])]];
+		map.setFilter('records', has('source', DRAW));
+		map.setFilter('records-edge', has('source', DRAW));
+		map.setFilter('sw', has('k', PLACES.map((p) => p[0])));
+		map.getSource('c311').setData(pointSummaries({ features: shown }));
+		map.getSource('c311-each').setData(dots === 'dots' ? { ...EMPTY, features: shown } : EMPTY);
+		drawRings();
+		stand();
+	}
+
+	/** The rings of the places that are on; for one school or house of worship that is open, just its own. */
+	function drawRings() {
+		if (!ready) return;
+		const one = sel?.kind === 'sw' && sel.at;
+		const features = one ? [{ geometry: { type: 'Point', coordinates: sel?.at }, properties: sel?.props }] : places.features.filter((/** @type {any} */ f) => on[f.properties.k]);
+		map.getSource('rings').setData(ringFeatures({ features }, ringSpecs(data.ring_ft, one && !ringsOn.liquor && !ringsOn.cannabis ? undefined : ringsOn)));
+	}
+
+	/** Circles on a flat map, columns on a tilted one. */
+	function stand() {
+		if (!ready || !columns) return;
+		up = chipView(map.getPitch(), up ? '3d' : 'flat') === '3d';
+		if (up && built !== shown) {
+			built = shown;
+			const list = columnsFrom({ features: shown });
+			columns.set(list);
+			tallest = list.filter((x) => x.n > 50).sort((x, y) => y.n - x.n).slice(0, 60);
+		}
+		tall = up && tooTall(columns.most, container.clientHeight);
+		const show = (/** @type {string} */ id, /** @type {boolean} */ yes) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', yes ? 'visible' : 'none');
+		show('columns', up);
+		show('c311', !up && dots !== 'dots');
+		show('c311-n', !up && dots !== 'dots');
+		show('c311-each', !up && dots === 'dots');
+		if (!up && tags.length) tags = [];
+	}
+
+	/** The numbers on the tallest columns follow the map. */
+	function placeNumbers() {
+		if (!up || !columns) return;
+		const at = container.getBoundingClientRect();
+		const off = [...document.querySelectorAll('.topbar, .tools, .stage .float, .stage .card, .stage .open, #tower')].map((e) => {
+			const r = e.getBoundingClientRect();
+			return { left: r.left - at.left, right: r.right - at.left, top: r.top - at.top, bottom: r.bottom - at.top };
+		});
+		const next = placeTags(tallest, columns.ends, { w: at.width, h: at.height }, off);
+		if (next.length || tags.length) tags = next;
+	}
+
+	/** Room around what the map shows, for whatever floats over it now. */
+	function room() {
+		if (!sheet) return { top: 110, left: 70, right: 30, bottom: 40 };
+		const edge = parseFloat(getComputedStyle(container).getPropertyValue('--r')) || 0; // what Safari's own buttons cover
+		return { top: 24, left: 20, right: 24 + edge, bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.6) };
+	}
+
+	/** Put the view, layers, dates and open card in the link, and save the layer choices (#75). */
+	function writeState() {
+		if (!ready) return;
+		const { lng, lat } = map.getCenter();
+		const list = KEYS.filter((k) => on[k]);
+		const at = sel && !sel.aid && sel.at;
+		const hash = buildHash({
+			// After Near me, a link never says the map is close to that person (#156).
+			view: nearSomeone(lng, lat) ? null : { z: map.getZoom(), lat, lon: lng, pitch: map.getPitch(), bearing: map.getBearing() },
+			whole: up && whole,
+			on: list,
+			c311: dots === 'dots' ? dots : null,
+			from: from ? months[from] : null,
+			to: end < months.length - 1 ? months[end] : null,
+			sel: sel?.aid ?? null,
+			pick: at && sel?.kind !== 'area' && !nearSomeone(at[0], at[1]) ? { kind: sel?.kind === 'sw' ? 'sw' : 'c311', lon: at[0], lat: at[1] } : null
+		});
+		if (location.hash.slice(1) !== hash) replaceState(`${location.pathname}${location.search}#${hash}`, {});
+		if (gate.open) storePrefs(localStorage, { on: list, c311: dots });
+	}
+
+	/** Something in Map options changed. */
+	async function changed() {
+		gate.touch();
+		await tick();
+		paint();
+		writeState();
+	}
+
+	/** Rings need their places, and places take their rings along. @param {string} k */
+	function flip(k) {
+		status = '';
+		if (k.startsWith('rings_') && on[k] && !on.school && !on.worship) {
+			on.school = on.worship = true;
+			status = 'Schools and houses of worship are on now too.';
+		} else if ((k === 'school' || k === 'worship') && !on.school && !on.worship && (on.rings_liquor || on.rings_cannabis)) {
+			on.rings_liquor = on.rings_cannabis = false;
+			status = 'The distance rings are off now too.';
+		}
+		changed();
+	}
+
+	/** @param {number} a @param {number} b */
+	function pickMonths(a, b) {
+		[from, to] = a <= b ? [a, b] : [b, a];
+		changed();
+	}
+
+	/** "Reset to default" (#114): layers, 311 style and dates as the map first opens. The view stays. */
+	async function reset() {
+		on = toggles(MAP_DEFAULTS.on);
+		dots = MAP_DEFAULTS.c311;
+		[from, to] = [0, months.length - 1];
+		await changed();
+		clearPrefs(localStorage);
+		status = '';
+		await tick();
+		status = 'Map options are back to how the map first opens.';
+	}
+
+	function setTilt() {
+		const flat = map.getPitch() < 10;
+		map.easeTo({ pitch: flat ? TILT.pitch : 0, bearing: flat ? TILT.bearing : 0, duration: calm() ? 0 : 900 });
+		status = flat ? '3D: 311 complaints stand up in columns, one disk for each complaint.' : 'The map is flat: 311 complaints are circles.';
+	}
+
+	/** "See whole tower": squeeze every disk alike until the tallest column fits, and bring it on screen. */
+	function setWhole() {
+		whole = !whole;
+		squeezed = performance.now();
+		map.triggerRepaint();
+		const top = tallest[0];
+		if (whole && top) {
+			const h = container.clientHeight;
+			map.easeTo({ center: [top.lon, top.lat], offset: [0, Math.min(h * 0.25, h / 2 - 80)], duration: calm() ? 0 : 600 });
+			status = `The tallest column is ${fmt(top.n)} complaints at ${top.s || 'one spot'}.`;
+		} else writeState();
+	}
+
+	/** What is under a point on the map: records first, then places, then 311, then another district.
+	 * @param {{x: number, y: number}} p @param {number} slop @returns {Sel | null} */
+	function under(p, slop) {
+		/** @param {string} id */
+		const closest = (id) => {
+			if (map.getLayoutProperty(id, 'visibility') === 'none') return null;
+			const d = (/** @type {any} */ f) => {
+				const q = map.project(f.geometry.coordinates);
+				return Math.hypot(q.x - p.x, q.y - p.y);
+			};
+			const list = map.queryRenderedFeatures([[p.x - slop, p.y - slop], [p.x + slop, p.y + slop]], { layers: [id] });
+			return list.sort((/** @type {any} */ a, /** @type {any} */ b) => d(a) - d(b))[0] ?? null;
+		};
+		const r = closest('records');
+		if (r) return { kind: 'record', aid: r.properties.aid || undefined, props: r.properties, at: r.geometry.coordinates };
+		const s = closest('sw');
+		if (s) return { kind: 'sw', props: s.properties, at: s.geometry.coordinates };
+		const col = up ? columns?.hit(p.x, p.y, slop) : null;
+		if (col) return spot(col);
+		const n = closest('c311') ?? null;
+		if (n) return { kind: 'c311point', aid: n.properties.aid || undefined, props: n.properties, at: n.geometry.coordinates };
+		const e = closest('c311-each');
+		if (e) return { kind: 'c311', aid: e.properties.aid || undefined, props: e.properties, at: e.geometry.coordinates };
+		const o = map.queryRenderedFeatures(p, { layers: ['others'] })[0];
+		return o ? { kind: 'area', props: { slug: o.properties.slug } } : null;
+	}
+
+	/** A column's spot, with its complaints added up. @param {import('#lib/columns.js').Column} col @returns {Sel} */
+	function spot(col) {
+		const here = shown.filter((f) => f.geometry && distanceM(col.lon, col.lat, f.geometry.coordinates[0], f.geometry.coordinates[1]) < 0.2);
+		const f = pointSummaries({ features: here }).features[0];
+		return { kind: 'c311point', aid: f?.properties.aid || undefined, props: f?.properties, at: [col.lon, col.lat] };
+	}
+
+	/** @param {any} e */
+	function tapped(e) {
+		const finger = e.originalEvent?.pointerType === 'touch' || matchMedia('(pointer: coarse)').matches;
+		const hit = under(e.point, finger ? 14 : 5);
+		if (hit) select(hit);
+		else if (sel) select(null);
+	}
+
+	/** Show something in the card and ring it on the map. @param {Sel | null} next @param {boolean} [move] */
+	async function select(next, move = true) {
+		if (next && !sel && !near) cameFrom = document.activeElement;
+		sel = next;
+		if (next) {
+			searchOpen = false; // the card takes its place
+			if (sheet) panelOpen = false;
+		}
+		if (ready) {
+			map.getSource('picked').setData(next?.at ? { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: next.at } } : EMPTY);
+			drawRings();
+		}
+		await tick();
+		if (ready) map.resize();
+		if (move && next?.at && ready && card) {
+			// Only as far as needed: a card must not cover what it is about.
+			const q = map.project(next.at), at = container.getBoundingClientRect(), box = card.getBoundingClientRect();
+			const x = q.x + at.left, y = q.y + at.top;
+			if (x > box.left - 16 && x < box.right + 16 && y > box.top - 16 && y < box.bottom + 16) {
+				const above = box.top - at.top;
+				map.easeTo({ center: next.at, offset: sheet || above > 180 ? [0, above / 2 - at.height / 2] : [(box.left - at.left) / 2 - at.width / 2, 0], duration: calm() ? 0 : 400 });
+			}
+		}
+		writeState();
+	}
+
+	/** Close the card. If it was opened from the Near me card, that card is back. */
+	async function closeCard() {
+		await select(null);
+		if (near) nearCard?.focus();
+		else goBack();
+	}
+	function goBack() {
+		const back = /** @type {HTMLElement | null} */ (cameFrom);
+		(back?.isConnected && back !== document.body && back.offsetParent ? back : (container.querySelector('canvas') ?? openButton))?.focus({ preventScroll: true });
+	}
 
 	/** Near me (#156): find someone once and count what is around them, in this district only. */
 	async function findMe() {
 		const n = ++ask;
+		const box = async () => {
+			if (!panelOpen) searchOpen = true; // the words and the search box, side by side
+			await tick();
+			document.getElementById('near-me')?.focus({ preventScroll: true });
+		};
+		if (near || sel) await closeNear(false);
+		if (n !== ask) return;
+		await box();
 		nearSay = FINDING;
 		try {
 			const here = await whereAmI(load);
@@ -141,13 +552,14 @@
 			if (n !== ask) return;
 			nearSay = '';
 			near = { here, rows };
-			if (sel) await select(null);
+			searchOpen = false;
+			if (sheet) panelOpen = false;
 			await drawNear();
 			nearCard?.focus();
 		} catch (err) {
 			if (n !== ask) return;
-			if (near) await closeNear();
 			writeState(); // they may have been found, just not in the city
+			await box();
 			nearSay = /** @type {Error} */ (err).message;
 		}
 	}
@@ -157,767 +569,333 @@
 		you?.remove();
 		you = null;
 		await tick();
-		if (swapping) await swapping;
-		if (!mapReady || !near) return; // the map's load handler calls this again
+		if (!ready || !near) return; // the map's load handler calls this again
 		map.resize();
 		writeState(); // the link may already say the map is here
 		if (near.here.slug !== data.slug) return;
-		you = drawYou(map, Marker, near.here, `${LAYERS[0]}${HALO}`);
-		map.fitBounds(nearBox(near.here), { padding: 24, maxZoom: 17, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700 });
+		you = drawYou(map, ml.Marker, near.here, 'records-edge');
+		map.fitBounds(nearBox(near.here), { padding: room(), maxZoom: 17, duration: calm() ? 0 : 700 });
 	}
 
-	async function closeNear() {
-		ask++;
+	/** @param {boolean} [focus] */
+	async function closeNear(focus = true) {
+		if (focus) ask++;
 		near = null;
 		you?.remove();
 		you = null;
+		if (sel) await select(null);
+		await tick();
+		if (focus) (document.getElementById('near-me') ?? document.querySelector('.tools .aim') ?? openButton)?.focus();
+	}
+
+	/** @param {boolean} yes */
+	async function setPanel(yes) {
+		panelOpen = yes;
+		if (yes && sheet && (sel || near)) await closeNear(false);
 		await tick();
 		map?.resize();
-		document.getElementById('near-me')?.focus();
+		(yes ? panel : openButton)?.focus({ preventScroll: true });
 	}
-
-	/** Close the side panel; if it was opened from the Near me card, that card is back. */
-	async function closePanel() {
-		await select(null);
-		nearCard?.focus();
-	}
-
-	// Set while the map swaps from the City basemap to OpenFreeMap (at most once per page view).
-	/** @type {Promise<void> | null} */
-	let swapping = null;
-	/** @type {any} */
-	let Popup;
-	/** @type {any} */
-	let Marker;
-	/** @type {any} */
-	let map;
-	/** @type {HTMLDivElement} */
-	let container;
-
-	onMount(() => {
-		let cancelled = false;
-		// Restore layers and the 311 style: URL hash first, then saved choices, then defaults (#75).
-		const hs = parseHash(window.location.hash, KNOWN);
-		const prefs = loadPrefs(window.localStorage, KNOWN);
-		gate = prefsGate(hs.on);
-		const on = hs.on ?? prefs?.on;
-		if (on) setToggles(on);
-		mode311 = hs.c311 ?? prefs?.c311 ?? mode311;
-		layersOpen = initialLayersOpen(prefs, window.matchMedia?.(NARROW_QUERY).matches ?? false);
-		(async () => {
-			const [{ Map, NavigationControl, setWorkerUrl, Popup: P, Marker: Pin }, { default: workerUrl }] = await Promise.all([
-				import('maplibre-gl'),
-				import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url')
-			]);
-			if (cancelled) return;
-			setWorkerUrl(workerUrl);
-			Popup = P;
-			Marker = Pin;
-			const [outline, points, basemap] = await Promise.all([
-				// This district's own outline: all 71 together are 3.8 MB (#92).
-				load(`data/lookup/outline-${data.slug}.json`),
-				load(`data/${data.slug}/points.geojson`),
-				chooseBasemap()
-			]);
-			if (cancelled) return;
-			if (basemap.kind === 'fallback') console.warn('SLAM: City basemap unavailable, using OpenFreeMap:', basemap.reason);
-			/** @type {ReturnType<typeof basemapSwitcher>} */
-			let switcher;
-			const note = () => basemapNote(switcher?.switched ? 'fallback' : basemap.kind);
-			if (basemap.kind === 'fallback') labelFont = ['Noto Sans Bold'];
-			for (const k of LAYERS) counts[k] = points.features.filter((/** @type {any} */ f) => f.properties.source === k).length;
-			const mine = /** @type {any} */ ({ type: 'FeatureCollection', features: [outline] });
-
-			map = new Map({
-				container,
-				style: basemap.style,
-				center: [-73.98, 40.71],
-				zoom: 13
-			});
-			// visualizePitch: the compass tilts with the map, and selecting it lays the map flat and faces north again (#132).
-			map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
-			// The City can fail after start-up (tiles, sprite, style). On its first error, swap once to
-			// OpenFreeMap, carrying our overlay sources and layers over (MapLibre's setStyle
-			// transformStyle). Layer click handlers are bound by layer id on the map, so they keep working.
-			switcher = basemapSwitcher(basemap.kind, () => {
-				console.warn('SLAM: City basemap failed after load, switching to OpenFreeMap.');
-				status = SWITCH_NOTE;
-				labelFont = ['Noto Sans Bold'];
-				swapping = new Promise((done) => {
-					const onStyle = () => {
-						if (map.getSource('esri')) return; // the City style's own style.load
-						map.off('style.load', onStyle);
-						reapplyVisibility();
-						swapping = null;
-						done();
-					};
-					map.on('style.load', onStyle);
-				});
-				map.setStyle(FALLBACK_STYLE_URL, { diff: false, transformStyle: carryOverlays(Object.keys(basemap.style.sources)) });
-			});
-			// Errors go to the console, not the live region; the switch announces itself once.
-			map.on('error', (/** @type {any} */ e) => {
-				console.warn('SLAM map error:', e?.error?.message ?? e);
-				switcher.handle(e);
-			});
-			map.on('load', () => {
-				map.addSource('district', { type: 'geojson', data: mine });
-				// A white casing under the outline keeps it readable over the City basemap's streets and parks.
-				map.addLayer({ id: 'district-casing', type: 'line', source: 'district', paint: { 'line-color': '#fff', 'line-width': 6, 'line-opacity': 0.85 } });
-				map.addLayer({ id: 'district-line', type: 'line', source: 'district', paint: { 'line-color': '#2359a8', 'line-width': 3 } });
-				map.addSource('points', { type: 'geojson', data: points });
-				// Each record dot has a white ring and, under it, a thin dark edge (a "halo" layer), so it
-				// stands out on the City's park green and water blue as well as on land (QA #69, finding 4).
-				for (const k of LAYERS) {
-					map.addLayer({
-						id: `${k}${HALO}`,
-						type: 'circle',
-						source: 'points',
-						filter: ['==', ['get', 'source'], k],
-						layout: { visibility: visible[k] ? 'visible' : 'none' },
-						paint: { 'circle-radius': 7.5, 'circle-color': DOT_EDGE }
-					});
-				}
-				for (const k of LAYERS) {
-					map.addLayer({
-						id: k,
-						type: 'circle',
-						source: 'points',
-						filter: ['==', ['get', 'source'], k],
-						layout: { visibility: visible[k] ? 'visible' : 'none' },
-						// Pending liquor is an open circle (white center, colored edge), the same outer size:
-						// a shape cue as well as color (format.js SOURCE_HOLLOW).
-						paint: SOURCE_HOLLOW.includes(k)
-							? { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': SOURCE_COLOR[k], 'circle-stroke-width': 2.5 }
-							: { 'circle-radius': 5, 'circle-color': SOURCE_COLOR[k], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 }
-					});
-					map.on('click', k, (/** @type {any} */ e) => {
-						const f = e.features?.[0];
-						if (f?.properties?.aid) select({ aid: f.properties.aid, kind: 'address' }, f.geometry.coordinates);
-					});
-					map.on('mouseenter', k, () => (map.getCanvas().style.cursor = 'pointer'));
-					map.on('mouseleave', k, () => (map.getCanvas().style.cursor = ''));
-				}
-				// A ring around whatever is shown in the side panel.
-				map.addSource('selected', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-				map.addLayer({ id: 'selected-ring', type: 'circle', source: 'selected', paint: { 'circle-radius': 11, 'circle-opacity': 0, 'circle-stroke-color': '#000', 'circle-stroke-width': 3 } });
-				const b = mine.features[0].geometry.coordinates.flat(2);
-				const xs = b.map((/** @type {number[]} */ c) => c[0]);
-				const ys = b.map((/** @type {number[]} */ c) => c[1]);
-				// ?lon=&lat= (from the address search, #59): center on that spot and mark it.
-				const qs = new URLSearchParams(window.location.search);
-				const at = /** @type {[number, number]} */ ([Number(qs.get('lon')), Number(qs.get('lat'))]);
-				const valid = qs.has('lon') && qs.has('lat') && at.every(Number.isFinite) && Math.abs(at[0] + 74) < 1 && Math.abs(at[1] - 40.7) < 1;
-				if (valid) new Marker({ color: '#b45309' }).setLngLat(at).addTo(map);
-				if (hs.view) {
-					// Back/Forward or a shared link: the exact view the user left (#75).
-					map.jumpTo({ center: [hs.view.lon, hs.view.lat], zoom: hs.view.z, pitch: hs.view.pitch ?? 0, bearing: hs.view.bearing ?? 0 });
-					status = `Map loaded where you left it. Select a point to see its details beside the map. ${note()}`;
-				} else if (valid) {
-					map.jumpTo({ center: at, zoom: 17 });
-					status = `Map loaded, centered on the address you searched for (orange marker). Select a point to see its details beside the map. ${note()}`;
-				} else {
-					map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 20 });
-					status = `Map loaded. Select a point to see its details beside the map. ${note()}`;
-				}
-				mapReady = true;
-				if (hs.sel) {
-					const f = points.features.find((/** @type {any} */ x) => x.properties.aid === hs.sel);
-					select({ aid: hs.sel, kind: 'address' }, f?.geometry.coordinates);
-				}
-				map.on('moveend', writeState);
-				// Tilt (#132): pitch fires all through a tilt, so the chips stand up as soon as it passes
-				// TILT_ON; zoomend resizes the discs (tilt311 only rebuilds when the zoom moved enough).
-				view311 = chipView(map.getPitch(), view311);
-				map.on('pitch', tilt311);
-				map.on('zoomend', tilt311);
-				writeState();
-				if (near) drawNear();
-				if (show311) toggle311();
-				if (showSW) toggleSW();
-				if (anyRings) toggleRings();
-			});
-		})().catch((err) => (status = `Map could not load: ${err.message}. Use the list view.`));
-		return () => {
-			cancelled = true;
-			ask++;
-			map?.remove();
-		};
-	});
-
-	/**
-	 * Set every layer toggle from a list of layer keys that are on (the page's state only; the map
-	 * catches up through the toggle functions).
-	 * @param {readonly string[]} on
-	 */
-	function setToggles(on) {
-		const t = layerToggles(on, LAYERS, LICENSE_GROUPS);
-		for (const k of LAYERS) visible[k] = t.visible[k];
-		show311 = t.show311;
-		showSW = t.showSW;
-		for (const g of LICENSE_GROUPS) ringsOn[g.key] = t.ringsOn[g.key];
-	}
-
-	const RESET_STATUS = 'Layers reset to default.';
-
-	/**
-	 * "Reset to default" (#114): every layer toggle, both ring toggles, 311 and its style back to
-	 * MAP_DEFAULTS, drawn on the map by the same toggle functions the checkboxes use (a default-on
-	 * layer not yet loaded loads now). The saved choices are forgotten, and the hash keeps the view
-	 * and selection but carries the default layers. No reload.
-	 */
-	async function resetLayers() {
-		gate.touch();
-		setToggles(MAP_DEFAULTS.on);
-		mode311 = MAP_DEFAULTS.c311;
-		clearPrefs(window.localStorage);
-		for (const k of LAYERS) toggle(k);
-		await Promise.all([toggle311(), toggleSW(), toggleRings()]);
-		writeState();
-		// Clear first so pressing it twice is announced twice.
-		status = '';
+	/** @param {boolean} yes */
+	async function setSearch(yes) {
+		searchOpen = yes;
+		if (yes && sel) await select(null);
 		await tick();
-		status = RESET_STATUS;
+		if (yes) document.getElementById('addr-search-input')?.focus({ preventScroll: true });
+		else findButton?.focus({ preventScroll: true });
+	}
+	/** The way to the search box, wherever it is now. */
+	const goFind = async () => {
+		await closeNear(false);
+		if (panelOpen && !sheet) document.getElementById('addr-search-input')?.focus();
+		else await setSearch(true);
+	};
+
+	/** A found address or district: here, its card and place; elsewhere, that district's own map.
+	 * @param {string} slug @param {{label: string, lon: number, lat: number, href?: string}} [at] */
+	function found(slug, at) {
+		if (slug !== data.slug) return go(slug, at);
+		if (!at) return;
+		const aid = at.href && new URL(at.href, location.href).searchParams.get('id');
+		const here = /** @type {[number, number]} */ ([at.lon, at.lat]);
+		if (ready) map.jumpTo({ center: here, zoom: 17 });
+		select(aid ? { kind: 'address', aid, at: here } : { kind: 'address', props: { label: at.label }, at: here });
 	}
 
-	/** After a basemap swap, set every overlay's visibility from the checkboxes again. */
-	function reapplyVisibility() {
-		for (const k of LAYERS) toggle(k);
-		set311Visibility();
-		for (const id of ['c311-stack-label', 'c311-sized-label', 'c311-col-label']) if (map.getLayer(id)) map.setLayoutProperty(id, 'text-font', labelFont);
-		if (map.getLayer('schools_worship')) map.setLayoutProperty('schools_worship', 'visibility', showSW ? 'visible' : 'none');
-		if (map.getLayer('rings-label')) map.setLayoutProperty('rings-label', 'text-font', labelFont);
-		setRingsVisibility();
+	/** Another district's map, with the same layers and dates. A full page load: the map starts over.
+	 * @param {string | null} slug @param {{lon: number, lat: number}} [at] */
+	function go(slug, at) {
+		if (!slug) return location.assign(resolve('/', {}));
+		if (slug === data.slug) return;
+		const q = at ? `?${new URLSearchParams({ lon: at.lon.toFixed(6), lat: at.lat.toFixed(6) })}` : '';
+		const hash = buildHash({ view: null, on: gate.open ? null : KEYS.filter((k) => on[k]), from: from ? months[from] : null, to: end < months.length - 1 ? months[end] : null });
+		location.assign(`${resolve('/[district]/map', { district: slug }).replace(/\/$/, '')}/${q}${hash ? `#${hash}` : ''}`);
 	}
 
-	/**
-	 * Is this 311 layer drawn now: its mode is the one chosen, and for stacked chips, flat chips on a
-	 * flat map and 3D discs on a tilted one (#132).
-	 * @param {string} mode @param {string} id
-	 */
-	function shown311(mode, id) {
-		if (!show311 || mode !== mode311) return false;
-		if (mode !== 'stacks') return true;
-		return DISC_LAYERS.includes(id) === (view311 === '3d');
+	/** @param {KeyboardEvent} e */
+	function onkeydown(e) {
+		if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+		if (sel) closeCard();
+		else if (near) closeNear();
+		else if (panelOpen) setPanel(false);
+		else if (searchOpen) setSearch(false);
 	}
 
-	/** Show only the current mode's 311 layers, and only while 311 is switched on. */
-	function set311Visibility() {
-		writeState();
-		if (mode311 === 'stacks') drawDiscs();
-		for (const [mode, ids] of Object.entries(MODE_LAYERS))
-			for (const id of ids)
-				if (map?.getLayer(id)) map.setLayoutProperty(id, 'visibility', shown311(mode, id) ? 'visible' : 'none');
-	}
-
-	/**
-	 * Build the 3D discs for this zoom when the map is tilted and the chips are shown, or empty them
-	 * when it is flat (#132). Only rebuilt when the zoom moved by DISC_REBUILD_ZOOM since the last build.
-	 */
-	function drawDiscs() {
-		const src = map?.getSource('c311-discs');
-		if (!src || !pts311) return;
-		if (view311 !== '3d' || !show311 || mode311 !== 'stacks') {
-			if (discZoom !== -1) src.setData(EMPTY);
-			discZoom = -1;
-			return;
-		}
-		const zoom = map.getZoom();
-		if (discZoom !== -1 && Math.abs(zoom - discZoom) < DISC_REBUILD_ZOOM) return;
-		src.setData(stackDiscs(pts311, zoom));
-		map.setLayoutProperty('c311-col-label', 'symbol-height-offset', columnTop(zoom));
-		discZoom = zoom;
-	}
-
-	/** The map tilted or zoomed: stand the chips up, lay them down, or resize the discs (#132). */
-	function tilt311() {
-		const v = chipView(map.getPitch(), view311);
-		const changed = v !== view311;
-		view311 = v;
-		if (state311 !== 'ready') return;
-		if (changed) {
-			set311Visibility();
-			if (show311 && mode311 === 'stacks') status = v === '3d' ? 'The map is tilted: 311 complaints stand up as 3D columns, one disc per complaint.' : 'The map is flat again: 311 complaints are stacked chips.';
-		} else drawDiscs();
-	}
-
-	/** A 311 complaint (dot or chip) was selected. @param {any} e */
-	function click311(e) {
-		// A license dot under the cursor wins; its own handler opens the address page.
-		const on = LAYERS.filter((k) => visible[k] && map.getLayer(k));
-		if (on.length && map.queryRenderedFeatures(e.point, { layers: on }).length) return;
-		const f = e.features?.[0];
-		if (!f) return;
-		const aid = f.properties?.aid;
-		// A 3D disc is a polygon; it carries its point as lon/lat (#132).
-		const coords = f.geometry.type === 'Point' ? f.geometry.coordinates : [f.properties.lon, f.properties.lat];
-		select(aid ? { aid, kind: 'c311', props: f.properties } : { kind: 'c311', props: f.properties }, coords);
-	}
-
-	/** A sized circle was selected. @param {any} e */
-	function clickPoint311(e) {
-		const on = LAYERS.filter((k) => visible[k] && map.getLayer(k));
-		if (on.length && map.queryRenderedFeatures(e.point, { layers: on }).length) return;
-		const f = e.features?.[0];
-		if (!f) return;
-		const aid = f.properties?.aid;
-		select(aid ? { aid, kind: 'c311point', props: f.properties } : { kind: 'c311point', props: f.properties }, f.geometry.coordinates);
-	}
-
-	/** @param {string | string[]} id  one layer id, or several sharing one listener @param {(e: any) => void} handler */
-	function clickable(id, handler) {
-		map.on('click', id, handler);
-		map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
-		map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
-	}
-
-	async function toggle311() {
-		writeState();
-		if (!mapReady) return; // the map's load handler calls this again if the box is ticked
-		if (swapping) await swapping;
-		if (state311 === 'ready') {
-			set311Visibility();
-			return;
-		}
-		if (state311 === 'loading' || !show311) return;
-		state311 = 'loading';
-		status = 'Loading 311 complaints…';
-		try {
-			const pts = await load(`data/${data.slug}/points-311.geojson`);
-			if (swapping) await swapping;
-			const chips = stackChips(pts);
-			const summaries = pointSummaries(pts);
-			map.addSource('c311', { type: 'geojson', data: pts });
-			map.addSource('c311-chips', { type: 'geojson', data: chips });
-			map.addSource('c311-points', { type: 'geojson', data: summaries });
-			// Filled by drawDiscs while the map is tilted (#132).
-			map.addSource('c311-discs', { type: 'geojson', data: EMPTY });
-			pts311 = pts;
-			// All drawn under the license layers so their larger dots stay on top and clickable.
-			const below = `${LAYERS[0]}${HALO}`;
-			const vis = (/** @type {string} */ mode) => (show311 && mode === mode311 ? 'visible' : 'none');
-			map.addLayer(
-				{
-					id: 'complaints_311',
-					type: 'circle',
-					source: 'c311',
-					layout: { visibility: vis('dots') },
-					paint: c311DotPaint()
-				},
-				below
-			);
-			// Stacked chips: one circle layer per level, each nudged up a fixed number of screen
-			// pixels, so a stack keeps its size at every zoom (unlike v1's map-meter stacks, #29).
-			STACK_LAYERS.forEach((id, i) =>
-				map.addLayer(
-					{
-						id,
-						type: 'circle',
-						source: 'c311-chips',
-						filter: ['==', ['get', 'i'], i],
-						layout: { visibility: vis('stacks') },
-						paint: {
-							'circle-radius': 3.5,
-							'circle-color': c311ColorExpr(),
-							'circle-stroke-color': '#fff',
-							'circle-stroke-width': 0.75,
-							'circle-translate': [0, -i * STACK_STEP_PX],
-							'circle-translate-anchor': 'viewport'
-						}
-					},
-					below
-				)
-			);
-			// Total written above stacks that hit the cap.
-			map.addLayer(
-				{
-					id: 'c311-stack-label',
-					type: 'symbol',
-					source: 'c311-points',
-					filter: ['>', ['get', 'n'], STACK_CAP],
-					layout: { visibility: vis('stacks'), 'text-field': ['to-string', ['get', 'n']], 'text-font': labelFont, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true },
-					paint: { 'text-color': '#1f2937', 'text-halo-color': '#fff', 'text-halo-width': 1.5, 'text-translate': [0, -(STACK_CAP * STACK_STEP_PX + 8)], 'text-translate-anchor': 'viewport' }
-				},
-				below
-			);
-			// Stacked chips on a tilted map (#132): each chip a disc extruded off the street, its base and
-			// top in meters per feature (stackDiscs). The color is darker than the chip's so the lit top
-			// comes out as the chip's color (discColor). A fill-extrusion has no outline: the gap between
-			// discs, where the street shows through, does what the flat chip's white edge does.
-			map.addLayer(
-				{
-					id: 'c311-discs',
-					type: 'fill-extrusion',
-					source: 'c311-discs',
-					layout: { visibility: 'none' },
-					paint: { 'fill-extrusion-color': c311DiscColorExpr(), 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 1 }
-				},
-				below
-			);
-			// The total, just above a full column: symbol-height-offset (meters) lifts it off the street.
-			map.addLayer(
-				{
-					id: 'c311-col-label',
-					type: 'symbol',
-					source: 'c311-points',
-					filter: ['>', ['get', 'n'], STACK_CAP],
-					layout: { visibility: 'none', 'text-field': ['to-string', ['get', 'n']], 'text-font': labelFont, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-height-offset': columnTop(map.getZoom()) },
-					paint: { 'text-color': '#1f2937', 'text-halo-color': '#fff', 'text-halo-width': 1.5 }
-				},
-				below
-			);
-			map.addLayer(
-				{
-					id: 'c311-sized',
-					type: 'circle',
-					source: 'c311-points',
-					layout: { visibility: vis('sized') },
-					paint: { 'circle-radius': sizedRadiusExpr(), 'circle-color': groupColorExpr(), 'circle-opacity': 0.8, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 }
-				},
-				below
-			);
-			map.addLayer(
-				{
-					id: 'c311-sized-label',
-					type: 'symbol',
-					source: 'c311-points',
-					filter: ['>=', ['get', 'n'], 5],
-					layout: { visibility: vis('sized'), 'text-field': ['to-string', ['get', 'n']], 'text-font': labelFont, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true },
-					paint: { 'text-color': '#fff', 'text-halo-color': '#1f2937', 'text-halo-width': 1.2 }
-				},
-				below
-			);
-			clickable('complaints_311', click311);
-			// One listener for all chip layers: neighboring chips overlap, and a click must fire once (QA #74).
-			clickable(STACK_LAYERS, click311);
-			clickable('c311-discs', click311);
-			clickable('c311-sized', clickPoint311);
-			state311 = 'ready';
-			set311Visibility();
-			const busiest = summaries.features[0]?.properties;
-			status = `311 complaints shown (${pts.features.length} at ${summaries.features.length} points${busiest ? `; the most at one point: ${busiest.n}, ${busiest.s || 'no address'}` : ''}).`;
-		} catch (err) {
-			state311 = 'idle';
-			status = `311 complaints could not load: ${/** @type {Error} */ (err).message}`;
-		}
-	}
-
-	async function toggleSW() {
-		writeState();
-		if (!mapReady) return; // the map's load handler calls this again if the box is ticked
-		if (swapping) await swapping;
-		if (stateSW === 'ready') {
-			map.setLayoutProperty('schools_worship', 'visibility', showSW ? 'visible' : 'none');
-			return;
-		}
-		if (stateSW === 'loading' || !showSW) return;
-		stateSW = 'loading';
-		status = 'Loading schools and houses of worship…';
-		try {
-			const pts = await loadSW();
-			if (swapping) await swapping;
-			map.addSource('sw', { type: 'geojson', data: pts });
-			// Drawn under the license layers so license dots stay on top and clickable.
-			map.addLayer(
-				{
-					id: 'schools_worship',
-					type: 'circle',
-					source: 'sw',
-					layout: { visibility: showSW ? 'visible' : 'none' },
-					paint: {
-						'circle-radius': 6,
-						'circle-color': ['match', ['get', 'k'], 'school', SW_COLOR.school, 'worship', SW_COLOR.worship, SW_COLOR.religious],
-						'circle-stroke-color': '#fff',
-						'circle-stroke-width': 2
-					}
-				},
-				`${LAYERS[0]}${HALO}`
-			);
-			map.on('click', 'schools_worship', (/** @type {any} */ e) => {
-				const on = LAYERS.filter((k) => visible[k] && map.getLayer(k));
-				if (on.length && map.queryRenderedFeatures(e.point, { layers: on }).length) return;
-				const f = e.features?.[0];
-				if (f) select({ kind: 'sw', props: f.properties }, f.geometry.coordinates);
-			});
-			map.on('mouseenter', 'schools_worship', () => (map.getCanvas().style.cursor = 'pointer'));
-			map.on('mouseleave', 'schools_worship', () => (map.getCanvas().style.cursor = ''));
-			stateSW = 'ready';
-			/** @param {string} k */
-			const nk = (k) => pts.features.filter((/** @type {any} */ f) => f.properties.k === k).length;
-			status = `Schools and houses of worship shown (${nk('school')} schools, ${nk('worship')} houses of worship, ${nk('religious')} other religious properties, inside the district or within ${data.sw_buffer_ft} ft of its line).`;
-		} catch (err) {
-			stateSW = 'idle';
-			swData = null;
-			status = `Schools and houses of worship could not load: ${/** @type {Error} */ (err).message}`;
-		}
-	}
-
-	/** The district's schools and houses of worship, fetched once for both the points and the rings. */
-	function loadSW() {
-		swData ??= fetch(asset(`data/${data.slug}/schools-worship.geojson`)).then((r) => r.json());
-		return swData;
-	}
-
-	function setRingsVisibility() {
-		for (const id of RING_LINE_LAYERS) if (map?.getLayer(id)) map.setLayoutProperty(id, 'visibility', anyRings ? 'visible' : 'none');
-	}
-
-	/** Add the rings source and layers once, empty; toggleRings fills them. */
-	function addRingLayers() {
-		map.addSource('rings', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-		// Under the school and worship dots (or the license dots if those are off) so dots stay clickable.
-		const below = map.getLayer('schools_worship') ? 'schools_worship' : `${LAYERS[0]}${HALO}`;
-		const vis = anyRings ? 'visible' : 'none';
-		// Color and pattern say the law (#lib/rings.js): liquor a solid navy line, cannabis a dashed green
-		// line. A ring both laws share has both flags, so its cannabis dashes are drawn over its liquor
-		// line and navy and green alternate along it. A white casing keeps each line readable on the basemap.
-		map.addLayer({ id: 'rings-casing', type: 'line', source: 'rings', layout: { visibility: vis }, paint: { 'line-color': '#fff', 'line-width': 4, 'line-opacity': 0.8 } }, below);
-		map.addLayer(
-			{ id: 'rings-liquor', type: 'line', source: 'rings', filter: ['==', ['get', 'liq'], true], layout: { visibility: vis }, paint: { 'line-color': RING_COLOR.liquor, 'line-width': 2 } },
-			below
-		);
-		map.addLayer(
-			{ id: 'rings-cannabis', type: 'line', source: 'rings', filter: ['==', ['get', 'can'], true], layout: { visibility: vis }, paint: { 'line-color': RING_COLOR.cannabis, 'line-width': 2, 'line-dasharray': [3, 2] } },
-			below
-		);
-		// Each ring says its distance and law along the line, dark text on a white halo, once zoomed in.
-		map.addLayer(
-			{
-				id: 'rings-label',
-				type: 'symbol',
-				source: 'rings',
-				minzoom: 16,
-				layout: { visibility: vis, 'symbol-placement': 'line', 'symbol-spacing': 600, 'text-field': ['get', 'text'], 'text-font': labelFont, 'text-size': 11, 'text-keep-upright': true },
-				paint: { 'text-color': '#1f2937', 'text-halo-color': '#fff', 'text-halo-width': 2 }
-			},
-			below
-		);
-	}
-
-	/** Either group's ring toggle changed: redraw just the rings that are on (a shared ring once). */
-	async function toggleRings() {
-		writeState();
-		if (!mapReady) return; // the map's load handler calls this again if a box is ticked
-		if (swapping) await swapping;
-		if (stateRings === 'loading') return; // the load in progress draws whatever is on when it ends
-		if (stateRings === 'idle') {
-			if (!anyRings) return;
-			stateRings = 'loading';
-			status = 'Drawing distance rings…';
-			try {
-				await loadSW();
-				if (swapping) await swapping;
-				addRingLayers();
-				stateRings = 'ready';
-			} catch (err) {
-				stateRings = 'idle';
-				swData = null;
-				status = `Distance rings could not load: ${/** @type {Error} */ (err).message}`;
-				return;
-			}
-		}
-		const pts = await loadSW();
-		map.getSource('rings')?.setData(ringFeatures(pts, RINGS));
-		setRingsVisibility();
-		if (!anyRings) {
-			status = 'Distance rings hidden.';
-			return;
-		}
-		/** @param {string} k */
-		const nk = (k) => pts.features.filter((/** @type {any} */ f) => f.properties.k === k).length;
-		const which = LICENSE_GROUPS.filter((g) => ringsOn[g.key]).map((g, i) => (i ? g.short.toLowerCase() : g.short)).join(' and ');
-		status = `${which} distance rings shown around ${nk('school')} schools and ${nk('worship')} houses of worship. ${sharedNote ? `${sharedNote} ` : ''}${RING_NOTE}`;
-	}
-
-	/**
-	 * A group's "all" box: checked when every layer in it is on, mixed when some are.
-	 * @param {typeof LICENSE_GROUPS[number]} g
-	 */
-	const groupAll = (g) => g.layers.every((k) => visible[k]);
-	/** @param {typeof LICENSE_GROUPS[number]} g */
-	const groupSome = (g) => g.layers.some((k) => visible[k]) && !groupAll(g);
-	/** @param {typeof LICENSE_GROUPS[number]} g @param {boolean} on */
-	function setGroup(g, on) {
-		for (const k of g.layers) {
-			visible[k] = on;
-			toggle(k);
-		}
-	}
-
-	/** @param {string} k */
-	function toggle(k) {
-		writeState();
-		for (const id of [k, `${k}${HALO}`]) if (map?.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible[k] ? 'visible' : 'none');
-	}
+	const X = 'M5 5l14 14M19 5L5 19';
 </script>
 
-<svelte:head><title>Map: {data.district.label} — SLAM v2 prototype</title></svelte:head>
+<svelte:head><title>Map: {data.district.label} — SLAM</title></svelte:head>
+<svelte:window {onkeydown} />
 
-<p class="no-print"><a href={resolve('/', {})}>All districts</a></p>
-<h1>Map: {data.district.label}</h1>
-<p><a class="btn secondary" href={resolve('/[district]', { district: data.slug })}>View as list</a></p>
-<div class="near"><NearMe say={nearSay} onclick={findMe} /></div>
+{#snippet icon(/** @type {string} */ d)}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path {d} /></svg>{/snippet}
 
-<details class="layers-acc" open={layersOpen} ontoggle={(e) => { if (e.currentTarget.open !== layersOpen) gate.touch(); layersOpen = e.currentTarget.open; writeState(); }}>
-	<summary>Layers <span class="muted">({onKeys().length} on{show311 ? `, 311 as ${C311_MODES.find((x) => x.key === mode311)?.label.toLowerCase()}` : ''})</span></summary>
-<!-- Any change in the box is the person's own; capture runs before the control's handler saves (#118). -->
-<fieldset class="layers" onchangecapture={() => gate.touch()}>
-	<legend>Layers</legend>
-	<p class="reset-row">
-		<button type="button" class="btn secondary reset" onclick={resetLayers} aria-describedby="reset-hint">Reset to default</button>
-		<span id="reset-hint" class="sr-only">Turns layers back to how the map first opens.</span>
-	</p>
-	{#snippet layerBox(/** @type {string} */ k)}
-		<label>
-			<input type="checkbox" bind:checked={visible[k]} onchange={() => toggle(k)} />
-			<span class="swatch" class:hollow={SOURCE_HOLLOW.includes(k)} style="--c:{SOURCE_COLOR[k]}"></span>
-			{SOURCE_SHORT[k]} {#if counts[k] !== undefined}<span class="muted">({counts[k]})</span>{/if}
-		</label>
-	{/snippet}
-	<!-- One group per license type (Noel, 2026-11-07): its layers, then its own distance rings (#111). -->
-	{#each LICENSE_GROUPS as g (g.key)}
-		<fieldset class="group" data-group={g.key}>
-			<legend>{g.label}</legend>
-			<label class="all">
-				<input type="checkbox" bind:checked={() => groupAll(g), (v) => setGroup(g, v)} bind:indeterminate={() => groupSome(g), () => {}} />
-				All {g.short.toLowerCase()} layers
-			</label>
-			{#each g.layers as k (k)}{@render layerBox(k)}{/each}
-			<label class="ring-toggle">
-				<input type="checkbox" bind:checked={ringsOn[g.key]} onchange={toggleRings} aria-describedby={g.key === 'liquor' ? 'rings-note rings-note-liquor' : 'rings-note'} />
-				<span class="ring-swatch" class:dashed={g.key === 'cannabis'} style="border-color:{RING_COLOR[g.key]}"></span>
-				<span><span class="sr-only">{`${g.short}, `}</span>{RING_LAYER_NAME}</span>
-			</label>
-			{#if ringsOn[g.key]}
-				<ul class="legend-rings" aria-label="{g.short} distance rings">
-					{#each GROUP_RINGS[g.key] as r (r.key)}
-						<li><span class="ring-swatch" class:dashed={ringLine(r) === 'dashed line'} style="border-color:{RING_COLOR[g.key]}"></span><span>{ringLegendText(r)}</span></li>
-					{/each}
+{#snippet search()}
+	<AddressSearch label="Find an address or neighborhood" placeholder="Like 1650 Bedford Ave" areas={all} onarea={found} />
+	<NearMe say={nearSay} onclick={findMe} />
+{/snippet}
+
+{#snippet row(/** @type {string} */ k, /** @type {string} */ words, /** @type {string} */ color, /** @type {string} */ shape, /** @type {string | number} */ n)}
+	<label class="k">
+		<input type="checkbox" bind:checked={on[k]} onchange={() => flip(k)} />
+		<i class="sw {shape}" style="--c:{color}"></i>
+		<span>{words}</span>
+		{#if n !== ''}<b>{typeof n === 'number' ? fmt(n) : n}</b>{/if}
+	</label>
+{/snippet}
+
+<div class="app fullmap" class:mounted>
+	<a class="skip" href={resolve('/[district]', { district: data.slug })}>Skip to this district as a list</a>
+	<TopBar float title="map of {data.district.label}" districts={m.districts} slug={data.slug} current="map"
+		map={resolve('/[district]/map', { district: data.slug })} list={resolve('/[district]', { district: data.slug })} onpick={go} />
+
+	<main>
+		<section id="map" aria-label="Map of the district">
+			<div class="stage">
+				<div class="map" bind:this={container} role="region" aria-label="Map of {data.district.label}. The List tab has the same places as text."></div>
+				{#each tags as t (t.c)}
+					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(spot(t.c))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
+				{/each}
+				<p class="status" class:shown={failed} role="status">{status}</p>
+				<div class="tools" class:four={mounted && !searchIn && !panelOpen} role="group" aria-label="Zoom, 3D and find">
+					<button type="button" aria-label="Zoom in" onclick={() => map?.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
+					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>
+					<button type="button" class="tilt" aria-pressed={up} title="Stand the 311 complaints up in columns" onclick={() => ready && setTilt()}>3D</button>
+					{#if mounted && !searchIn && !panelOpen}
+						<button type="button" class="find" bind:this={findButton} aria-label="Find an address or neighborhood" title="Find an address or neighborhood" onclick={() => setSearch(true)}>{@render icon('M16.5 10a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0M15 15l6 6')}</button>
+						<button type="button" class="aim" aria-label="Near me" title="Near me" onclick={findMe}>{@render icon(AIM)}</button>
+					{/if}
+				</div>
+				{#if searchIn === 'map'}
+					<section class="float" aria-label="Find">
+						<button type="button" class="x" aria-label="Close search" onclick={() => setSearch(false)}>{@render icon(X)}</button>
+						{@render search()}
+					</section>
+				{/if}
+				{#if tall}
+					<button type="button" id="tower" onclick={setWhole}>{whole ? 'Back to big disks' : 'See whole tower'}</button>
+				{/if}
+				{#if sel}
+					<div class="card" bind:this={card}>
+						{#if sel.kind === 'area'}
+							{@const o = by[sel.props.slug]}
+							<section class="panel" aria-labelledby="panel-h">
+								<button class="close" type="button" onclick={closeCard} aria-label="Close details">×</button>
+								<h2 id="panel-h">{o.name}</h2>
+								<p>{o.hood}{#if !o.cb}. Not in any community district.{/if}</p>
+								<p>This map is only {me.name}.</p>
+								<button type="button" class="go" onclick={() => go(o.slug)}>Open {o.name}'s map</button>
+							</section>
+						{:else}
+							<MapPanel {sel} ringFt={data.ring_ft} onclose={closeCard} />
+						{/if}
+					</div>
+				{:else if near}
+					{@const o = near.here}
+					<div class="card" bind:this={card}>
+						<NearCard
+							bind:this={nearCard}
+							here={o}
+							rows={near.rows}
+							name={me.name}
+							since={m.complaints_311.start}
+							other={o.slug === data.slug ? null : { name: by[o.slug].name, href: resolve('/[district]/map', { district: o.slug }) }}
+							onpick={(aid, at) => select({ kind: 'address', aid, at })}
+							onfind={goFind}
+							onclose={() => closeNear()}
+						/>
+					</div>
+				{/if}
+				{#if !panelOpen}
+					<button type="button" class="open" bind:this={openButton} aria-expanded="false" onclick={() => setPanel(true)}>Map options</button>
+				{/if}
+			</div>
+			<!-- Under the open options on a phone, so not reachable then. -->
+			<section class="strip" class:shut={!keyOpen} inert={sheet && panelOpen} aria-label="Totals and key">
+				<p>
+					<b>{loaded ? fmt(shown.length) : '…'}</b> 311 complaints<br />
+					<span>{span}.{#if part && end === months.length - 1}{` ${monthName(months[end])} is not finished.`}{/if}<br /></span>
+					<strong>{fmt(c.liquor_active)}</strong> active liquor licenses, <strong>{fmt(c.liquor_pending)}</strong> pending{#if unmapped}<span>{`. ${fmt(unmapped)} of them have no spot on the map`}</span>{/if}
+				</p>
+				{#if !sheet && keyOpen}<MonthBars {months} n={bars} a={from} b={end} {part} onpick={pickMonths} />{/if}
+				<ul>
+					{#each RECORD_ROWS.filter((r) => on[r[0]]) as [k, , words] (k)}<li><i class="sw" class:hollow={SOURCE_HOLLOW.includes(k)} style="--c:{SOURCE_COLOR[k]}"></i>{words}</li>{/each}
+					{#each PLACES.filter((r) => on[r[0]]) as [k, , words] (k)}<li><i class="sw" style="--c:{SW_COLOR[k]}"></i>{words}</li>{/each}
+					{#each C311_GROUPS.filter((g) => on[g.key]) as g (g.key)}<li><i class="sw" style="--c:{g.color}"></i>311 {g.key}</li>{/each}
+					{#each LICENSE_GROUPS.filter((g) => on[g.ringKey]) as g (g.key)}<li><i class="sw ring" class:dashed={g.key === 'cannabis'} style="--c:{RING_COLOR[g.key]}"></i>{g.short} ring</li>{/each}
+					{#if up}<li>One disk is one complaint.{#if tall}{whole ? ' Disks are squeezed so the tallest column fits.' : ' ↑ means the column goes on past the screen.'}{/if}</li>{/if}
 				</ul>
-			{/if}
-			{#if g.key === 'liquor'}
-				<p id="rings-note-liquor" class="rings-note" hidden={!ringsOn.liquor}>{RING_NO_LIQUOR_500}</p>
-			{/if}
-		</fieldset>
-	{/each}
-	<p id="rings-note" class="rings-note" hidden={!anyRings}>{[RING_NOTE, sharedNote, RING_LIST_NOTE].filter(Boolean).join(' ')}</p>
-	{#each OTHER_LAYERS as k (k)}{@render layerBox(k)}{/each}
-	<label>
-		<input type="checkbox" bind:checked={show311} onchange={toggle311} />
-		<span class="swatch small" style="--c:{C311_GROUPS[0].color}"></span>
-		{SOURCE_SHORT.complaints_311} <span class="muted">({data.district.counts.complaints_311}, since {data.manifest.complaints_311.start})</span>
-	</label>
-	{#if show311}
-		<fieldset class="mode311">
-			<legend>Show 311 complaints as</legend>
-			{#each C311_MODES as mo (mo.key)}
-				<label><input type="radio" name="mode311" value={mo.key} bind:group={mode311} onchange={() => queueMicrotask(set311Visibility)} /> {mo.label}</label>
-			{/each}
-		</fieldset>
-		<ul class="legend311" aria-label="311 dot colors">
-			{#each C311_GROUPS as g (g.key)}
-				<li><span class="swatch" style="--c:{g.color}"></span>{g.label}</li>
-			{/each}
-		</ul>
+				<button type="button" class="shut-key" aria-expanded={keyOpen} aria-label={keyOpen ? 'Hide the totals and key' : 'Show the totals and key'} onclick={async () => { keyOpen = !keyOpen; await tick(); map?.resize(); }}>{keyOpen ? 'Hide' : 'Show'}</button>
+			</section>
+		</section>
+	</main>
+
+	{#if panelOpen}
+		<aside aria-label="Map options" tabindex="-1" bind:this={panel}>
+			<div class="top">
+				<h2>Map options</h2>
+				<button type="button" class="x" aria-label="Close map options" onclick={() => setPanel(false)}>{@render icon(X)}</button>
+			</div>
+			{#if searchIn === 'panel'}<div class="part">{@render search()}</div>{/if}
+			<fieldset class="part dates">
+				<legend>Dates of 311 complaints</legend>
+				<label for="from">From</label>
+				<select id="from" value={from} onchange={(e) => pickMonths(+e.currentTarget.value, end)}>{#each months as k, i (k)}<option value={i}>{monthName(k)}</option>{/each}</select>
+				<label for="to">To</label>
+				<select id="to" value={end} onchange={(e) => pickMonths(from, +e.currentTarget.value)}>{#each months as k, i (k)}<option value={i}>{monthName(k)}</option>{/each}</select>
+				<p>Dates change 311 complaints only. The data goes through {dayName(m.complaints_311.through)}.</p>
+			</fieldset>
+			<div class="part">
+				<h2>What the map shows</h2>
+				{#each RECORDS as g (g.h)}
+					<fieldset data-group={g.h}>
+						<legend>{g.h}</legend>
+						{#each g.rows as [k, words] (k)}{@render row(k, words, SOURCE_COLOR[k], SOURCE_HOLLOW.includes(k) ? 'hollow' : '', c[k])}{/each}
+						{#if g.h === 'Liquor' && expiring}<p>{fmt(expiring)} active license{expiring === 1 ? ' comes' : 's come'} up for renewal in the next six months.</p>{/if}
+					</fieldset>
+				{/each}
+				<fieldset data-group="311">
+					<legend>311 complaints</legend>
+					{#each C311_GROUPS as g (g.key)}{@render row(g.key, g.label, g.color, '', loaded ? kinds[g.key] : '')}{/each}
+					<label for="dots">On a flat map, show</label>
+					<select id="dots" bind:value={dots} onchange={changed}>
+						<option value="sized">A circle for each spot, bigger for more</option>
+						<option value="dots">A dot for each complaint</option>
+					</select>
+				</fieldset>
+				<fieldset data-group="places">
+					<legend>Schools and worship</legend>
+					{#each PLACES as [k, words, , count] (k)}{@render row(k, words, SW_COLOR[k], '', c[count])}{/each}
+				</fieldset>
+				<fieldset data-group="rings">
+					<legend>{RING_LAYER_NAME}</legend>
+					{#each LICENSE_GROUPS as g (g.key)}
+						{@render row(g.ringKey, `${g.short} rings`, RING_COLOR[g.key], g.key === 'cannabis' ? 'ring dashed' : 'ring', '')}
+						<ul class="rules">{#each groupRingSpecs(data.ring_ft, g.key) as r (r.key)}<li>{ringLegendText(r)}</li>{/each}</ul>
+					{/each}
+					<p>{sharedNote} {RING_NOTE} Tap one school or house of worship to see only its rings.</p>
+				</fieldset>
+				<button type="button" class="plain" onclick={reset}>Reset to default</button>
+			</div>
+			<div class="part"><button type="button" class="plain" onclick={() => report?.open()}>Report a data problem</button></div>
+			<details class="about">
+				<summary>About this map</summary>
+				<p>
+					Tap anything on the map to see its details, with a link to its address page. The web address keeps
+					your view, layers, dates and open card, so Back returns you here and you can share it. Your layer
+					choices are also remembered in this browser. "Reset to default" forgets them.
+				</p>
+				<p>
+					In 3D, each spot's 311 complaints stand up in a column, one disk for each complaint, with no limit.
+					The disks are sorted by kind. A 311 complaint is a report made to 311, not a finding.
+				</p>
+				<p>
+					Liquor layers are blue, violet and gray (pending applications are open circles), cannabis layers are
+					green, outdoor dining is raspberry, and 311 complaints are orange, red, brown and gray-green. Schools
+					are dark gray, houses of worship light purple and other religious property tan. {RING_COLOR_NOTE} A ring
+					both laws share is {RING_SHARED_LINE}.
+				</p>
+				<p>
+					Schools come from the City's Facilities Database. Houses of worship are PLUTO tax lots in building
+					class M1; other religious property is class M2, M3, M4 or M9, and has no ring. The map also shows those
+					just outside the line, within about {data.sw_buffer_ft} feet; the counts are for inside it.
+					{RING_NO_LIQUOR_500} {RING_LIST_NOTE}
+				</p>
+				<p>
+					Street events have no spot in the City's data, so they are only on the List. An address near a
+					district line is in both districts, so do not add districts together.
+				</p>
+				<p>
+					SLAM's files for this district, updated <time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>, from:
+					{#each ['liquor_active', 'liquor_pending', 'liquor_inactive', 'cannabis_retail', 'cannabis_license', 'dining_out', 'complaints_311', 'schools', 'worship'] as k, i (k)}{i ? '; ' : ''}<a href={m.sources[k].url}>{m.sources[k].name}</a>{/each}.
+					BetaNYC modified this data: records are placed on the map, sorted into districts and grouped. Facts
+					only: SLAM does not make legal determinations, and it is not an official City or State record.
+				</p>
+				<p>{basemapLine} Address search: the City's <a href="https://geosearch.planninglabs.nyc/">GeoSearch</a>; what you type is sent there.</p>
+			</details>
+		</aside>
 	{/if}
-	<label>
-		<input type="checkbox" bind:checked={showSW} onchange={toggleSW} />
-		<span class="swatch" style="--c:{SW_COLOR.school}"></span><span class="swatch" style="--c:{SW_COLOR.worship}"></span><span class="swatch" style="--c:{SW_COLOR.religious}"></span>
-		Schools / houses of worship / other religious property <span class="muted">({data.district.counts.schools} / {data.district.counts.worship} / {data.district.counts.religious} in the district)</span>
-	</label>
-</fieldset>
-</details>
-<p class="muted" role="status">{status}</p>
-<div class="map-wrap" class:has-panel={sel || near}>
-	{#if near && !sel}
-		{@const o = near.here}
-		<NearCard
-			bind:this={nearCard}
-			here={o}
-			rows={near.rows}
-			name={names[data.slug]}
-			since={data.manifest.complaints_311.start}
-			other={o.slug === data.slug ? null : { name: names[o.slug], href: resolve('/[district]/map', { district: o.slug }) }}
-			onpick={(aid, at) => select({ aid, kind: 'address' }, at)}
-			onfind={() => document.getElementById('addr-search-input')?.focus()}
-			onclose={closeNear}
-		/>
-	{/if}
-	<div class="map" bind:this={container} role="region" aria-label="Map of {data.district.label}"></div>
-	<MapPanel {sel} onclose={closePanel} />
+	<ReportProblem bind:this={report} slug={data.slug} />
 </div>
-<details class="map-about">
-	<summary>About this map</summary>
-<p class="note">When the map first opens, it shows pending liquor applications, the liquor distance rings, 311
-	complaints, and the schools and houses of worship the rings are drawn around. Every other layer is in the
-	Layers box. 311 complaints are colored by type, based on
-	the first SLAM's layers: commercial noise, drinking, outdoor dining, and other. "Stacked chips" piles the
-	complaints at one point into a column, as the first SLAM did, so busy addresses stand out; a stack
-	stops at {STACK_CAP} chips and shows the total above it. Tilt the map (drag with the right mouse button or
-	with Ctrl held, or with two fingers on a phone) and the chips stand up as 3D discs, one per complaint, so each
-	stack becomes a column that turns with the map; the compass button lays the map flat again. "Circles sized by count" draws one circle
-	per point, larger for more complaints, colored by the most common type, with the count inside. Selecting any point shows its details in a
-	panel beside the map (under it on a phone), with a link to its full address page. The map keeps your
-	view, layers and selection in its web address, so Back returns you here; your layer choices are also
-	remembered in this browser for next time. "Reset to default" at the top of the Layers box turns the
-	layers back to how the map first opens, forgets the saved choices and keeps the view.
-	On a phone, the Layers box starts closed so the map fits on the first screen; select Layers to open it.
-	Colors follow the Layers box groups: liquor layers are blue, violet and gray (pending applications are open
-	circles), cannabis layers are green, Dining Out is raspberry, and 311 complaints are orange, red, brown
-	and gray-green.
-	Schools (dark gray), houses of worship (light purple) and other religious property (tan)
-	show where the rings are drawn from; selecting one shows its name, type and address in the panel. Schools come from the City's Facilities Database; houses
-	of worship are PLUTO tax lots in building class M1, and other religious property is class M2, M3, M4 or M9
-	(PLUTO has no names). The layers are grouped by license type, and each group has its own
-	{RING_LAYER_NAME}, showing only that law's rings (the liquor rings start on, the cannabis rings start off). {RING_COLOR_NOTE}
-	{#each LICENSE_GROUPS as g (g.key)}{g.label}: {GROUP_RINGS[g.key].map(ringLegendText).join('; ')}. {/each}
-	With both on, a ring the two laws share is drawn once, as {RING_SHARED_LINE}, and its label names both laws. Other religious
-	property has no ring. {RING_NOTE} {RING_NO_LIQUOR_500} {RING_LIST_NOTE} Street events have no coordinates in the source and are not on the map.
-	The street map is the City's own basemap, from NYC's Office of Technology and Innovation; if it
-	does not load, or stops loading while you use the map, OpenFreeMap (OpenStreetMap data) is used instead.
-	The list view is the accessible equivalent of this map: every license, cannabis, Dining Out, school and
-	religious-property point is in it, and its 311 tab counts every complaint and lists the most recent ones.</p>
-</details>
 
 <style>
-	.layers-acc { margin: 0.5rem 0; }
-	.layers-acc > summary, .map-about > summary { cursor: pointer; font-weight: 600; padding: 0.35rem 0; }
-	.layers-acc .layers { margin-top: 0.25rem; }
-	.map-about { margin-top: 0.75rem; }
-	.map-wrap.has-panel { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: 0.75rem; align-items: start; }
-	@media (max-width: 52rem) { .map-wrap.has-panel { display: block; } .map-wrap.has-panel :global(.panel) { margin-top: 0.75rem; } }
-	/* The Near me card comes first on a phone, and beside the map on a wide screen. */
-	.map-wrap.has-panel .map { grid-area: 1 / 1; }
-	.map-wrap :global(.near-card) { grid-area: 1 / 2; max-height: 70vh; overflow-y: auto; }
-	@media (max-width: 52rem) { .map-wrap :global(.near-card) { max-height: none; margin-bottom: 0.75rem; } }
-	.near { max-width: 22rem; margin: 0.75rem 0; }
-	.map { height: 70vh; min-height: 320px; border: 1px solid var(--line); }
-	.layers { border: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0.5rem 0; }
-	.layers label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 1.75rem; }
-	/* Checkboxes and radios at least 24px tall with their label (WCAG 2.5.8); the label is the target. */
-	.layers input[type='checkbox'], .layers input[type='radio'] { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; }
-	/* A license group: its own box, full width, items stacked so it fits a 360px phone. */
-	.layers .group { width: 100%; border: 1px solid var(--line); margin: 0; padding: 0.25rem 0.6rem 0.4rem; display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
-	.layers .group legend { font-weight: 600; padding: 0 0.25rem; }
-	.layers .group > label:not(.all) { padding-left: 1.6rem; }
-	.layers .group .legend-rings, .layers .group .rings-note { padding-left: 3.2rem; }
-	.layers .group label > span:last-child, .legend-rings li > span:last-child, .rings-note { overflow-wrap: anywhere; min-width: 0; }
-	/* Reset to default (#114): a plain secondary button at the top of the box, at least 24px tall. */
-	.reset-row { width: 100%; margin: 0; }
-	.layers .reset { min-height: 2rem; padding: 0.3rem 0.8rem; font-size: 0.9rem; }
-	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-	.mode311 { border: 0; padding: 0 0 0 1.6rem; margin: 0; width: 100%; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.9rem; }
-	.mode311 legend { font-weight: 600; padding: 0; float: left; margin-right: 0.5rem; }
-	.legend311 { list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin: 0; padding: 0 0 0 1.6rem; font-size: 0.85rem; width: 100%; }
-	.legend311 li { display: inline-flex; align-items: center; gap: 0.35rem; }
-	.swatch.small { width: 0.55rem; height: 0.55rem; }
-	.ring-swatch { width: 0.85rem; height: 0.85rem; border-radius: 50%; display: inline-block; border: 2px solid; background: transparent; box-sizing: border-box; }
-	.ring-swatch.dashed { border-style: dashed; }
-	.legend-rings { list-style: none; display: flex; flex-direction: column; gap: 0.2rem; margin: 0; padding: 0 0 0 1.6rem; font-size: 0.85rem; width: 100%; }
-	.legend-rings li { display: flex; align-items: center; gap: 0.35rem; }
-	.ring-swatch { flex: none; }
-	.rings-note { margin: 0; padding: 0 0 0 1.6rem; font-size: 0.85rem; width: 100%; }
-	.swatch { width: 0.8rem; height: 0.8rem; border-radius: 50%; display: inline-block; border: 1px solid #fff; outline: 1px solid #949494; background: var(--c); }
-	/* Pending liquor: an open circle, as on the map. */
-	.swatch.hollow { background: #fff; border: 2.5px solid var(--c); box-sizing: border-box; }
+	/* The full-screen map's own styles are in #lib/fullmap.css. */
+	.tilt { font-weight: 700; }
+	.tools .tilt[aria-pressed='true'] { background: var(--blue); color: #fff; }
+	.card :global(:is(.near-card, .panel)) { max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; }
+	.card :global(:is(.near-card, .panel):focus-visible) { outline-offset: 2px; }
+	.card { max-height: min(70%, 460px); }
+	.panel { position: relative; }
+	.panel h2 { margin: 0 44px 4px 0; font-size: 1.15rem; }
+	.panel p { margin: 4px 0; }
+	.close { position: absolute; top: -6px; right: -8px; width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 1.4rem; line-height: 1; }
+	.panel .go { margin-top: 8px; border: 0; }
+	.tag { position: absolute; z-index: 2; min-width: 44px; height: 44px; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; color: #1f2937; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; white-space: nowrap; }
+	#tower { position: absolute; z-index: 3; top: 262px; left: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); font-weight: 700; }
+
+	.strip strong { color: var(--blue); }
+	/* With the options open beside a small map, the key needs the room more than the bars do. */
+	@media (min-width: 768px) and (max-width: 1150px) { .app:has(aside) .strip :global(.months) { display: none; } }
+	.sw { flex: none; width: 14px; height: 14px; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #767676; background: var(--c); }
+	.sw.hollow, .sw.ring { border: 3px solid var(--c); background: #fff; }
+	.sw.ring { border-width: 2px; }
+	.sw.dashed { border-style: dashed; }
+
+	fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+	fieldset.part { padding: 12px 0; border-bottom: 1px solid #7f9fd0; }
+	legend { padding: 8px 0 2px; font: 700 14px var(--font-head); }
+	.part > h2, .dates legend { font-size: 15px; }
+	.dates { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 6px; }
+	.dates label { margin: 0; font: inherit; font-weight: 600; }
+	.dates p { grid-column: 1 / -1; font-size: 13px; }
+	.k { display: flex; align-items: center; gap: 9px; min-height: max(32px, var(--h)); cursor: pointer; }
+	.k input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #14305e; }
+	.k b { margin-left: auto; font-variant-numeric: tabular-nums; }
+	fieldset > label[for] { display: block; margin: 6px 0 4px; font-weight: 600; }
+	.rules { margin: 0 0 6px; padding: 0 0 0 48px; font-size: 13px; }
+	fieldset > p { margin: 6px 0; font-size: 13px; }
+	.plain { width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid #fff; border-radius: 4px; background: transparent; color: #fff; font-weight: 700; }
+	.plain:hover { background: #fff; color: var(--blue); }
+
+	@media (min-width: 768px) and (max-height: 599px) {
+		#tower { top: 158px; left: 170px; }
+		.card { max-height: calc(100% - 74px); }
+	}
+	@media (max-width: 767px) {
+		/* Never as tall as the five buttons beside it. */
+		.card { max-height: max(180px, min(58%, 100% - 330px)); }
+		/* Under the bar on the left, across from the zoom buttons. */
+		#tower { top: 10px; left: 10px; }
+		.strip p { min-height: 0; }
+	}
+	@media (max-width: 767px) and (max-height: 699px) {
+		/* Three buttons beside find and Near me: two rows, so an open card has room. */
+		.tools.four button:nth-child(1) { grid-area: 1 / 2; }
+		.tools.four button:nth-child(2) { grid-area: 2 / 2; }
+		.tools.four .tilt { grid-area: 1 / 3; }
+		.tools.four .find { grid-area: 1 / 1; }
+		.tools.four .aim { grid-area: 2 / 1; }
+		.card { max-height: max(180px, min(64%, 100% - 186px)); }
+	}
+	@media (max-width: 767px) and (max-height: 599px) { .card { max-height: calc(100% - 186px); } }
+	@media print { .app { position: static; height: auto; } .app :global(aside), .tools, .open { display: none; } }
 </style>

@@ -2,9 +2,11 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { fmtStamp } from '#lib/format.js';
 	import AddressSearch from '#lib/AddressSearch.svelte';
+	import TopBar from '#lib/TopBar.svelte';
+	import { areas } from '#lib/cityMap.js';
 	import './app.css';
 
 	/** @type {{children: import('svelte').Snippet, data: any}} */
@@ -13,11 +15,18 @@
 	// The What's changed page ships with no SvelteKit client (csr = false in its +page.js), so the
 	// address search, which needs the client, would be a dead control there. Leave it out.
 	const noClient = $derived(page.route.id === '/whats-changed');
-	/** @param {string} id */
-	const current = (id) => (page.route.id === id ? 'page' : undefined);
-	// The front page's map (#152) and the second district map (#134) fill the whole window, with their
-	// own header and panel.
-	const bare = $derived(page.route.id === '/' || page.route.id === '/[district]/map2');
+	const TABS = /** @type {const} */ ({ '/about': 'about', '/glossary': 'glossary', '/[district]': 'list' });
+	const current = $derived(TABS[/** @type {keyof typeof TABS} */ (page.route.id)] ?? '');
+	/** The district this page is about, if it is about one. */
+	const slug = $derived(page.route.id === '/[district]' ? page.data.slug : null);
+	/** The bar's menu: another district's list from a list, its map from anywhere else. @param {string | null} s */
+	const pick = (s) => goto(!s ? resolve('/', {}) : resolve(slug ? '/[district]' : '/[district]/map', { district: s }));
+	/** What the search found: a district opens as the menu would, an address its own page, and an address with
+	 * nothing on file its spot on the map. @param {string} s @param {{lon: number, lat: number, href?: string}} [at] */
+	const found = (s, at) =>
+		!at ? pick(s) : goto(at.href ?? `${resolve('/[district]/map', { district: s }).replace(/\/$/, '')}/?${new URLSearchParams({ lon: at.lon.toFixed(6), lat: at.lat.toFixed(6) })}`);
+	// The front page's map (#152) and the district maps (#141) fill the whole window, with their own panel.
+	const bare = $derived(page.route.id === '/' || page.route.id === '/[district]/map');
 
 	// Visit counting (README, "Visit counting"; static/slam-count.js). The first page is counted by
 	// slam-count.js itself, so only later client-side navigations are counted here. A change of the
@@ -37,19 +46,13 @@
 	{@render children()}
 {:else}
 <a class="skip" href="#main">Skip to content</a>
-<!-- Same structure and styles as BoardStat 2.0 (beta.nyc/boardstat/v2): brand, tag, nav on the right. -->
-<header class="site">
-	<a class="brand" href={resolve('/', {})}>SLAM 2.0</a><span class="tag">prototype</span>
-	<nav class="site-nav" aria-label="Site">
-		<a href={resolve('/', {})} aria-current={current('/')}>Districts</a>
-		<a href={resolve('/about', {})} aria-current={current('/about')}>About</a>
-		<a href={resolve('/glossary', {})} aria-current={current('/glossary')}>Glossary</a>
-	</nav>
-</header>
+<TopBar districts={m.districts} {slug} {current} {noClient} onpick={pick}
+	map={slug ? resolve('/[district]/map', { district: slug }) : `${resolve('/', {})}#map`}
+	list={slug ? resolve('/[district]', { district: slug }) : `${resolve('/', {})}#list`} />
 <!-- A named section, so the date line sits in a landmark like the rest of the page (#53, axe "region"). -->
 <section class="subbar no-print" aria-label={noClient ? 'Data date' : 'Find an address and data date'}>
 	<div class="wrap">
-		{#if !noClient}<AddressSearch />{/if}
+		{#if !noClient}<AddressSearch label="Find an address or neighborhood" placeholder="Like 1650 Bedford Ave" areas={areas(m.districts)} onarea={found} />{/if}
 		<p class="updated">
 			Data from <a href="https://data.cityofnewyork.us/">NYC Open Data</a> and
 			<a href="https://data.ny.gov/">data.ny.gov</a>, updated
@@ -73,7 +76,7 @@
 	</p>
 	<p>
 		Facts only, as published by the City and State. This page does not make legal determinations.
-		A <a href="https://beta.nyc/">BetaNYC</a> prototype. Not an official City of New York product.
+		Made by <a href="https://beta.nyc/">BetaNYC</a>. Not an official City of New York product.
 	</p>
 	<p>
 		<!-- A full page load: that page runs without the SvelteKit client (whats-changed/+page.js). -->
@@ -84,7 +87,7 @@
 {/if}
 
 <style>
-	.subbar { background: var(--bg-soft); border-bottom: 1px solid var(--line); padding: 0.6rem 0; }
+	.subbar { border-bottom: 1px solid var(--line); padding: 0.6rem 0; }
 	.subbar .wrap { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.25rem 1.5rem; }
 	.updated { margin: 0; font-size: 0.875rem; }
 </style>

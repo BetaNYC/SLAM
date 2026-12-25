@@ -1,5 +1,5 @@
 /**
- * "Send feedback" on the second district map (#134): a problem report to BetaNYC's data-issue
+ * "Report a data problem" on a district's map (#134, #141): a problem report to BetaNYC's data-issue
  * intake, beta.nyc Code Snippet #21 (BetaNYC/betanyc-ai-workspace#1594), which files it as an
  * issue in the private BetaNYC/data-inbox repo. Field names, limits and rules are copied from
  * that snippet's betanyc_data_issue_validate() (contract v1, schema betanyc-data-issue/1,
@@ -15,7 +15,7 @@ export const LIMITS = { description: 2000, name: 100, email: 200, page_url: 500 
  * is sent, not the one the page happens to be served from (a preview or localhost would fail).
  * @param {string} slug
  */
-export const pageUrl = (slug) => `https://slam.beta.nyc/${slug}/map2/`;
+export const pageUrl = (slug) => `https://slam.beta.nyc/${slug}/map/`;
 
 /**
  * The request body. Name and email are optional and sent only when given; `website` is the
@@ -39,7 +39,7 @@ export function feedbackBody({ slug, description, name = '', email = '', website
 		website,
 		credit_ok: false,
 		...(Object.keys(contact).length ? { contact } : {}),
-		record: 'map2-feedback',
+		record: 'district-map',
 		description: text
 	};
 }
@@ -69,24 +69,22 @@ export async function sendFeedback(body, f = globalThis.fetch) {
 	}
 }
 
-// Final wording: people/noel/work/2026-11-24-slam-map2-feedback-copy.md, section 1, in the BetaNYC
-// workspace (2026-11-24). `cancel`, `close` and `sending` are not in that file: the form needs them.
 // A busy endpoint (429) shows the same error message, which already says to try again in a minute.
 // `sent` is QA's wording (2026-11-24): the endpoint answers 201 even when it quietly drops a report
 // (honeypot, spam filter), so the message must not promise that staff read it.
 export const FEEDBACK_COPY = {
-	button: 'Send feedback',
-	title: 'Tell us what you think of this map',
-	intro: "This map is a prototype. Tell us what works for you and what doesn't.",
-	description: 'Your feedback',
-	hint: "What was confusing? What's missing? What would you use this map for at the board or in your neighborhood? If something on the map looks wrong, tell us the address.",
+	button: 'Report a data problem',
+	title: 'Report a data problem',
+	intro: 'Tell us what looks wrong or is missing.',
+	description: 'What is the problem?',
+	hint: 'Give the address if you can. You can also tell us what was confusing.',
 	name: 'Name (optional)',
 	email: 'Email (optional)',
-	privacy: 'Your feedback goes to a private BetaNYC system that only our staff read. Name and email are optional, and we use them only if we need to follow up with you.',
+	privacy: 'Your report goes to a private BetaNYC system that only our staff read. Name and email are optional, and we use them only if we need to follow up with you.',
 	send: 'Send',
 	cancel: 'Cancel',
 	close: 'Close',
 	sending: 'Sending…',
-	sent: 'Thank you. Your feedback has been sent to BetaNYC.',
-	failed: "Your feedback didn't send. Please try again in a minute, or email it to lab@beta.nyc."
+	sent: 'Thank you. Your report has been sent to BetaNYC.',
+	failed: "Your report didn't send. Please try again in a minute, or email it to lab@beta.nyc."
 };

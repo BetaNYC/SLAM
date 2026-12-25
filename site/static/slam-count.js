@@ -20,7 +20,7 @@
 (function (root) {
 	'use strict';
 
-	var ADDRESS_TITLE = 'Address — SLAM v2 prototype';
+	var ADDRESS_TITLE = 'Address — SLAM';
 
 	/** Is this path an address page? Any path with an `address` segment, at any base path. */
 	function isAddressPath(pathname) {

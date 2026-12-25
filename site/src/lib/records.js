@@ -1,10 +1,8 @@
 /**
- * Data helpers for the second district map (#134).
- *
- * The map's record dots come from the district's list.json, not points.geojson, so a license
- * popup can show its type and its date (Expires / Received / Expiration date). points.geojson is
- * built from the same rows with the same coordinates (pipeline/build.py: plon/plat when present,
- * else lon/lat; rows without lon are left out), so the dots land where they do on the first map.
+ * The district map's record dots (#134, #141). They come from the district's list.json, not points.geojson, so a
+ * license's card can show its type and its date (Expires / Received / Expiration date). points.geojson is built
+ * from the same rows with the same coordinates (pipeline/build.py: plon/plat when present, else lon/lat; rows
+ * without lon are left out), so the dots land in the same places.
  */
 
 export const RECORD_SOURCES = ['liquor_active', 'liquor_pending', 'liquor_inactive', 'cannabis_retail', 'cannabis_license', 'dining_out'];
@@ -44,20 +42,4 @@ export function addMonths(ymd, months) {
 export function expiringSoon(active, today, months = 6) {
 	const until = addMonths(today, months);
 	return active.filter((r) => r.date_label === 'Expires' && r.date >= today && r.date <= until).length;
-}
-
-/** The deepest pile: the most complaints at one point, so map2 can draw one chip layer per level. @param {{features: any[]}} fc */
-export function maxPile(fc) {
-	/** @type {Map<string, number>} */
-	const n = new Map();
-	let max = 0;
-	for (const f of fc.features) {
-		const c = f.geometry?.coordinates;
-		if (!c) continue;
-		const k = `${c[0].toFixed(6)},${c[1].toFixed(6)}`;
-		const v = (n.get(k) ?? 0) + 1;
-		n.set(k, v);
-		if (v > max) max = v;
-	}
-	return max;
 }

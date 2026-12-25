@@ -14,16 +14,18 @@
  */
 
 export const PREFS_KEY = 'slam.map.v1';
-/** Extra layer keys besides the record sources. */
-export const EXTRA_KEYS = ['c311', 'sw', 'rings_liquor', 'rings_cannabis'];
-/**
- * Keys an earlier build wrote, and what they mean now. `rings` was one toggle for every distance
- * ring (#111, first preview); it is now one toggle per license group, so an old `rings` turns both
- * on and the map looks as it did when that link or choice was saved.
- * @type {Record<string, string[]>}
- */
-export const LEGACY_KEYS = { rings: ['rings_liquor', 'rings_cannabis'] };
-export const C311_MODE_KEYS = ['stacks', 'sized', 'dots'];
+/** One word in a link for several layers: every kind of 311 complaint, and every kind of place in "Schools
+ * and worship". Links from before each kind had its own switch say only these (#141).
+ * @type {Record<string, string[]>} */
+export const GROUPS = { c311: ['noise', 'drinking', 'dining', 'other'], sw: ['school', 'worship', 'religious'] };
+/** Every layer the map knows, in the order a link lists them. */
+export const KEYS = ['liquor_active', 'liquor_pending', 'liquor_inactive', 'cannabis_retail', 'cannabis_license', 'dining_out', ...GROUPS.c311, ...GROUPS.sw, 'rings_liquor', 'rings_cannabis'];
+/** What a word in a link or a saved choice stands for. `rings` was one toggle for every distance ring (#111,
+ * first preview). @type {Record<string, string[]>} */
+export const LEGACY_KEYS = { ...GROUPS, rings: ['rings_liquor', 'rings_cannabis'] };
+/** Flat, a spot's complaints are one circle sized by count, or a dot each. `stacks` in an older link means the
+ * circles: the chips it asked for now stand up when the map is in 3D. */
+export const C311_MODE_KEYS = ['sized', 'dots'];
 /** MapLibre's default most tilt, in degrees. */
 export const MAX_PITCH = 60;
 
@@ -42,61 +44,23 @@ export function parseTilt(pitch, bearing) {
 }
 
 /**
- * How the map first opens (Noel, 2026-11-07, #113), written once and used both for the first load
- * and by the Layers box's "Reset to default" button (#114), so the two cannot drift apart:
- * pending liquor applications, the liquor distance rings, 311 complaints as stacked chips, and
- * schools and houses of worship on; every other layer off; the Layers box open (closed on a
- * phone: initialLayersOpen, #53).
- * @type {Readonly<{on: readonly string[], c311: string, open: boolean}>}
+ * How a district's map first opens: liquor and 311 on, everything else off (Noel, 2026-12-23), written once
+ * and used both for the first load and by "Reset to default" (#114), so the two cannot drift apart.
+ * @type {Readonly<{on: readonly string[], c311: string}>}
  */
 export const MAP_DEFAULTS = Object.freeze({
-	on: Object.freeze(['liquor_pending', 'c311', 'sw', 'rings_liquor']),
-	c311: 'stacks',
-	open: true
+	on: Object.freeze(['liquor_active', 'liquor_pending', ...GROUPS.c311]),
+	c311: 'sized'
 });
 
-/** Below this width the Layers box starts closed, so the map is on screen when the page opens (#53). */
-export const NARROW_QUERY = '(max-width: 40rem)';
+/** Every key with whether it is on. @param {readonly string[]} on @returns {Record<string, boolean>} */
+export const toggles = (on) => Object.fromEntries(KEYS.map((k) => [k, on.includes(k)]));
 
-/**
- * Whether the Layers box starts open: the person's saved choice, else open on a wide screen and
- * closed on a phone, where the open box pushes the map below the first screen.
- * @param {{open: boolean} | null | undefined} prefs
- * @param {boolean} narrow
- */
-export function initialLayersOpen(prefs, narrow) {
-	if (prefs) return prefs.open;
-	return narrow ? false : MAP_DEFAULTS.open;
-}
-
-/**
- * Every toggle in the Layers box, from a list of layer keys that are on.
- * @param {readonly string[]} on  layer keys, as in the hash or saved choices
- * @param {readonly string[]} layers  the record layers the page draws
- * @param {readonly {key: string, ringKey: string}[]} groups  the license groups (#lib/rings.js LICENSE_GROUPS)
- * @returns {{visible: Record<string, boolean>, show311: boolean, showSW: boolean, ringsOn: Record<string, boolean>}}
- */
-export function layerToggles(on, layers, groups) {
-	return {
-		visible: Object.fromEntries(layers.map((k) => [k, on.includes(k)])),
-		show311: on.includes('c311'),
-		showSW: on.includes('sw'),
-		ringsOn: Object.fromEntries(groups.map((g) => [g.key, on.includes(g.ringKey)]))
-	};
-}
-
-/**
- * True when these choices are the defaults (same layers in any order, same 311 style, box open).
- * @param {{on: readonly string[], c311: string | null, open?: boolean}} prefs
- */
+/** True when these choices are the defaults: the same layers in any order, the same 311 style.
+ * @param {{on: readonly string[], c311: string | null}} prefs */
 export function isDefaultPrefs(prefs) {
 	const on = new Set(prefs.on);
-	return (
-		on.size === MAP_DEFAULTS.on.length &&
-		MAP_DEFAULTS.on.every((k) => on.has(k)) &&
-		prefs.c311 === MAP_DEFAULTS.c311 &&
-		prefs.open !== false
-	);
+	return on.size === MAP_DEFAULTS.on.length && MAP_DEFAULTS.on.every((k) => on.has(k)) && prefs.c311 === MAP_DEFAULTS.c311;
 }
 
 /**
@@ -113,16 +77,17 @@ export function knownKeys(keys, known) {
 
 /**
  * @typedef {{z: number, lat: number, lon: number, pitch?: number, bearing?: number}} View
- * @typedef {{view: View | null, on: string[] | null, c311: string | null, sel: string | null}} MapState
+ * @typedef {{kind: 'sw' | 'c311', lat: number, lon: number}} Pick a dot with no address page, by its place
+ * @typedef {{view: View | null, on: string[] | null, c311: string | null, sel: string | null, from: string | null, to: string | null, whole: boolean, pick: Pick | null}} MapState
  */
 
 /**
  * Read the hash. Anything malformed is ignored, never thrown.
  * @param {string} hash  location.hash, with or without the leading #
- * @param {string[]} known  every layer key the page knows (record sources plus EXTRA_KEYS)
+ * @param {string[]} [known]  every layer key the page knows
  * @returns {MapState}
  */
-export function parseHash(hash, known) {
+export function parseHash(hash, known = KEYS) {
 	const p = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
 	/** @type {View | null} */
 	let view = null;
@@ -142,12 +107,25 @@ export function parseHash(hash, known) {
 	const on = onRaw === null ? null : knownKeys(onRaw.split(','), known);
 	const c = p.get('c311');
 	const sel = p.get('sel');
+	const month = (/** @type {string | null} */ m) => (m && /^20\d\d-(0[1-9]|1[0-2])$/.test(m) ? m : null);
+	const at = /^(sw|c311)\/(\d\d\.\d{1,6})\/(-\d\d\.\d{1,6})$/.exec(p.get('pick') ?? '');
 	return {
 		view,
 		on,
-		c311: c && C311_MODE_KEYS.includes(c) ? c : null,
+		c311: c === 'stacks' ? 'sized' : c && C311_MODE_KEYS.includes(c) ? c : null,
+		from: month(p.get('from')),
+		to: month(p.get('to')),
+		whole: p.get('whole') === '1',
+		pick: at && Math.abs(+at[2] - 40.7) < 1 && Math.abs(+at[3] + 74) < 1 ? { kind: /** @type {'sw' | 'c311'} */ (at[1]), lat: +at[2], lon: +at[3] } : null,
 		sel: sel && /^[A-Za-z0-9_-]{1,40}$/.test(sel) ? sel : null
 	};
+}
+
+/** The one word for a whole group, when all of it is on. @param {readonly string[]} on @returns {string[]} */
+export function packKeys(on) {
+	let out = [...on];
+	for (const [word, all] of Object.entries(GROUPS)) if (all.every((k) => out.includes(k))) out = out.flatMap((k) => (k === all[0] ? [word] : all.includes(k) ? [] : [k]));
+	return out;
 }
 
 /**
@@ -156,7 +134,7 @@ export function parseHash(hash, known) {
  * map keeps the person's saved layers or the defaults (#118). An empty `on` list is different: it
  * means every layer off. `view` is null when the view would give away where someone is (#156,
  * nearSomeone in nearMe.js): the link then opens the whole district.
- * @param {{view: View | null, on?: string[] | null, c311?: string | null, sel?: string | null}} s
+ * @param {{view: View | null, on?: string[] | null, c311?: string | null, sel?: string | null, from?: string | null, to?: string | null, whole?: boolean, pick?: Pick | null}} s
  */
 export function buildHash(s) {
 	const parts = [];
@@ -166,19 +144,23 @@ export function buildHash(s) {
 		if (t.pitch) parts.push(`pitch=${t.pitch}`);
 		if (t.bearing) parts.push(`bearing=${t.bearing}`);
 	}
-	if (s.on) parts.push(`on=${s.on.join(',')}`);
+	if (s.whole) parts.push('whole=1');
+	if (s.on) parts.push(`on=${packKeys(s.on).join(',')}`);
 	if (s.c311) parts.push(`c311=${s.c311}`);
+	if (s.from) parts.push(`from=${s.from}`);
+	if (s.to) parts.push(`to=${s.to}`);
 	if (s.sel) parts.push(`sel=${s.sel}`);
+	else if (s.pick) parts.push(`pick=${s.pick.kind}/${s.pick.lat.toFixed(6)}/${s.pick.lon.toFixed(6)}`);
 	return parts.join('&');
 }
 
 /**
  * Saved layer choices, or null. Never throws (private mode, blocked storage, bad JSON).
  * @param {Storage | undefined} storage
- * @param {string[]} known
- * @returns {{on: string[], c311: string | null, open: boolean} | null}
+ * @param {string[]} [known]
+ * @returns {{on: string[], c311: string | null} | null}
  */
-export function loadPrefs(storage, known) {
+export function loadPrefs(storage, known = KEYS) {
 	try {
 		const raw = storage?.getItem(PREFS_KEY);
 		if (!raw) return null;
@@ -186,8 +168,7 @@ export function loadPrefs(storage, known) {
 		if (!Array.isArray(o?.on)) return null;
 		return {
 			on: knownKeys(o.on, known),
-			c311: C311_MODE_KEYS.includes(o.c311) ? o.c311 : null,
-			open: o.open !== false // the Layers box; open unless the user closed it (#77)
+			c311: C311_MODE_KEYS.includes(o.c311) ? o.c311 : null
 		};
 	} catch {
 		return null;
@@ -196,11 +177,11 @@ export function loadPrefs(storage, known) {
 
 /**
  * @param {Storage | undefined} storage
- * @param {{on: string[], c311: string, open?: boolean}} prefs
+ * @param {{on: string[], c311: string}} prefs
  */
 export function savePrefs(storage, prefs) {
 	try {
-		storage?.setItem(PREFS_KEY, JSON.stringify({ on: prefs.on, c311: prefs.c311, open: prefs.open !== false }));
+		storage?.setItem(PREFS_KEY, JSON.stringify({ on: prefs.on, c311: prefs.c311 }));
 	} catch {
 		// Storage can be full or blocked; preferences are a convenience, not required.
 	}
@@ -244,7 +225,7 @@ export function clearPrefs(storage) {
  * has nothing saved follows the defaults, so a later change to the defaults reaches it, and a
  * reset stays reset while the map keeps writing its state on every pan and toggle.
  * @param {Storage | undefined} storage
- * @param {{on: string[], c311: string, open?: boolean}} prefs
+ * @param {{on: string[], c311: string}} prefs
  */
 export function storePrefs(storage, prefs) {
 	if (isDefaultPrefs(prefs)) clearPrefs(storage);

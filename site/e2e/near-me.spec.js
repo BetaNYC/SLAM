@@ -258,10 +258,14 @@ for (const size of SIZES)
 		expect(await ok(page.locator('.card h2'), 1)).toBe(true);
 		expect(await ok(page.locator('.card dd').first(), 1)).toBe(true);
 		expect(await dotShows()).toBe(true);
-		// The district map: the card comes to the person, heading and first count together.
+		// The district map: the same button, and the card's heading and first count together.
 		await page.goto('/bk-cd9/map/');
 		await waitForMap(page);
-		await press();
+		const aim = page.locator('.tools .aim');
+		if (await aim.count()) {
+			expect(await ok(aim)).toBe(true);
+			await aim.click();
+		} else await press();
 		await expect(page.locator('.near-card')).toBeFocused();
 		expect(await ok(page.locator('.near-card h2'), 1)).toBe(true);
 		expect(await ok(page.locator('.near-card li').first(), 1)).toBe(true);

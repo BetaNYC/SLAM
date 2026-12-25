@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
-<title>Page not found — SLAM v2 prototype</title>
+<title>Page not found — SLAM</title>
 <script>
 // GitHub Pages serves this file, with HTTP status 404, for any path that has no file
 // (docs.github.com/en/pages/getting-started-with-github-pages/creating-a-custom-404-page-for-your-github-pages-site).
@@ -27,17 +27,21 @@
 	if (target) w.location.replace(target);
 })(window);
 </script>
-<style>
-	body { font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #414141; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
-	a { color: #2359a8; }
-</style>
+<link rel="stylesheet" href="/plain.css" />
 </head>
 <body>
+<header>
+	<div class="row">
+		<a class="logo" href="https://beta.nyc/"><img src="/betanyc-logo.svg" alt="BetaNYC" width="77" height="26" /></a>
+		<a href="/">SLAM</a>
+	</div>
+	<nav aria-label="Site"><a href="/#map">Map</a><a href="/#list">List</a><a href="/about/">About</a><a href="/glossary/">Glossary</a></nav>
+</header>
 <main>
 	<h1>Page not found</h1>
 	<p>There is no page at this address on SLAM, the Street License and Activity Map.</p>
 	<p>An old link to an address page? Those open automatically when JavaScript is on. Otherwise, start from the
-		<a href="/">district list</a> and use its address lists.</p>
+		<a href="/">map of the city</a> and find the address there.</p>
 </main>
 </body>
 </html>

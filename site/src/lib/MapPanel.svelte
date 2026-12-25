@@ -5,14 +5,18 @@
 	import { addressHref } from '#lib/addressLink.js';
 	import { SOURCE_SHORT, SOURCE_COLOR, GRADE_LABEL, SW_KIND, swName, c311Group, boundariesUrl, statusLabel } from '#lib/format.js';
 	import DistanceNote from '#lib/DistanceNote.svelte';
+	import { SOURCE_LABEL } from '#lib/format.js';
+	import { dayName } from '#lib/months.js';
+	import { RING_NOTE, ringLegendText, ringSpecs } from '#lib/rings.js';
 
 	/**
 	 * @type {{
-	 *   sel: {aid?: string, kind: 'address' | 'c311' | 'c311point' | 'sw', props?: any} | null,
+	 *   sel: {aid?: string, kind: string, props?: any} | null,
+	 *   ringFt: import('#lib/rings.js').RingFt,
 	 *   onclose: () => void
 	 * }}
 	 */
-	let { sel, onclose } = $props();
+	let { sel, ringFt, onclose } = $props();
 
 	/** @type {any} */
 	let a = $state(null);
@@ -56,8 +60,18 @@
 	const top311 = $derived((a?.c311?.by_type_year ?? []).slice(0, 4));
 </script>
 
+{#snippet record(/** @type {any} */ p)}
+	<div class="sel-note">
+		<b>{p.name || '(no name in the source)'}</b>
+		<p>{SOURCE_LABEL[p.source] ?? p.source}{#if p.type}: {p.type}{/if}</p>
+		{#if p.status}<p>Status: {statusLabel(p)}</p>{/if}
+		{#if p.date}<p>{p.date_label}: {dayName(p.date)}</p>{/if}
+		{#if p.rid}<p>ID: {p.rid}</p>{/if}
+	</div>
+{/snippet}
+
 {#if sel}
-	<aside class="panel" aria-labelledby="panel-h">
+	<section class="panel" aria-labelledby="panel-h">
 		<button class="close" type="button" onclick={onclose} aria-label="Close details">×</button>
 		{#if sel.aid}
 			{#if loading}
@@ -68,8 +82,9 @@
 			{:else if a}
 				<h2 id="panel-h" tabindex="-1" bind:this={heading}>{a.street}</h2>
 				<p class="muted">{a.city ?? ''} {a.zip ?? ''}{#if a.bin}{` · BIN ${a.bin}`}{/if}</p>
+				{#if sel.kind === 'record'}{@render record(sel.props)}{/if}
 				<p><a class="btn" href={addressHref(a.id)}>Open the full address page</a></p>
-				{#if boundariesUrl(a.lon, a.lat)}<p><a href={boundariesUrl(a.lon, a.lat)}>Districts for this address on Boundaries Map</a></p>{/if}
+				{#if boundariesUrl(a.lon, a.lat)}<p><a class="tap" href={boundariesUrl(a.lon, a.lat)}>Districts for this address on Boundaries Map</a></p>{/if}
 
 				{#if sel.kind === 'c311' && sel.props}
 					<p class="sel-note">You selected a 311 complaint: <strong>{sel.props.t}</strong>, {sel.props.d}.</p>
@@ -118,10 +133,22 @@
 					<DistanceNote compact />
 				{/if}
 			{/if}
+		{:else if sel.kind === 'record'}
+			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{sel.props.street || '(no address)'}</h2>
+			{@render record(sel.props)}
+			<p>This record has no address page.</p>
+		{:else if sel.kind === 'address'}
+			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{sel.props?.label ?? 'This address'}</h2>
+			<p>Nothing on file here yet. The map shows what is around it.</p>
 		{:else if sel.kind === 'sw' && sel.props}
 			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{swName({ name: sel.props.n, kind: sel.props.k, street: sel.props.s })}</h2>
 			<p>{SW_KIND[sel.props.k] ?? ''}{#if sel.props.t}: {sel.props.t}{/if}</p>
 			<p class="muted">{sel.props.s || '(no address)'}</p>
+			{#if sel.props.k !== 'religious'}
+				<h3>Distance rings (approximate)</h3>
+				<ul class="plain">{#each ringSpecs(ringFt).filter((r) => r.k === sel.props.k) as r (r.key)}<li>{ringLegendText(r)}</li>{/each}</ul>
+				<p class="small">{RING_NOTE}</p>
+			{/if}
 		{:else if sel.kind === 'c311' && sel.props}
 			<h2 id="panel-h" tabindex="-1" bind:this={heading}>311 complaint</h2>
 			<p><strong>{sel.props.t}</strong>, {sel.props.d}</p>
@@ -131,18 +158,22 @@
 			<p class="muted">{sel.props.s || '(no address)'} · newest {sel.props.d}</p>
 			<p>{sel.props.types}</p>
 		{/if}
-	</aside>
+	</section>
 {/if}
 
 <style>
 	.panel { position: relative; border: 1px solid var(--line); padding: 0.75rem 1rem; overflow-y: auto; max-height: 70vh; background: #fff; }
-	.panel h2 { font-size: 1.15rem; margin: 0 2rem 0.25rem 0; }
+	.panel h2 { font-size: 1.15rem; margin: 0 44px 0.25rem 0; }
 	.panel h2:focus { outline: none; }
 	.panel h3 { font-size: 1rem; margin: 0.9rem 0 0.3rem; }
-	.close { position: absolute; top: 0.4rem; right: 0.5rem; font-size: 1.4rem; line-height: 1; background: none; border: 0; cursor: pointer; color: var(--ink); padding: 0.2rem 0.4rem; }
+	.close { position: absolute; top: -6px; right: -8px; width: 44px; height: 44px; font-size: 1.4rem; line-height: 1; background: none; border: 0; cursor: pointer; color: var(--ink); padding: 0; }
 	.recs, .plain { list-style: none; padding: 0; margin: 0; font-size: 0.9rem; }
 	.recs li, .plain li { padding: 0.2rem 0; border-bottom: 1px solid #f1f1f1; }
 	.dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.35rem; }
-	.sel-note { background: var(--bg-soft); padding: 0.35rem 0.5rem; font-size: 0.9rem; }
+	.sel-note { margin: 0.4rem 0; background: var(--bg-soft); padding: 0.35rem 0.5rem; font-size: 0.9rem; }
+	.sel-note p { margin: 0; }
+	.small { font-size: 0.85rem; }
+	.panel p { margin: 0.4rem 0; }
+	.panel .btn, .tap { display: inline-flex; align-items: center; min-height: 44px; }
 	@media (max-width: 52rem) { .panel { max-height: none; } }
 </style>

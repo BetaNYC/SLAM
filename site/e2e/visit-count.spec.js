@@ -65,7 +65,7 @@ test('visit counting: on slam.beta.nyc, one count per page and never an address'
 	const d = districts()[0];
 	await page.goto('https://slam.beta.nyc/');
 	await expect.poll(async () => (await beacons()).length).toBe(1);
-	expect(p((await beacons())[0])).toMatchObject({ p: 'slam.beta.nyc/', t: 'SLAM v2 prototype' });
+	expect(p((await beacons())[0])).toMatchObject({ p: 'slam.beta.nyc/', t: 'SLAM' });
 
 	// A client-side navigation (no full load): the beacon list survives, and one more is added.
 	await page.locator('#tab-list').click();
@@ -80,7 +80,7 @@ test('visit counting: on slam.beta.nyc, one count per page and never an address'
 	await waitForAddress(page);
 	await expect.poll(async () => (await beacons()).length).toBe(1);
 	const b = (await beacons())[0];
-	expect(p(b)).toMatchObject({ p: 'slam.beta.nyc/address/', t: 'Address — SLAM v2 prototype' });
+	expect(p(b)).toMatchObject({ p: 'slam.beta.nyc/address/', t: 'Address — SLAM' });
 	expect(decodeURIComponent(b)).not.toContain(id);
 	expect(decodeURIComponent(b)).not.toContain('Test');
 	const street = await page.locator('main h1').textContent();
@@ -90,7 +90,7 @@ test('visit counting: on slam.beta.nyc, one count per page and never an address'
 	expect(await page.title()).toContain(String(street).trim());
 	await page.evaluate(() => (/** @type {any} */ (window)).slamCount());
 	const late = (await beacons())[1];
-	expect(p(late)).toMatchObject({ p: 'slam.beta.nyc/address/', t: 'Address — SLAM v2 prototype' });
+	expect(p(late)).toMatchObject({ p: 'slam.beta.nyc/address/', t: 'Address — SLAM' });
 	expect(decodeURIComponent(late)).not.toContain(String(street).trim());
 
 	// The What's changed page has no SvelteKit client and is still counted once.
