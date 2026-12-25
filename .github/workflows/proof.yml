@@ -1,0 +1,43 @@
+# Temporary, for the pull request only: build the old way, the new way, and with data.beta.nyc down.
+name: Proof (temporary)
+on:
+  push:
+    branches: [feature/read-data-beta-nyc]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [old, new, down]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.way == 'old' && 'v2' || github.sha }}
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            pipeline/.cache/geocode.json
+            pipeline/.cache/geocode-address.json
+          key: slam-geocode-none
+          restore-keys: slam-geocode-
+      - uses: actions/cache/restore@v4
+        with:
+          path: pipeline/.cache/pad
+          key: slam-pad-none
+          restore-keys: slam-pad-
+      - if: matrix.way == 'down'
+        run: sed -i 's#^BASE = .*#BASE = "https://127.0.0.1:9"#' pipeline/slam_pipeline/pool.py
+      - working-directory: pipeline
+        run: uv run python build.py
+      - run: tar -C site/static -cf - data | zstd -T0 -q -o data-${{ matrix.way }}.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data-${{ matrix.way }}
+          path: data-${{ matrix.way }}.tar.zst
+          retention-days: 3
+          compression-level: 0

@@ -2,6 +2,8 @@
 # Runs on every push to v2, by hand (Actions tab > Run workflow), and nightly.
 # Note: GitHub only runs `schedule` from the default branch, which is v2.
 # No secrets: every source SLAM v2 reads is open and keyless.
+# The data comes through data.beta.nyc, which refreshes at 11:15 pm in New York; a dataset that cannot
+# be read there comes from the City or the State, with a warning on the run's page (#160).
 name: SLAM v2 build and deploy
 
 on:

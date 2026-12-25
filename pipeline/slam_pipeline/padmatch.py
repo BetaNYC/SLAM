@@ -432,14 +432,40 @@ class PadIndex:
                 "confidence": 1.0, "rule": rule, "bins": sorted({r[0] for r in rows if real_bin(r[0])})}
 
 
-def ensure_pad(cache_dir: Path, offline: bool, log=None) -> Path | None:
-    """The City's file as Parquet in `cache_dir`, refreshed when the file's ETag changes.
+def _write_pad(source: str, pq: Path) -> None:
+    """`pad.parquet` (addresses) and `places.parquet` (named places) from the City's rows."""
+    con = duckdb.connect()
+    con.execute(f"""COPY (
+        SELECT upper(trim(number)) AS num, upper(trim(street)) AS street, zipcode,
+               lon::DOUBLE AS lon, lat::DOUBLE AS lat,
+               json_extract_string(addendum_json_pad, '$.bin') AS bin,
+               json_extract_string(addendum_json_pad, '$.bbl') AS bbl,
+               json_extract_string(addendum_json_pad, '$.version') AS version
+        FROM {source} WHERE number IS NOT NULL AND number <> ''
+    ) TO '{pq}' (FORMAT parquet)""")
+    con.execute(f"""COPY (
+        SELECT upper(trim(name)) AS name, zipcode, lon::DOUBLE AS lon, lat::DOUBLE AS lat,
+               json_extract_string(addendum_json_pad, '$.bin') AS bin,
+               json_extract_string(addendum_json_pad, '$.bbl') AS bbl
+        FROM {source}
+        WHERE (number IS NULL OR number = '') AND name IS NOT NULL AND name <> ''
+    ) TO '{pq.with_name("places.parquet")}' (FORMAT parquet)""")
+
+
+def ensure_pad(cache_dir: Path, offline: bool, log=None, copy: Path | None = None) -> Path | None:
+    """The City's file as Parquet in `cache_dir`. `copy` is data.beta.nyc's checked copy, named by its
+    sha256 (pool.py); without one, the file comes from its publisher when its ETag changes.
     Offline: use the cached copy if there is one. Returns None if there is none to use."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     pq, meta_p = cache_dir / "pad.parquet", cache_dir / "pad.json"
     meta = json.loads(meta_p.read_text()) if meta_p.exists() else {}
     if offline:
         return pq if pq.exists() else None
+    if copy:
+        if not (pq.exists() and meta.get("copy") == copy.stem):
+            _write_pad(f"read_parquet('{copy}')", pq)
+            meta_p.write_text(json.dumps({"copy": copy.stem}, indent=1))
+        return pq
     req = urllib.request.Request(PAD_URL, method="HEAD", headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=60) as r:
         etag, modified = r.headers.get("ETag"), r.headers.get("Last-Modified")
@@ -450,22 +476,7 @@ def ensure_pad(cache_dir: Path, offline: bool, log=None) -> Path | None:
     with urllib.request.urlopen(req, timeout=600) as r, open(csv, "wb") as f:
         while chunk := r.read(1 << 20):
             f.write(chunk)
-    con = duckdb.connect()
-    con.execute(f"""COPY (
-        SELECT upper(trim(number)) AS num, upper(trim(street)) AS street, zipcode,
-               lon::DOUBLE AS lon, lat::DOUBLE AS lat,
-               json_extract_string(addendum_json_pad, '$.bin') AS bin,
-               json_extract_string(addendum_json_pad, '$.bbl') AS bbl,
-               json_extract_string(addendum_json_pad, '$.version') AS version
-        FROM read_csv('{csv}', all_varchar = true) WHERE number IS NOT NULL AND number <> ''
-    ) TO '{pq}' (FORMAT parquet)""")
-    con.execute(f"""COPY (
-        SELECT upper(trim(name)) AS name, zipcode, lon::DOUBLE AS lon, lat::DOUBLE AS lat,
-               json_extract_string(addendum_json_pad, '$.bin') AS bin,
-               json_extract_string(addendum_json_pad, '$.bbl') AS bbl
-        FROM read_csv('{csv}', all_varchar = true)
-        WHERE (number IS NULL OR number = '') AND name IS NOT NULL AND name <> ''
-    ) TO '{pq.with_name("places.parquet")}' (FORMAT parquet)""")
+    _write_pad(f"read_csv('{csv}', all_varchar = true)", pq)
     csv.unlink()  # the 709 MB download this function made; the Parquet copies replace it
     meta = {"url": PAD_URL, "etag": etag, "last_modified": modified}
     meta_p.write_text(json.dumps(meta, indent=1))
