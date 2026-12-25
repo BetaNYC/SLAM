@@ -3,9 +3,9 @@
 SLAM, the Street License and Activity Map, puts the open data a New York City community board looks up for a liquor license application in one place: State Liquor Authority licenses and applications, cannabis licenses, outdoor dining, permitted street events, 311 complaints, health inspections, certificates of occupancy, and nearby schools and houses of worship. It shows facts as the City and State publish them; it does not decide whether a law or rule applies.
 
 - **Live:** https://slam.beta.nyc (covering the whole city: all 59 community districts, and the parks and airports that are in none of them)
-- **On the site:** a map of the whole city on the front page (#152), where you pick a district; an About page (sources, history, how we used AI tools) and a Glossary of every term and calculation.
+- **On the site:** a map of the whole city on the front page (#152), where you pick a district; a full-screen map and a page of lists for each of the 71 (#141, #142); an About page (sources, history, how we used AI tools) and a Glossary of every term and calculation.
 - **What's changed:** [`WHATS-CHANGED.md`](WHATS-CHANGED.md), new data, fixes and corrections since 2018, newest first; on the site at https://slam.beta.nyc/whats-changed/ (built from the file by `npm run whats-changed` in `site/`, and checked in CI).
-- **Detailed build notes:** [`PROTOTYPE.md`](PROTOTYPE.md), section by section, with the numbers from each run.
+- **Detailed build notes:** [`PROTOTYPE.md`](PROTOTYPE.md), section by section, with the numbers from each run. Its older sections describe the site as it was then.
 - **Plans and work:** [epic #56](https://github.com/BetaNYC/SLAM/issues/56), [what v1 had, #58](https://github.com/BetaNYC/SLAM/issues/58), [citywide, #93](https://github.com/BetaNYC/SLAM/issues/93).
 - **The name:** SLAM began in 2018 as the SLA Mapper, named for the State Liquor Authority. In 2026 it became the Street License and Activity Map, because it now covers more than liquor licenses.
 - **The first SLAM (2018-2023)** lives on the `main` branch (`v2` is now the default branch), Its old source (`src/`, `public/`) is kept in this branch for reference only; its build files were removed (#129). It ran on Carto, which is gone; v2 is `pipeline/` and `site/`.
@@ -24,11 +24,11 @@ A small Python program (`pipeline/`) downloads open data, places every record in
 
 ### The maps
 
-Every map fills the window: the options are on the right, a strip with the totals and the key is at the bottom, and on a phone the options start closed (`site/src/lib/fullmap.css`). Every page has the same bar (`site/src/lib/TopBar.svelte`). The street map is the City's own, in grays.
+Every map fills the window: the options are on the right, a strip with the totals and the key is at the bottom, and on a phone the options start closed (`site/src/lib/fullmap.css`). Every page has the same blue bar (`site/src/lib/TopBar.svelte`; `/404.html` and `/rules/` copy it in `site/static/plain.css`, and `/review/` in its own `review.css`). The street map is the City's own, in grays.
 
 A district's map (`site/src/routes/[district]/map/`) opens with liquor and 311 on. On a flat map, each spot's 311 complaints are one circle, bigger for more. In 3D they stand up in a column, one disk per complaint, with no limit: one spot has over 3,400. The columns are one MapLibre custom layer (`site/src/lib/columns.js`), drawn by the graphics card at one size on the screen at every zoom. "See whole tower" squeezes them until the tallest fits.
 
-The link keeps the view, layers, dates and open card after the `#` (`site/src/lib/mapState.js`), so none of it is sent to the web host. Links from the older maps still work.
+The link keeps the view, layers, dates and open card after the `#` (`site/src/lib/mapState.js`), so none of it is sent to the web host. Links from the older maps still work, and `/bk-cd9/map2/`, the test map, forwards to `/bk-cd9/map/`. After "Near me", the link leaves out any view or map point close to the person.
 
 ### Matching addresses to buildings
 
@@ -83,7 +83,7 @@ cd build && python3 -m http.server 4173 --bind 127.0.0.1
 SLAM counts visits with [GoatCounter](https://www.goatcounter.com/), an open-source counter that sets no cookies, on BetaNYC's shared account (`betanyc.goatcounter.com`). The About page ("What we measure about visits") says the same in plain language.
 
 - `site/static/betanyc-count.js` is BetaNYC's counter, copied **unchanged** from `BetaNYC/betanyc-ai-workspace` (`team/engineering/goatcounter/betanyc-count.js`). Change that copy first, then this one. It posts to `https://betanyc.goatcounter.com/count` with only host + path (never the `?query` or `#hash`), the title, the referring site (its origin only, unless it is SLAM), and screen width. It counts only on live hosts (`*.beta.nyc`, `betanyc.github.io`): never on localhost, `vite preview`, the Playwright server or in a frame. It never loads GoatCounter's own `count.js`, which always sends the query string.
-- `site/static/slam-count.js` holds SLAM's settings. It switches the counter to counting by hand (SvelteKit changes pages without a full load) and counts the first page at load. **Every address page counts as `/address/` with the title `Address — SLAM v2 prototype`**, because its real title is the street, and an old `/address/<id>/` link carries an id that maps to a street through the public data files. Everything else is counted as its path and title.
+- `site/static/slam-count.js` holds SLAM's settings. It switches the counter to counting by hand (SvelteKit changes pages without a full load) and counts the first page at load. **Every address page counts as `/address/` with the title `Address — SLAM`**, because its real title is the street, and an old `/address/<id>/` link carries an id that maps to a street through the public data files. Everything else is counted as its path and title.
 - Both load from `site/src/app.html` with `defer`, `slam-count.js` first. Later pages are counted from `afterNavigate` in `site/src/routes/+layout.svelte`; a change of the `#hash` alone (the map moving, an in-page link) is not a new page.
 - The address search sends what you type only to GeoSearch, never to the counter.
 - SLAM sets no Content-Security-Policy. If one is added, it must allow `https://betanyc.goatcounter.com` in `img-src` and `connect-src`.
@@ -92,7 +92,12 @@ Tests: `npm test` (`site/tests/visitCount.test.js`: the counter's own tests, SLA
 
 ## Updating the data
 
-The workflow (`.github/workflows/v2-deploy.yml`) rebuilds and publishes the site on every push to `v2`, by hand from the Actions tab, and nightly at 10:17 UTC (about 5 to 6 am in New York). `v2` is the default branch, so the nightly run is on: it has run every morning since 2026-11-06 (#90). It needs no secrets; every source is open and keyless. It starts about six hours after data.beta.nyc begins its own nightly refresh. GitHub Pages takes the site straight from the run, so no copy of each night is kept in the repository (#89); the `gh-pages` branch holds the copies from before that. Each run's site can be downloaded, or put back by re-running its "publish" job alone, for a week.
+The workflow (`.github/workflows/v2-deploy.yml`) rebuilds and publishes the site on every push to `v2`, by hand from the Actions tab, and nightly at 10:17 UTC (about 5 to 6 am in New York). `v2` is the default branch, so the nightly run is on: it has run every morning since 2026-11-06 (#90). It needs no secrets; every source is open and keyless. It starts about six hours after data.beta.nyc begins its own nightly refresh. GitHub Pages takes the site straight from the run, so no copy of each night is kept in the repository (#89); the `gh-pages` branch holds the copies from before that.
+
+**To put an earlier site back:** each run's site is kept for a week.
+
+1. In the Actions tab, open the last good run of "SLAM v2 build and deploy" and re-run its `publish` job alone, or run `gh run rerun --job <publish job id> -R BetaNYC/SLAM`. The old site is back in a minute or two.
+2. Then undo the change that broke it with a pull request to `v2`, but keep its What's changed entry (a check only lets entries be added). Without that, the next push or the nightly run publishes the broken version again.
 
 Every pull request to `v2` runs the site tests and the accessibility checks (`.github/workflows/v2-site-a11y.yml`) on the data last published. The checks are axe-core against WCAG 2.0, 2.1 and 2.2 A and AA on every kind of page, at desktop size and at 360 x 800 and 390 x 844; keyboard use of the maps; and the maps at six screen sizes, from a small phone to a desktop. Any serious or critical axe violation fails the run, and the deploy workflow runs the same checks before it publishes.
 
