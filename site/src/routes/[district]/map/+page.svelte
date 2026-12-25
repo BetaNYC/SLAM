@@ -419,7 +419,10 @@
 			q: at && sel?.kind === 'address' ? sel.props?.label : null,
 			m: at && sel?.kind === 'address' ? sel.props?.m : null
 		});
-		if (location.hash.slice(1) !== hash) replaceState(`${location.pathname}${location.search}#${hash}`, {});
+		// Nor does the ?lon=&lat= of an address searched near them.
+		const looked = searched();
+		const search = looked && nearSomeone(...looked) ? '' : location.search;
+		if (location.hash.slice(1) !== hash || search !== location.search) replaceState(`${location.pathname}${search}#${hash}`, {});
 		if (gate.open) storePrefs(localStorage, { on: list, c311: dots });
 	}
 

@@ -71,7 +71,7 @@ export function isDefaultPrefs(prefs) {
 export function knownKeys(keys, known) {
 	/** @type {string[]} */
 	const out = [];
-	for (const k of keys) for (const x of typeof k === 'string' ? (LEGACY_KEYS[k] ?? [k]) : []) if (known.includes(x) && !out.includes(x)) out.push(x);
+	for (const k of keys) for (const x of typeof k === 'string' ? (Object.hasOwn(LEGACY_KEYS, k) ? LEGACY_KEYS[k] : [k]) : []) if (known.includes(x) && !out.includes(x)) out.push(x);
 	return out;
 }
 

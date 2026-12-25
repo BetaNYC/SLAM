@@ -1,7 +1,7 @@
 // #75: the map keeps its view, layers, 311 style and selection across Back/Forward and visits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYS, packKeys, parseHash, buildHash, loadPrefs, savePrefs, PREFS_KEY, parseTilt, MAX_PITCH } from '../src/lib/mapState.js';
+import { KEYS, packKeys, parseHash, buildHash, loadPrefs, savePrefs, PREFS_KEY, parseTilt, MAX_PITCH, GROUPS } from '../src/lib/mapState.js';
 
 const KNOWN = KEYS;
 
@@ -52,6 +52,8 @@ test('bad or hostile hashes are ignored, not thrown', () => {
 	assert.equal(s.c311, null);
 	assert.equal(s.sel, null);
 	assert.equal(parseHash('#v=a/b/c', KNOWN).view, null);
+	// Words every JavaScript object has are not layers either.
+	assert.deepEqual(parseHash('#on=constructor,__proto__,toString,c311').on, GROUPS.c311);
 });
 
 test('preferences save and load, and survive broken storage', () => {

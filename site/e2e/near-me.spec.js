@@ -178,6 +178,27 @@ test('near me, district map: counts, moves around, a second place, and no trace 
 	await context.close();
 });
 
+test('near me, district map: a searched address close to the person leaves the link too', async ({ browser }) => {
+	const at = `?lon=${CD9.longitude}&lat=${CD9.latitude}`;
+	const { page, context, press } = await open(browser, `/bk-cd9/map/${at}`);
+	expect(page.url()).toContain(at);
+	await press();
+	await expect(page.locator('.near-card')).toBeFocused();
+	expect(new URL(page.url()).search).toBe('');
+	// A reload does not go back to the address.
+	await page.reload();
+	await waitForMap(page);
+	expect(page.url()).not.toContain('lon=');
+	await expect(page.locator('.maplibregl-marker')).toHaveCount(0);
+	await context.close();
+	// Far from the person, a searched address stays.
+	const far = await open(browser, `/bk-cd9/map/${at}`, QN1);
+	await far.press();
+	await expect(far.page.locator('.near-card')).toBeFocused();
+	expect(far.page.url()).toContain(at);
+	await far.context.close();
+});
+
 test('near me, district map: rough, too rough, and another district', async ({ browser }) => {
 	const { page, context, press, clean } = await open(browser, '/bk-cd9/map/', { ...CD9, accuracy: 88 });
 	const card = page.locator('.near-card');
