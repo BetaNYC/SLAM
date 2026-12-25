@@ -199,8 +199,10 @@ class Pool:
                  for c, t in text.items()]
         inner += [f'{text[c]} AS "out_{i}"' for i, c in enumerate(select)]
         cur = con.execute(f"SELECT {', '.join(f'out_{i}' for i in range(len(select)))} "
-                          f"FROM (SELECT {', '.join(inner)} FROM read_parquet(?)) "
-                          f"{'WHERE ' + where if where else ''} ORDER BY {order}", [files])
+                          f"FROM (SELECT {', '.join(inner)}, file_row_number AS row_no "
+                          "FROM read_parquet(?, file_row_number=true)) "
+                          # ties keep the file's own order, so two builds never list them differently
+                          f"{'WHERE ' + where if where else ''} ORDER BY {order}, row_no", [files])
         out = []
         while batch := cur.fetchmany(50000):
             for r in batch:
