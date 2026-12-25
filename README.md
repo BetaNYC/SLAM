@@ -102,6 +102,8 @@ Every dataset is read through [data.beta.nyc](https://data.beta.nyc/group/slam),
 
 **If data.beta.nyc has a problem, the site still builds.** When the server is down, its last refresh is more than 36 hours old, or one file is missing, damaged or was not refreshed, the build reads that dataset from the publisher's own API, as it did before, and the run's page on GitHub shows a yellow warning that says which dataset and why. `uv run python build.py --direct` reads everything from the publishers.
 
+**To stop using data.beta.nyc,** change `uv run python build.py` to `uv run python build.py --direct` in `.github/workflows/v2-deploy.yml` and merge that to `v2`. The next build reads every dataset from its publisher and gives the same counts. Fix the sentence about data.beta.nyc on About (`site/src/routes/about/+page.svelte`) in the same change. Don't revert the merge of [#161](https://github.com/BetaNYC/SLAM/pull/161): that would delete its What's changed entry, and the check on pull requests only lets entries be added.
+
 Two things still come from their publishers every night: SLA's LAMP web map (to check that the per-license links work) and GeoSearch, for the few addresses the City's address file cannot match.
 
 | What | Dataset | ID |
