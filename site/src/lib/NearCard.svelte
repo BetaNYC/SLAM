@@ -56,9 +56,10 @@
 
 <style>
 	.near-card { position: relative; scroll-margin-top: 8px; padding: 0.75rem 1rem; border: 1px solid var(--line); border-top: 4px solid var(--blue); background: #fff; }
-	.near-card:focus-visible { outline: 3px solid #f59e0b; outline-offset: -3px; }
+	.near-card:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 	h2 { margin: 0 2.5rem 0.25rem 0; font-size: 1.15rem; color: var(--blue); }
 	p { margin: 0.3rem 0; }
+	h2 + p { margin-right: 2.5rem; }
 	ul { list-style: none; margin: 0.25rem 0; padding: 0; }
 	li { padding: 0.35rem 0; border-bottom: 1px solid #dfe3e8; }
 	li b { color: var(--blue); }

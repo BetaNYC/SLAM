@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { sameStreetLabel, swName, SW_KIND } from '../src/lib/format.js';
-import { popupSW } from '../src/lib/popupSW.js';
 
 test('sameStreetLabel never turns "different in the records" into a no', () => {
 	assert.equal(sameStreetLabel(true), 'Same street name');
@@ -20,22 +19,10 @@ test('swName falls back to the address for PLUTO lots, which have no name', () =
 	assert.equal(SW_KIND.religious, 'Other religious property');
 });
 
-test('popupSW builds text nodes, never HTML', () => {
-	const el = (/** @type {string} */ tag) => ({ tag, children: /** @type {any[]} */ ([]), textContent: '', append(/** @type {any[]} */ ...c) { this.children.push(...c); } });
-	const doc = /** @type {any} */ ({ createElement: el, createTextNode: (/** @type {string} */ t) => ({ text: t }) });
-	const div = /** @type {any} */ (popupSW({ k: 'worship', n: '', t: 'Church, Synagogue, Chapel', s: '<b>75 BROADWAY</b>' }, doc));
-	assert.equal(div.children.length, 3);
-	assert.equal(div.children[1].children[1].text, 'House of worship: Church, Synagogue, Chapel');
-	assert.equal(div.children[2].children[1].text, '<b>75 BROADWAY</b>');
-	assert.equal(div.children[0].children[1].text, '(no name in the source)');
-	const r = /** @type {any} */ (popupSW({ k: 'religious', n: '', t: 'Parsonage, Rectory', s: '18 VESEY STREET' }, doc));
-	assert.equal(r.children[1].children[1].text, 'Other religious property: Parsonage, Rectory');
-});
-
 // "permitted" is left out: the street-events dataset is called "NYC Permitted Event Information".
 test('no verdict words in the address page, the map page or the rule data', () => {
 	const verdict = /\b(violat\w*|meets?|eligib\w*|allowed|complian\w*|prohibit\w*|illegal|legal to)\b/i;
-	for (const f of ['src/routes/address/AddressView.svelte', 'src/routes/address/+page.svelte', 'static/404.html', 'src/routes/[district]/map/+page.svelte', 'src/lib/RulesText.svelte', 'src/lib/format.js', 'src/lib/popupSW.js', 'src/lib/rings.js']) {
+	for (const f of ['src/routes/address/AddressView.svelte', 'src/routes/address/+page.svelte', 'static/404.html', 'src/routes/[district]/map/+page.svelte', 'src/lib/RulesText.svelte', 'src/lib/format.js', 'src/lib/MapPanel.svelte', 'src/lib/rings.js']) {
 		const m = readFileSync(f, 'utf8').match(verdict);
 		assert.equal(m, null, `${f}: ${m?.[0]}`);
 	}

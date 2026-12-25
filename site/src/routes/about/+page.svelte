@@ -36,7 +36,7 @@
 	const pr = (n) => `${GH}/pull/${n}`;
 </script>
 
-<svelte:head><title>About — SLAM v2 prototype</title></svelte:head>
+<svelte:head><title>About — SLAM</title></svelte:head>
 
 <h1>About SLAM</h1>
 <p class="lede">
@@ -51,7 +51,8 @@
 	corrections, newest first.
 </p>
 
-<nav class="toc" aria-label="On this page">
+<nav class="toc" aria-labelledby="toc-h">
+	<h2 id="toc-h">On this page</h2>
 	<ul>
 		<li><a href="#data-h">Where the data comes from</a></li>
 		<li><a href="#measure-h">What we measure about visits</a></li>
@@ -67,8 +68,8 @@
 		Data last updated <time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>. 311
 		complaints run from {c311.start} through {c311.through}. SLAM covers
 		the City's {nDistricts} community districts and {nAreas} parks and airports that are in none of them,
-		which City Planning calls <a href={resolve('/glossary', {}) + '#jia'}>Joint Interest Areas</a>. They are listed on the
-		<a href={resolve('/', {})}>Districts</a> page.
+		which City Planning calls <a href={resolve('/glossary', {}) + '#jia'}>Joint Interest Areas</a>. They are all on the
+		<a href={resolve('/', {}) + '#list'}>List</a>.
 	</p>
 	<p>
 		SLAM shows facts as the City and State publish them. It does not decide whether a law or rule
@@ -230,7 +231,7 @@
 		(<a href={issue(56)}>#56</a>). A small program downloads the data from NYC Open Data and
 		data.ny.gov, places each record in today's community district lines, and saves it as web pages
 		and data files. It is hosted on GitHub Pages and is rebuilt from open data each time it is published. It is also rebuilt every night. It brings back
-		what boards used in the first SLAM (<a href={issue(58)}>#58</a>). It is a prototype: it is live
+		what boards used in the first SLAM (<a href={issue(58)}>#58</a>). It is live
 		at slam.beta.nyc. We tested it with six districts first, and it has covered the whole city since
 		December 2026 (<a href={issue(92)}>#92</a>). An address on a district line is listed in both districts
 		(<a href={issue(88)}>#88</a>), and each Joint Interest Area is listed as its own district
@@ -283,10 +284,7 @@
 </section>
 
 <style>
-	.lede { font-size: 1.05rem; max-width: 48rem; }
-	.toc ul { list-style: none; padding: 0.5rem 0.75rem; margin: 0.75rem 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; background: var(--bg-soft); }
-	section { max-width: 60rem; }
-	section p { max-width: 48rem; }
+	.lede { font-size: 1.05rem; }
 	h3 { font-size: 1.05rem; margin: 1rem 0 0.35rem; }
 	tbody th { font-weight: normal; }
 </style>

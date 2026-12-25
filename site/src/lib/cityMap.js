@@ -12,6 +12,8 @@ export const MEASURES = [
 ];
 /** Light to dark blue: darker means more. */
 export const RAMP = ['#e9f1fd', '#b8d6ff', '#7eace6', '#4379c4', '#1c4685'];
+/** The pin on a found address, and the line around a picked district. */
+export const PIN = '#c2410c';
 /** Parks and airports (Joint Interest Areas). */
 export const PARK = '#d5d9de';
 
@@ -172,6 +174,12 @@ export function thinShapes(districts) {
 		})
 	};
 }
+
+/** A borough's community districts by number, then its parks and airports. @param {Area[]} all @param {string} b */
+export const inBorough = (all, b) => [...all.filter((a) => a.borough === b && a.cb), ...all.filter((a) => a.borough === b && !a.cb)];
+
+/** Every borough with its areas, in order. @param {Area[]} all @returns {[string, Area[]][]} */
+export const byBorough = (all) => [...new Set(all.map((a) => a.borough))].map((b) => [b, inBorough(all, b)]);
 
 /** The middle of a shape's biggest part, for its number. @param {{coordinates: number[][][][]}} g @returns {[number, number]} */
 export function middle(g) {

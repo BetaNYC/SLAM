@@ -8,7 +8,7 @@
 	import { onMount, tick } from 'svelte';
 	import { asset, resolve } from '$app/paths';
 	import { replaceState } from '$app/navigation';
-	import logo from '#lib/assets/betanyc-logo.svg';
+	import TopBar from '#lib/TopBar.svelte';
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import NearMe from '#lib/NearMe.svelte';
 	import { cachedLoader } from '#lib/addressSearch.js';
@@ -16,8 +16,9 @@
 	import { fmtStamp } from '#lib/format.js';
 	import { scrollRegion } from '#lib/scrollRegion.js';
 	import { chooseBasemap, grayCityStyle, basemapSwitcher, carryOverlays, basemapNote, FALLBACK_STYLE_URL, LABEL_FONT } from '#lib/basemap.js';
-	import { MEASURES, RAMP, PARK, shade, keyWords, areas, middle, bounds } from '#lib/cityMap.js';
+	import { MEASURES, RAMP, PARK, PIN, shade, keyWords, areas, inBorough, middle, bounds } from '#lib/cityMap.js';
 	import 'maplibre-gl/dist/maplibre-gl.css';
+	import '#lib/fullmap.css';
 
 	/** @type {{data: any}} */
 	let { data } = $props();
@@ -26,8 +27,7 @@
 	const by = $derived(Object.fromEntries(all.map((a) => [a.slug, a])));
 	const boroughs = $derived([...new Set(all.map((a) => a.borough))]);
 	const nDistricts = $derived(all.filter((a) => a.cb).length);
-	/** Community districts by number, then the borough's parks and airports. @param {string} b */
-	const inBoro = (b) => [...all.filter((a) => a.borough === b && a.cb), ...all.filter((a) => a.borough === b && !a.cb)];
+	const inBoro = (/** @type {string} */ b) => inBorough(all, b);
 	const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 
 	/** Which count shades the map: an index into MEASURES. */
@@ -78,6 +78,8 @@
 		resized();
 		small.addEventListener('change', resized);
 		panelOpen = roomy.matches;
+		// On a very short screen the open search box would cover the city: it starts as a button.
+		searchOpen = !matchMedia('(max-width: 767px) and (max-height: 575px)').matches;
 		mounted = true;
 		onList = location.hash === '#list';
 		k = Math.max(0, MEASURES.findIndex((x) => x.key === new URLSearchParams(location.search).get('show')));
@@ -152,7 +154,7 @@
 		map.addSource('cd', { type: 'geojson', data: geo });
 		map.addLayer({ id: 'cd', type: 'fill', source: 'cd', paint: { 'fill-color': PARK, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 1, 14, 0.25] } }, under);
 		map.addLayer({ id: 'cd-line', type: 'line', source: 'cd', paint: { 'line-color': '#fff', 'line-width': 1.6 } }, under);
-		map.addLayer({ id: 'cd-picked', type: 'line', source: 'cd', paint: { 'line-color': '#c2410c', 'line-width': 4 } });
+		map.addLayer({ id: 'cd-picked', type: 'line', source: 'cd', paint: { 'line-color': PIN, 'line-width': 4 } });
 		const features = all.filter((a) => a.cb && shapes[a.slug]).map((a) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: middle(shapes[a.slug]) }, properties: { n: `${a.cb}`, long: `${a.name}\n${a.hood}` } }));
 		map.addSource('cd-at', { type: 'geojson', data: { type: 'FeatureCollection', features } });
 		const ink = { 'text-color': '#14305e', 'text-halo-color': '#fff', 'text-halo-width': 1.8 };
@@ -179,7 +181,7 @@
 
 	/** Room around what the map shows, for whatever floats over it now. */
 	function room() {
-		if (!sheet) return { top: 110, left: 70, right: 30, bottom: 40 };
+		if (!sheet) return { top: 30, left: 70, right: 30, bottom: 40 };
 		const edge = parseFloat(getComputedStyle(container).getPropertyValue('--r')) || 0; // what Safari's own buttons cover
 		return { top: (floating?.offsetHeight ?? 0) + 24, left: 14, right: 60 + edge, bottom: Math.min((card?.offsetHeight ?? 0) + 76, container.offsetHeight * 0.7) };
 	}
@@ -197,7 +199,7 @@
 		pin?.remove();
 		pin = null;
 		if (!at || !ready) return;
-		pin = at.m === undefined ? new Marker({ color: '#c2410c' }).setLngLat([at.lon, at.lat]).addTo(map) : drawYou(map, Marker, { ...at, m: at.m });
+		pin = at.m === undefined ? new Marker({ color: PIN }).setLngLat([at.lon, at.lat]).addTo(map) : drawYou(map, Marker, { ...at, m: at.m });
 	}
 
 	/** @param {string} slug @param {Spot} [spot] */
@@ -300,9 +302,9 @@
 </script>
 
 <svelte:head>
-	<title>SLAM v2 prototype</title>
+	<title>SLAM</title>
 	<!-- With no JavaScript there is no map: show the list, whose links are the districts' own pages. -->
-	<noscript><style>#map, #tab-map, #tab-list, #area { display: none !important } #list { display: block !important }</style></noscript>
+	<noscript><style>#map, #tab-map, #tab-list { display: none !important } #list { display: block !important }</style></noscript>
 </svelte:head>
 <svelte:window {onhashchange} {onkeydown} />
 
@@ -330,36 +332,17 @@
 	<p>
 		BetaNYC modified this data: records are sorted into districts and counted. An address near a
 		district line counts in both districts, so do not add districts together. Facts only. SLAM does not
-		make legal determinations, and it is not an official City or State record. A
-		<a href="https://beta.nyc/">BetaNYC</a> prototype.
+		make legal determinations, and it is not an official City or State record. Made by
+		<a href="https://beta.nyc/">BetaNYC</a>.
 	</p>
 	<p>{basemapLine} Address search: the City's <a href="https://geosearch.planninglabs.nyc/">GeoSearch</a>; what you type is sent there.</p>
 {/snippet}
 
-<div class="app" class:mounted>
+<div class="app fullmap" class:mounted>
 	<a class="skip" href="#list">Skip to the list of districts</a>
-	<header>
-		<div class="row">
-			<a class="logo" href="https://beta.nyc/"><img src={logo} alt="BetaNYC" width="77" height="26" /></a>
-			<h1>SLAM<span class="sr-only">: what is licensed, pending and permitted in each community district</span></h1>
-			<span class="tag">Prototype</span>
-			<select id="area" aria-label="Community district" value={picked ?? ''} onchange={(e) => (e.currentTarget.value ? choose(e.currentTarget.value) : closeCard())}>
-				<option value="">All of New York City</option>
-				{#each boroughs as b (b)}
-					<optgroup label={b}>
-						{#each inBoro(b) as a (a.slug)}<option value={a.slug}>{a.name}</option>{/each}
-					</optgroup>
-				{/each}
-			</select>
-		</div>
-		<nav aria-label="Site">
-			<a id="tab-map" href="#map" aria-current={onList ? undefined : 'page'}>Map</a>
-			<a id="tab-list" href="#list" aria-current={onList ? 'page' : undefined}>List</a>
-			<a href={resolve('/about', {})}>About</a>
-			<a href={resolve('/glossary', {})}>Glossary</a>
-		</nav>
-	</header>
+	<TopBar title="what is licensed, pending and permitted in each community district" districts={m.districts} slug={picked} current={onList ? 'list' : 'map'} map="#map" list="#list" onpick={(s) => (s ? choose(s) : closeCard())} />
 
+	<div class="under">
 	<main>
 		<section id="list" aria-labelledby="list-h">
 			<div class="page">
@@ -437,7 +420,7 @@
 					{#each keyWords(measure.cuts) as w, i (i)}<li><i style="background:{RAMP[i]}"></i>{w}</li>{/each}
 					<li><i style="background:{PARK}"></i>park or airport</li>
 				</ul>
-				<button type="button" aria-expanded={keyOpen} aria-label={keyOpen ? 'Hide the key' : 'Show the key'} onclick={async () => { keyOpen = !keyOpen; await tick(); map?.resize(); }}>{keyOpen ? 'Hide' : 'Show'}</button>
+				<button type="button" class="shut-key" aria-expanded={keyOpen} aria-label={keyOpen ? 'Hide the key' : 'Show the key'} onclick={async () => { keyOpen = !keyOpen; await tick(); map?.resize(); }}>{keyOpen ? 'Hide' : 'Show'}</button>
 			</section>
 		</section>
 	</main>
@@ -473,110 +456,34 @@
 			<details class="about"><summary>About this map</summary>{@render sources()}</details>
 		</aside>
 	{/if}
+	</div>
 </div>
 
 <style>
-	.app { --h: 32px; --r: 0px; position: fixed; inset: 0; height: 100dvh; display: flex; overflow: hidden; background: #fff; font-size: 15px; line-height: 1.4; }
-	@media (pointer: coarse) { .app { --h: 44px; } }
-	/* iPhone Duo, closed: when Safari shrinks its toolbar the page gets the whole 466x678 screen, and
-	   Safari's own buttons sit on its right 84px (seen on a real phone, 2026-12-24;
-	   env(safe-area-inset-right) is not reliable there). Only the map runs under them. */
-	@media (device-width: 466px) and (min-width: 450px) and (max-width: 500px) { .app { --r: 84px; } }
-	h1, h2, h3, p { margin: 0; }
-	h1, h2 { color: var(--blue); line-height: 1.25; }
-	button, select { font: inherit; color: inherit; cursor: pointer; }
-	select:focus-visible, .card:focus-visible, aside:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
-	.card:focus-visible, aside:focus-visible { outline-offset: -3px; }
-	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-	.x { position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--blue); }
-	svg { display: block; margin: auto; }
-
-	/* Two views of one page: #list shows the list, anything else the map. */
-	main { flex: 1; min-width: 0; min-height: 0; padding: 0; display: flex; flex-direction: column; }
-	#map { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+	/* The full-screen map's own styles are in #lib/fullmap.css. Here: two views of one page, where #list
+	   shows the list and anything else the map. */
 	#list { display: none; flex: 1; min-height: 0; overflow-y: auto; background: #fff; }
 	#list:target { display: block; }
-	.app:has(#list:target) { flex-direction: column; }
-	.app:has(#list:target) header { position: static; border-radius: 0; }
-	#list:target ~ #map, .app:has(#list:target) aside { display: none; }
+	#list:target ~ :global(#map), .app:has(#list:target) aside { display: none; }
 
-	header { position: absolute; z-index: 6; top: 10px; left: 10px; background: #fff; border-radius: 6px; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.27); }
-	.row { display: flex; align-items: center; gap: 10px; padding: 6px 14px 0; }
-	.logo { display: flex; align-items: center; min-height: 32px; }
-	.logo img { display: block; }
-	h1 { font-size: 18px; }
-	.tag { background: var(--bg-soft); color: var(--blue); font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 3px; }
-	#area { appearance: none; min-width: 0; max-width: 210px; height: max(36px, var(--h)); padding: 0 30px 0 10px; border: 1px solid var(--line); border-radius: 4px; font-weight: 700; font-size: 16px; color: var(--blue); text-overflow: ellipsis; background: var(--bg-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232359a8' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center / 12px; }
-	nav { display: flex; padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
-	nav a { display: flex; align-items: center; min-height: max(40px, var(--h)); padding: 0 9px; font-size: 14px; white-space: nowrap; text-decoration: none; border-bottom: 3px solid transparent; }
-	nav a:hover { text-decoration: underline; }
-	nav a[aria-current] { font-weight: 700; border-color: var(--blue); }
-	nav a:focus-visible { outline-offset: -3px; }
-
-	.stage { position: relative; flex: 1; min-height: 0; isolation: isolate; }
-	.map { position: absolute; inset: 0; background: #e8eef4; font: inherit; }
-	/* Always readable: the credit wraps beside the Map options button. */
-	.map :global(.maplibregl-ctrl-attrib) { max-width: calc(100vw - 170px - var(--r)); font-size: 11px; }
-	.status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-	.status.shown { z-index: 2; inset: 45% 20px auto; width: auto; height: auto; clip: auto; margin: auto; max-width: 360px; padding: 8px 12px; background: #fff; border-left: 4px solid #b71a03; }
-	.tools { position: absolute; z-index: 3; top: 104px; left: 10px; display: grid; gap: 6px; }
-	.tools button { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); }
-	.float { position: absolute; z-index: 6; top: 104px; left: 66px; width: 340px; padding: 8px 10px 10px; background: #fff; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.33); }
-	.float > p { margin-top: 5px; font-size: 13px; }
-	.app :global(.addr-search) { max-width: none; }
-	.app :global(.addr-search label) { margin-bottom: 4px; padding-right: 40px; font: 700 15px var(--font-head); }
-	.float :global(.addr-search label) { color: var(--blue); }
-	.app :global(.near-me) { margin-top: 8px; }
-	aside :global(.near-me button) { background: #fff; color: var(--blue); }
-	.app :global(.addr-search input) { height: 44px; padding: 0 10px; font-size: 16px; }
-	.app :global(.addr-search ul) { max-height: min(230px, 36dvh); overflow-y: auto; }
-	.app :global(.addr-search li) { display: flex; align-items: center; min-height: 44px; font-size: 14px; }
-
-	.card { position: absolute; z-index: 5; bottom: 34px; left: 10px; width: 360px; max-height: min(60%, 360px); overflow-y: auto; padding: 10px 12px 12px; background: #fff; border-top: 4px solid var(--blue); border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); font-size: 14px; }
-	.card h2 { font-size: 16px; }
 	.card > h2, .card > p { margin: 0 36px 4px 0; }
+	.card h2 { font-size: 16px; }
 	dl { margin: 8px 0 10px; }
 	dl div { display: grid; grid-template-columns: 46px 1fr; gap: 10px; padding: 1px 0; }
 	dt { grid-area: 1 / 2; }
 	dd { grid-area: 1 / 1; margin: 0; text-align: right; font-weight: 700; color: var(--blue); font-variant-numeric: tabular-nums; }
-	.go { display: flex; align-items: center; min-height: 44px; padding: 4px 14px; border-radius: 4px; background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; }
 	.card > .more { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 4px 0 -8px; }
 	.more a { display: flex; align-items: center; min-height: 44px; }
 	.card > .kept { margin: 10px 0 0; font-size: 13px; }
-	.open { position: absolute; z-index: 4; right: 10px; bottom: 10px; min-height: 44px; padding: 0 18px; border: 2px solid #fff; border-radius: 22px; background: var(--blue); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
-
-	.strip { position: relative; z-index: 5; display: flex; align-items: center; gap: 8px 24px; min-height: 52px; padding: 8px 76px 8px 14px; border-top: 3px solid var(--blue); background: #fff; }
-	.strip p { flex: none; max-width: 330px; font-size: 13px; }
-	.strip p b { font: 700 18px/1.25 var(--font-head); color: var(--blue); }
-	.strip ul { display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
-	.strip li { display: flex; align-items: center; gap: 6px; }
 	.strip i { width: 26px; height: 14px; border: 1px solid #767676; }
-	.strip button { position: absolute; top: 2px; right: 8px; min-width: 60px; height: 44px; border: 0; background: none; color: var(--blue); font-weight: 600; font-size: 14px; }
-	.shut ul, .shut p span { display: none; }
 
-	aside { position: relative; flex: none; width: 352px; height: 100%; overflow-y: auto; padding: 0 14px 24px; z-index: 8; border-left: 3px solid var(--blue); background: var(--blue); color: #fff; }
-	aside h2, aside h3 { color: inherit; font-size: 15px; }
-	aside h3 { margin: 12px 0 4px; }
-	aside :global(a) { color: inherit; }
-	aside .x { position: static; color: inherit; }
-	.top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; margin: 0 -14px; padding: 0 4px 0 14px; min-height: 48px; border-bottom: 1px solid #7f9fd0; background: var(--blue); }
-	.part { padding: 12px 0; border-bottom: 1px solid #7f9fd0; }
-	.part label { display: block; margin-bottom: 6px; font: 700 15px var(--font-head); }
-	#by { width: 100%; height: 44px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 16px; background: #fff; color: var(--ink); }
-	details { border-bottom: 1px solid #7f9fd0; }
-	summary { display: flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 700; cursor: pointer; list-style: none; }
-	summary::-webkit-details-marker { display: none; }
 	summary small { margin-left: auto; font-weight: 400; font-size: 13px; }
-	summary::after { content: '+'; width: 18px; text-align: center; font-size: 22px; line-height: 1; }
-	.about summary::after { margin-left: auto; }
-	[open] > summary::after { content: '−'; }
 	details ul { margin: 0 0 10px; padding: 0; list-style: none; }
 	details li button { display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 44px; padding: 5px 6px; border: 0; border-top: 1px solid #7f9fd0; background: none; text-align: left; font-size: 14px; line-height: 1.25; }
 	.wide { grid-column: 1 / 3; }
 	details li button:hover, details li button[aria-current] { background: #fff; color: #14305e; }
-	.about :global(p) { margin: 0 0 10px; font-size: 13px; }
 
-	.page { max-width: 900px; padding: 20px 28px 40px; }
+	.page { max-width: 900px; margin: 0 auto; padding: 20px 28px 40px; }
 	.page h2 { font-size: 21px; }
 	.page > p { margin: 6px 0 10px; }
 	thead th { background: none; border-bottom: 2px solid var(--line); vertical-align: bottom; }
@@ -593,56 +500,10 @@
 	th[aria-sort='descending'] button::after { content: ' \25BC'; }
 	.src { margin-top: 22px; font-size: 13px; }
 	.src :global(p) { margin: 0 0 8px; }
-
-	/* A wide, short screen (a phone on its side): zoom in a row, the card on the right. */
-	@media (min-width: 768px) and (max-height: 599px) {
-		.tools { grid-auto-flow: column; }
-		.float { top: 158px; left: 10px; }
-		.card { left: auto; right: 10px; bottom: 64px; max-height: calc(100% - 74px); }
-	}
-	/* Phones: a plain header on top, and the options come up from the bottom, half the screen at most. */
-	@media (max-width: 767px) {
-		.app { flex-direction: column; }
-		header { position: static; border-radius: 0; padding-right: var(--r); }
-		.logo { display: none; }
-		nav a { padding: 0 6px; }
-		.row { padding: 6px 12px 0; }
-		.tools { top: 10px; left: auto; right: calc(10px + var(--r)); }
-		.float { top: 10px; left: 10px; right: calc(64px + var(--r)); width: auto; max-width: 340px; }
-		/* Never as tall as the buttons beside it: 4 buttons and their gaps are 214px. */
-		.card { bottom: 64px; right: calc(10px + var(--r)); width: auto; max-width: 360px; max-height: max(100px, min(56%, 100% - 286px)); }
-		aside { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: auto; max-height: 50dvh; border: 0; border-top: 3px solid var(--blue); border-radius: 12px 12px 0 0; box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.4); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
-		.app:not(.mounted) aside { display: none; }
-		aside { padding-right: calc(14px + var(--r)); }
-		.top { margin-right: calc(-14px - var(--r)); padding-right: calc(4px + var(--r)); }
-		.open { right: calc(10px + var(--r)); }
-		.status.shown { right: calc(20px + var(--r)); }
-		.strip { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px calc(12px + var(--r)) max(8px, env(safe-area-inset-bottom)) 12px; }
-		.strip button { right: calc(8px + var(--r)); }
-		.strip p { max-width: none; margin-right: 64px; min-height: 38px; }
-		.strip ul { font-size: 12px; gap: 2px 10px; }
-		.page { padding: 16px calc(12px + var(--r)) 40px 12px; }
-	}
-	/* Shorter phones: find and Near me go beside the zoom buttons, so an open card cannot cover them. */
-	@media (max-width: 767px) and (max-height: 699px) {
-		.tools button { grid-column: 2; }
-		.tools .find { grid-area: 1 / 1; }
-		.tools .aim { grid-area: 2 / 1; }
-		/* Near me sits beside the search box, so the whole city still fits under them. */
-		.float :global(.addr-search input) { width: calc(100% - 116px); }
-		.float :global(.near-me) { margin-top: 4px; }
-		.float :global(.near-me button) { position: absolute; top: 31px; right: 10px; width: 110px; padding: 0; gap: 6px; }
-		.float > p { display: none; }
-		.card { max-height: max(100px, min(56%, 100% - 186px)); }
-	}
-	@media (max-width: 767px) and (max-height: 599px) {
-		/* The key gives its room to an open card, so the card's button shows without scrolling. */
-		.app:has(.card) .strip { display: none; }
-		.card { max-height: max(100px, 100% - 186px); }
-	}
+	@media (max-width: 767px) { .page { padding: 16px calc(12px + var(--r)) 40px 12px; } }
 	@media print {
 		.app { position: static; height: auto; display: block; overflow: visible; }
-		header, #map, aside { display: none !important; }
+		.app :global(#map), aside { display: none !important; }
 		#list { display: block !important; overflow: visible; }
 		.page { padding: 0; }
 	}

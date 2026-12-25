@@ -178,6 +178,27 @@ test('near me, district map: counts, moves around, a second place, and no trace 
 	await context.close();
 });
 
+test('near me, district map: a searched address close to the person leaves the link too', async ({ browser }) => {
+	const at = `?lon=${CD9.longitude}&lat=${CD9.latitude}`;
+	const { page, context, press } = await open(browser, `/bk-cd9/map/${at}`);
+	expect(page.url()).toContain(at);
+	await press();
+	await expect(page.locator('.near-card')).toBeFocused();
+	expect(new URL(page.url()).search).toBe('');
+	// A reload does not go back to the address.
+	await page.reload();
+	await waitForMap(page);
+	expect(page.url()).not.toContain('lon=');
+	await expect(page.locator('.maplibregl-marker')).toHaveCount(0);
+	await context.close();
+	// Far from the person, a searched address stays.
+	const far = await open(browser, `/bk-cd9/map/${at}`, QN1);
+	await far.press();
+	await expect(far.page.locator('.near-card')).toBeFocused();
+	expect(far.page.url()).toContain(at);
+	await far.context.close();
+});
+
 test('near me, district map: rough, too rough, and another district', async ({ browser }) => {
 	const { page, context, press, clean } = await open(browser, '/bk-cd9/map/', { ...CD9, accuracy: 88 });
 	const card = page.locator('.near-card');
@@ -258,10 +279,14 @@ for (const size of SIZES)
 		expect(await ok(page.locator('.card h2'), 1)).toBe(true);
 		expect(await ok(page.locator('.card dd').first(), 1)).toBe(true);
 		expect(await dotShows()).toBe(true);
-		// The district map: the card comes to the person, heading and first count together.
+		// The district map: the same button, and the card's heading and first count together.
 		await page.goto('/bk-cd9/map/');
 		await waitForMap(page);
-		await press();
+		const aim = page.locator('.tools .aim');
+		if (await aim.count()) {
+			expect(await ok(aim)).toBe(true);
+			await aim.click();
+		} else await press();
 		await expect(page.locator('.near-card')).toBeFocused();
 		expect(await ok(page.locator('.near-card h2'), 1)).toBe(true);
 		expect(await ok(page.locator('.near-card li').first(), 1)).toBe(true);

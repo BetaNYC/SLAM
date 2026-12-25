@@ -11,7 +11,6 @@ import {
 	resolveTemplate,
 	chooseBasemap,
 	basemapNote,
-	grayStyle,
 	LABEL_FONT,
 	isUsableStyle,
 	isCityError,
@@ -243,22 +242,4 @@ test('carryOverlays can move carried labels to the new basemap font, and the swa
 	assert.equal(out.sources.openmaptiles, undefined);
 	assert.ok(out.sources.esri && out.sources.c311);
 	assert.deepEqual(prev.layers[2].layout['text-font'], ['Noto Sans Bold'], 'input not mutated');
-});
-
-test('basemapNote says when the reader chose OpenStreetMap, not that the City map failed', () => {
-	assert.match(basemapNote('fallback', true), /^Street map: OpenFreeMap/);
-	assert.match(basemapNote('fallback'), /did not load/);
-});
-
-test('grayStyle: BoardStat\'s gray map from a district .pmtiles file, with Protomaps fonts and icons', () => {
-	const layers = [{ id: 'background', type: 'background' }];
-	const st = grayStyle('https://slam.beta.nyc/basemap/bk-cd9.pmtiles', layers);
-	assert.equal(st.version, 8);
-	assert.equal(st.sources.protomaps.url, 'pmtiles://https://slam.beta.nyc/basemap/bk-cd9.pmtiles');
-	assert.match(st.sources.protomaps.attribution, /OpenStreetMap/);
-	assert.equal(st.sprite, 'https://protomaps.github.io/basemaps-assets/sprites/v4/grayscale');
-	assert.match(st.glyphs, /\{fontstack\}\/\{range\}\.pbf$/);
-	assert.equal(st.layers, layers);
-	assert.deepEqual(LABEL_FONT.gray, ['Noto Sans Medium']);
-	assert.match(basemapNote('gray'), /BoardStat/);
 });

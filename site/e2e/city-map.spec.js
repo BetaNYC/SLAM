@@ -6,7 +6,7 @@ import { districts, waitForMap } from './pages.js';
 
 const d = districts()[0];
 const FIND = { name: 'Find an address or neighborhood' };
-const SIZES = [[377, 580], [669, 820], [951, 537], [390, 844], [1440, 900]];
+const SIZES = [[377, 580], [669, 820], [951, 537], [390, 844], [1280, 620], [1440, 900]];
 
 /** Nothing is drawn over the middle of this control. @param {import('@playwright/test').Locator} l */
 const onTop = (l) =>
@@ -31,6 +31,7 @@ for (const [width, height] of SIZES) {
 		await expect(page.locator('.card')).toBeVisible();
 		await expect(page.locator('.card a.go')).toHaveAttribute('href', new RegExp(`/${d}/map`));
 		expect(await onTop(find)).toBe(true);
+		expect(await onTop(page.locator('.tools .aim'))).toBe(true);
 		await find.click();
 		await expect(page.locator('#addr-search-input')).toBeFocused();
 	});

@@ -15,7 +15,7 @@
 	const groupRings = $derived(LICENSE_GROUPS.map((g) => ({ g, rings: groupRingSpecs(data.ring_ft, g.key) })));
 </script>
 
-<svelte:head><title>Glossary — SLAM v2 prototype</title></svelte:head>
+<svelte:head><title>Glossary — SLAM</title></svelte:head>
 
 <h1>Glossary</h1>
 <p class="lede">
@@ -256,7 +256,7 @@
 
 		<dt id="c311-colors">Map colors for 311</dt>
 		<dd>
-			The map colors 311 dots in four groups, based on the first SLAM's layers: Noise - Commercial,
+			The map colors 311 complaints in four groups, based on the first SLAM's layers: Noise - Commercial,
 			Drinking, Outdoor Dining (a separate layer in the first SLAM), and Other (every other complaint
 			type).
 		</dd>
@@ -374,9 +374,9 @@
 
 		<dt id="distance-rings">{RING_LAYER_NAME}</dt>
 		<dd>
-			A map layer that draws a circle around each school and house of worship point. The map's
-			Layers box is grouped by license type, and each group has its own {RING_LAYER_NAME} toggle,
-			that draws only that law's rings. The liquor rings are on when the map first opens; the cannabis rings start off. {RING_COLOR_NOTE}
+			A map layer that draws a circle around each school and house of worship point. In Map
+			options, liquor and cannabis each have their own switch, which draws only that law's rings. Both are
+			off when the map first opens. Tap one school or house of worship to see only its own rings. {RING_COLOR_NOTE}
 			<ul>
 				{#each groupRings as { g, rings } (g.key)}
 					<li>
@@ -517,14 +517,10 @@
 </section>
 
 <style>
-	.lede { font-size: 1.05rem; max-width: 48rem; }
-	.toc { max-width: 52rem; margin: 0.75rem 0; padding: 0.75rem; background: var(--bg-soft); }
-	.toc h2 { margin: 0; }
-	.toc ul { list-style: none; padding: 0; margin: 0; }
-	.toc a, .up a { display: inline-flex; align-items: center; min-height: 44px; }
+	.lede { font-size: 1.05rem; }
+	.up a { display: inline-flex; align-items: center; min-height: 44px; }
 	.up { margin: 0.5rem 0 0; }
-	section { max-width: 52rem; }
 	.glossary dt { font-weight: 600; margin-top: 0.9rem; }
-	.glossary dd { margin: 0.2rem 0 0 0; max-width: 48rem; }
+	.glossary dd { margin: 0.2rem 0 0 0; }
 	.glossary dd ul { margin: 0.35rem 0; padding-left: 1.25rem; }
 </style>

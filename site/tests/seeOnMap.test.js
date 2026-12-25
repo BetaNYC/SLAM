@@ -4,13 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { mapLinkFor, mapLinkState, mapLinkNote, ADDRESS_ZOOM } from '../src/lib/mapLink.js';
-import { parseHash, buildHash, loadPrefs, storePrefs, prefsGate, EXTRA_KEYS, PREFS_KEY, MAP_DEFAULTS } from '../src/lib/mapState.js';
+import { parseHash, buildHash, loadPrefs, storePrefs, prefsGate, KEYS, packKeys, PREFS_KEY, MAP_DEFAULTS } from '../src/lib/mapState.js';
 import { readAddress, renderAddress } from './helpers/addressView.js';
 
 const MAP = 'src/routes/[district]/map/+page.svelte';
 const mapSrc = readFileSync(MAP, 'utf8');
-const LAYERS = JSON.parse(mapSrc.match(/const LAYERS = (\[[^\]]*\]);/)?.[1].replaceAll("'", '"') ?? 'null');
-const KNOWN = [...LAYERS, ...EXTRA_KEYS];
+const KNOWN = KEYS;
 const DISTRICTS = Object.keys(JSON.parse(readFileSync('static/data/manifest.json', 'utf8')).districts);
 const verdict = /\b(violat\w*|meets?|eligib\w*|allowed|complian\w*|prohibit\w*|illegal|legal to)\b/i;
 
@@ -25,7 +24,10 @@ const addr = (sources, extra = {}) => ({
 	...extra
 });
 /** The hash of a link. @param {string | null} href */
-const hashOf = (href) => parseHash(String(href).split('#')[1] ?? '', KNOWN);
+const hashOf = (href) => {
+	const h = parseHash(String(href).split('#')[1] ?? '', KNOWN);
+	return { ...h, on: h.on && packKeys(h.on) };
+};
 
 function fakeStorage() {
 	/** @type {Record<string, string>} */
@@ -170,49 +172,33 @@ test('built data: every address page has the link, except the two whose point is
 
 test('a link with layers does not overwrite saved choices until the person changes something', () => {
 	const { store, storage } = fakeStorage();
-	storePrefs(storage, { on: ['dining_out', 'c311'], c311: 'dots', open: true });
+	storePrefs(storage, { on: ['dining_out', 'c311'], c311: 'dots' });
 	const saved = store[PREFS_KEY];
 	// The map opened from "See on map": layers in the link.
 	const hs = parseHash(mapLinkFor(addr(['cannabis_license']), DISTRICTS)?.split('#')[1] ?? '', KNOWN);
 	const gate = prefsGate(hs.on);
 	// What writeState does on load, on every pan and on the selection: only saves once the gate is open.
-	for (let i = 0; i < 3; i++) if (gate.open) storePrefs(storage, { on: hs.on ?? [], c311: 'stacks', open: true });
+	for (let i = 0; i < 3; i++) if (gate.open) storePrefs(storage, { on: hs.on ?? [], c311: 'sized' });
 	assert.equal(store[PREFS_KEY], saved, 'saved choices untouched by a hash-driven load');
-	assert.deepEqual(loadPrefs(storage, KNOWN)?.on, ['dining_out', 'c311']);
+	assert.deepEqual(packKeys(loadPrefs(storage, KNOWN)?.on ?? []), ['dining_out', 'c311']);
 	// The person turns something on: from then on the map saves as before.
 	gate.touch();
-	if (gate.open) storePrefs(storage, { on: ['cannabis_license', 'c311', 'sw', 'rings_cannabis', 'dining_out'], c311: 'stacks', open: true });
-	assert.deepEqual(loadPrefs(storage, KNOWN)?.on, ['cannabis_license', 'c311', 'sw', 'rings_cannabis', 'dining_out']);
+	if (gate.open) storePrefs(storage, { on: ['cannabis_license', 'c311', 'sw', 'rings_cannabis', 'dining_out'], c311: 'sized' });
+	assert.deepEqual(packKeys(loadPrefs(storage, KNOWN)?.on ?? []), ['cannabis_license', 'c311', 'sw', 'rings_cannabis', 'dining_out']);
 	// A load without layers in the link saves straight away, as before #118.
 	assert.equal(prefsGate(null).open, true);
 	assert.equal(prefsGate(parseHash('#v=17/40.7/-74', KNOWN).on).open, true);
 	assert.equal(prefsGate([]).open, false);
 });
 
-test('the map page: gated saving, opened by a change in the Layers box, a real toggle of the box, or Reset', () => {
-	/** @param {string} name */
-	const fnBody = (name) => {
-		const start = mapSrc.indexOf(`function ${name}(`);
-		const open = mapSrc.indexOf('{', mapSrc.indexOf(')', start));
-		let depth = 0;
-		for (let i = open; i < mapSrc.length; i++) {
-			if (mapSrc[i] === '{') depth++;
-			else if (mapSrc[i] === '}' && --depth === 0) return mapSrc.slice(open, i + 1);
-		}
-		throw new Error(name);
-	};
-	assert.match(fnBody('writeState'), /if \(gate\.open\) storePrefs\(window\.localStorage,/);
-	assert.match(mapSrc, /gate = prefsGate\(hs\.on\);/);
-	// Capture runs before any control's own change handler writes the state.
-	assert.match(mapSrc, /<fieldset class="layers" onchangecapture=\{\(\) => gate\.touch\(\)\}>/);
-	assert.match(mapSrc, /if \(e\.currentTarget\.open !== layersOpen\) gate\.touch\(\);/);
-	// Reset still forgets the saved choices, and counts as a change.
-	const reset = fnBody('resetLayers');
-	assert.match(reset, /gate\.touch\(\);/);
-	assert.match(reset, /clearPrefs\(window\.localStorage\)/);
+test('the map page: gated saving, opened by a change in Map options or by Reset', () => {
+	assert.match(mapSrc, /if \(gate\.open\) storePrefs\(localStorage,/);
+	assert.match(mapSrc, /gate = prefsGate\(link\.on\);/);
+	assert.match(mapSrc, /async function changed\(\) \{\s+gate\.touch\(\);/);
+	assert.match(mapSrc, /await changed\(\);\s+clearPrefs\(localStorage\);/);
 	// Defaults are still never re-saved once the gate is open.
 	const { store, storage } = fakeStorage();
-	storePrefs(storage, { on: [...MAP_DEFAULTS.on], c311: MAP_DEFAULTS.c311, open: true });
+	storePrefs(storage, { on: [...MAP_DEFAULTS.on], c311: MAP_DEFAULTS.c311 });
 	assert.equal(store[PREFS_KEY], undefined);
 });
 

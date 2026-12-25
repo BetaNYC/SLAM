@@ -194,9 +194,6 @@ export async function chooseBasemap({ fetch: f = globalThis.fetch, timeoutMs = D
 	}
 }
 
-/** The one sentence the status line announces when the map switches to the backup mid-visit. */
-export const SWITCH_NOTE = 'Street map unavailable; using a backup map.';
-
 /**
  * True if a MapLibre `error` event comes from the City basemap: a tile from its `esri` source
  * (the event carries `sourceId`, added by MapLibre's TileManager), or a request to the City
@@ -254,43 +251,9 @@ export function carryOverlays(baseSourceIds, font) {
 	};
 }
 
-/** The bold label font each basemap's glyph server has (Protomaps ships no bold Noto). */
-export const LABEL_FONT = { city: ['Source Sans Pro Bold'], fallback: ['Noto Sans Bold'], gray: ['Noto Sans Medium'] };
+/** The bold label font each basemap's glyph server has. */
+export const LABEL_FONT = { city: ['Source Sans Pro Bold'], fallback: ['Noto Sans Bold'] };
 
-// The gray street map BoardStat uses: Protomaps' `grayscale` flavor of OpenStreetMap data
-// (BetaNYC/BoardStat v2/site/js/map.js). BoardStat's own copy on beta.nyc cannot be read from
-// slam.beta.nyc (DreamPress allows no CORS header), so SLAM serves its own extract per district,
-// site/static/basemap/<slug>.pmtiles (README: "Gray street map"). Fonts and icons come from
-// Protomaps' public assets, as https://docs.protomaps.com/basemaps/maplibre shows.
-export const GRAY_ASSETS = 'https://protomaps.github.io/basemaps-assets';
-export const GRAY_FLAVOR = 'grayscale';
-export const GRAY_ATTRIBUTION =
-	'<a href="https://protomaps.com">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-
-/**
- * The gray street map's style.
- * @param {string} pmtilesUrl absolute URL of the district's .pmtiles file
- * @param {any[]} layers from `@protomaps/basemaps`: layers('protomaps', namedFlavor(GRAY_FLAVOR), { lang: 'en' })
- */
-export function grayStyle(pmtilesUrl, layers) {
-	return {
-		version: 8,
-		glyphs: `${GRAY_ASSETS}/fonts/{fontstack}/{range}.pbf`,
-		sprite: `${GRAY_ASSETS}/sprites/v4/${GRAY_FLAVOR}`,
-		sources: { protomaps: { type: 'vector', url: `pmtiles://${pmtilesUrl}`, attribution: GRAY_ATTRIBUTION } },
-		layers
-	};
-}
-
-/**
- * One sentence for the map page's status line.
- * @param {'city' | 'fallback' | 'gray'} kind
- * @param {boolean} [chosen] true when the reader picked OpenStreetMap, rather than the City map failing
- */
-export function basemapNote(kind, chosen = false) {
-	if (kind === 'city') return "Street map: the City's own basemap (NYC OTI).";
-	if (kind === 'gray') return 'Street map: Protomaps (OpenStreetMap data), the gray map BoardStat uses.';
-	return chosen
-		? 'Street map: OpenFreeMap (OpenStreetMap data).'
-		: "The City's basemap did not load, so this map uses OpenFreeMap (OpenStreetMap data) instead.";
-}
+/** One sentence saying where the street map comes from. @param {'city' | 'fallback'} kind */
+export const basemapNote = (kind) =>
+	kind === 'city' ? "Street map: the City's own basemap (NYC OTI)." : "The City's basemap did not load, so this map uses OpenFreeMap (OpenStreetMap data) instead.";

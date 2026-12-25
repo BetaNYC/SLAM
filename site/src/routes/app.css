@@ -4,6 +4,8 @@
 	   secondary blue #B8D6FF for hover, border gray #949494 for UI borders.
 	   Map data colors (format.js) and the amber focus ring are functional, not brand colors. */
 	--blue: #2359a8;
+	/* The ring around what the keyboard is on: blue on white, amber on blue, at least 3:1 on both. */
+	--focus: #2359a8;
 	--blue-dark: #2359a8;
 	--blue-secondary: #b8d6ff;
 	--ink: #414141;
@@ -17,34 +19,35 @@
 	font-family: var(--font-body);
 	color: var(--ink);
 	line-height: 1.45;
+	--r: 0px;
 }
+/* iPhone Duo, closed: when Safari shrinks its toolbar the page gets the whole 466x678 screen, and
+   Safari's own buttons sit on its right 84px (seen on a real phone, 2026-12-24;
+   env(safe-area-inset-right) is not reliable there). Only a map runs under them. */
+@media (device-width: 466px) and (min-width: 450px) and (max-width: 500px) { :root { --r: 84px; } }
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: var(--blue-dark); }
-a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible, label:focus-within {
-	outline: 3px solid #f59e0b;
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+	outline: 3px solid var(--focus);
 	outline-offset: 2px;
 }
-.wrap { max-width: 72rem; margin: 0 auto; padding: 0 1rem; }
-.skip { position: absolute; left: -9999px; top: 0; background: var(--blue); color: #fff; padding: 0.5rem 1rem; z-index: 10; min-height: 44px; display: inline-flex; align-items: center; box-sizing: border-box; }
+/* Focused by the page itself, so a screen reader starts there; there is nothing to press. */
+:is(h1, h2, section):focus { outline: none; }
+main label:has(> input[type='checkbox']) { display: inline-flex; align-items: center; gap: 0.4rem; }
+@media (pointer: coarse) { main label:has(> input[type='checkbox']) { min-height: 44px; } }
+.wrap { max-width: 72rem; margin: 0 auto; padding: 0 calc(1rem + var(--r)) 0 1rem; }
+.skip { position: absolute; left: -9999px; top: 0; background: var(--blue); color: #fff; --focus: #f59e0b; padding: 0.5rem 1rem; z-index: 10; min-height: 44px; display: inline-flex; align-items: center; box-sizing: border-box; }
 .skip:focus { left: 0.5rem; }
-/* Header: same rules as BoardStat 2.0's css/style.css. */
-header.site { background: var(--blue); color: #fff; padding: 0.75rem 1.25rem; display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0; }
-header.site a { color: #fff; }
-header.site .brand { font-family: var(--font-head); font-weight: 700; font-size: 1.25rem; text-decoration: none; }
-header.site .tag { margin-left: 0.5rem; font-size: 0.875rem; background: #fff; color: var(--blue); padding: 0.1rem 0.5rem; border-radius: 3px; }
 h1, h2, h3 { font-family: var(--font-head); }
 main { padding-top: 1rem; padding-bottom: 2rem; }
+h1, h2 { color: var(--blue); }
 h1 { font-size: 1.6rem; margin: 0.5rem 0; }
 h2 { font-size: 1.2rem; margin: 1.25rem 0 0.5rem; }
 footer.site { border-top: 1px solid var(--line); font-size: 0.85rem; color: var(--muted); padding-bottom: 2rem; }
 footer.site h2 { font-size: 1rem; }
 .sources { padding-left: 1.1rem; }
 .muted { color: var(--muted); }
-/* Wraps at 320px: with wider fonts (Linux CI) the four links run past the screen edge. */
-header.site .site-nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; min-width: 0; }
-header.site .site-nav a { text-decoration: none; font-weight: 600; }
-header.site .site-nav a:hover, header.site .site-nav a:focus, header.site .site-nav a[aria-current='page'] { text-decoration: underline; }
 .note { background: var(--bg-soft); border-left: 4px solid var(--blue); padding: 0.5rem 0.75rem; font-size: 0.9rem; }
 .table-scroll { overflow-x: auto; }
 /* On a phone, a wide table scrolls sideways instead of squeezing each column to a word or two
@@ -56,21 +59,41 @@ header.site .site-nav a:hover, header.site .site-nav a:focus, header.site .site-
 table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 caption { text-align: left; font-weight: 600; padding: 0.4rem 0; }
 th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { background: var(--bg-soft); }
+th { font-weight: 700; }
+thead th { border-bottom: 2px solid var(--line); vertical-align: bottom; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 2px solid var(--blue); margin: 1rem 0 0.75rem; }
 .tabs button { font: inherit; border: 1px solid var(--line); border-bottom: 0; background: #fff; padding: 0.45rem 0.8rem; cursor: pointer; border-radius: 4px 4px 0 0; color: var(--ink); }
 .tabs button[aria-selected='true'] { background: var(--blue); color: #fff; border-color: var(--blue); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; margin-bottom: 0.5rem; }
 .toolbar label { display: flex; flex-direction: column; font-size: 0.85rem; }
-.toolbar input[type='search'] { font: inherit; padding: 0.35rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; min-width: 14rem; }
-.btn { font: inherit; display: inline-block; background: var(--blue); color: #fff; border: 0; padding: 0.45rem 0.8rem; border-radius: 4px; cursor: pointer; text-decoration: none; }
+.toolbar input[type='search'] { font: inherit; font-size: 16px; min-height: 44px; padding: 0.35rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; min-width: 14rem; }
+.btn { font: inherit; display: inline-block; background: var(--blue); color: #fff; border: 0; padding: 0.45rem 0.9rem; border-radius: 4px; font-weight: 600; cursor: pointer; text-decoration: none; }
+@media (pointer: coarse) { .btn, .tabs button, main select { min-height: 44px; } }
 .btn.secondary { background: #fff; color: var(--blue-dark); border: 1px solid var(--blue); }
 .btn.secondary:hover { background: var(--blue-secondary); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; padding: 0; list-style: none; }
 .cards li { border: 1px solid var(--line); border-radius: 0; padding: 1rem; }
 .badge { display: inline-block; font-size: 0.75rem; padding: 0.05rem 0.4rem; border-radius: 3px; color: #fff; white-space: nowrap; }
+/* A page's contents list: above the text, or beside it on a wide screen. */
+.toc { margin: 0.75rem 0; padding: 0.75rem; border-top: 3px solid var(--blue); background: var(--bg-soft); }
+.toc h2 { margin: 0; font-size: 1rem; }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc a { display: inline-flex; align-items: center; min-height: 44px; padding: 3px 0; line-height: 1.3; }
+@media (min-width: 64rem) {
+	main:has(> .toc) { display: grid; grid-template-columns: 15rem minmax(0, 1fr); column-gap: 2.5rem; align-items: start; }
+	main:has(> .toc) > * { grid-column: 2; }
+	main:has(> .toc) > .toc { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+	.toc a { min-height: 32px; }
+}
+@media print { .toc { display: none; } }
+/* The page's search, the size it is on the front page. */
+.subbar .addr-search label { margin-bottom: 4px; font: 700 15px var(--font-head); color: var(--blue); }
+.subbar .addr-search input { height: 44px; font-size: 16px; }
+.subbar .addr-search li { display: flex; align-items: center; min-height: 44px; }
+/* What's changed: generated, with its own narrower column (scripts/whats_changed.py). */
+main .whats-changed { max-width: 54rem; }
 @media print {
-	header.site, footer.site, .no-print, .skip { display: none !important; }
+	footer.site, .no-print, .skip { display: none !important; }
 	body { font-size: 11pt; }
 	a { color: inherit; text-decoration: none; }
 	main { padding: 0; }

@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-25: Full-screen district maps, and one look for every page
+
+- **Tags:** Site
+- **What changed:** Every district's map now fills the screen, like the front page. It opens with liquor and 311 complaints on; Map options has everything else, and each kind of 311 complaint and each kind of place has its own switch. You can pick the months for 311 complaints, by menu or by dragging across the bars. In 3D, each spot's complaints stand up in a column, one disk for each complaint, with no limit; before, a stack stopped at 12. "See whole tower" makes the tallest one fit. Tap a license to see its type, status and dates, or a school or house of worship to see only its own rings. A link keeps your dates and the open card too. "Report a data problem" goes to BetaNYC. Every page now has the same bar on top, and SLAM is no longer called a prototype.
+- **If you used the old numbers:** No count changed. Old map links open the new map at the same place with the same layers, and the test map for Brooklyn 9 opens the new one. On a flat map, 311 complaints are now a circle for each spot, not a stack of chips.
+- **More detail:** [Issue 141](https://github.com/BetaNYC/SLAM/issues/141)
+
 ## 2026-12-25: The data comes through data.beta.nyc
 
 - **Tags:** Data
