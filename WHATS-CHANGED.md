@@ -3,7 +3,7 @@
 This page lists the changes to SLAM, the Street License and Activity Map, that a reader would notice: new pages and maps, new data, data fixes, and corrections when we published something wrong. Newest first. Routine data refreshes are not listed. SLAM began in 2018 as the SLA Mapper; entries before November 2026 are about that first SLAM, and they are one entry per release, taken from its change log, commits and issues.
 
 - **History begins:** 2018-07-11, the first version in the first SLAM's change log. Work on SLAM started on June 29, 2018. Dates before November 2026 are the day the change log or the commit recorded the change. Corrections made before 2026 may be missing.
-- **Data refresh:** nightly from NYC Open Data and data.ny.gov, since November 6, 2026; read through data.beta.nyc since December 25, 2026
+- **Data refresh:** nightly from NYC Open Data and data.ny.gov, since November 6, 2026
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
