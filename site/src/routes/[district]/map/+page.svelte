@@ -772,7 +772,7 @@
 				{#each tags as t (t.c)}
 					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(spot([t.c.lon, t.c.lat]))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
 				{/each}
-				<p class="status" class:shown={failed || status === MISSED} role="status">{status}</p>
+				<p class="status" class:shown={failed || status === MISSED} role="status">{status}{#if failed} <button class="btn" type="button" onclick={() => location.reload()}>Try again</button>{/if}</p>
 				<div class="tools" class:four={mounted && !searchIn && !panelOpen} role="group" aria-label="Zoom, 3D and find">
 					<button type="button" aria-label="Zoom in" onclick={() => map?.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
 					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>

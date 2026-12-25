@@ -363,7 +363,7 @@
 		<section id="map" aria-label="Map of the city">
 			<div class="stage">
 				<div class="map" bind:this={container} role="region" aria-label="Map of New York City's community districts. The List tab has the same numbers as text."></div>
-				<p class="status" class:shown={failed} role="status">{status}</p>
+				<p class="status" class:shown={failed} role="status">{status}{#if failed} <button class="btn" type="button" onclick={() => location.reload()}>Try again</button>{/if}</p>
 				<div class="tools" role="group" aria-label="Zoom and find">
 					<button type="button" aria-label="Zoom in" onclick={() => map?.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
 					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>
