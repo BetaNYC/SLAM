@@ -143,6 +143,9 @@
 	/** What to focus again when the card closes. @type {Element | null} */ let cameFrom = null;
 	let ready = false;
 	/** Lazy layer load flags & memoization keys for paint(). */
+	const MISSED = 'Those places did not load. Please try the switch again.';
+	/** The first files. Whatever is asked for later waits for them, so they cannot overwrite it. @type {Promise<any>} */
+	let first = Promise.resolve();
 	let inactiveLoaded = false;
 	let placesLoaded = false;
 	/** @type {any[] | null} */ let lastShown = null;
@@ -193,7 +196,7 @@
 	/** Load inactive liquor points on demand (not needed on initial load unless turned on). */
 	async function ensureInactive() {
 		if (inactiveLoaded) return;
-		const extra = await load(`${data.slug}/map-inactive.json`);
+		const [extra] = await Promise.all([load(`${data.slug}/map-inactive.json`), first]);
 		if (inactiveLoaded) return;
 		inactiveLoaded = true;
 		records = { type: 'FeatureCollection', features: [...records.features, ...extra.features] };
@@ -204,7 +207,7 @@
 	/** Load schools and houses of worship on demand (off by default). */
 	async function ensurePlaces() {
 		if (placesLoaded) return;
-		const sw = await load(`data/${data.slug}/schools-worship.geojson`);
+		const [sw] = await Promise.all([load(`data/${data.slug}/schools-worship.geojson`), first]);
 		if (placesLoaded) return;
 		placesLoaded = true;
 		places = sw;
@@ -217,12 +220,26 @@
 		// without blocking new ml.Map() (so MapLibre's worker, sprite, tiles and fonts start early).
 		const wantInactive = on.liquor_inactive || link.pick?.kind === 'rec' || !!link.sel;
 		const wantPlaces = needsPlaces() || link.pick?.kind === 'sw';
-		const dataP = Promise.all([
+		first = Promise.all([
 			load(`${data.slug}/map-records.json`),
 			load(`data/${data.slug}/points-311.geojson`),
 			wantInactive ? load(`${data.slug}/map-inactive.json`) : Promise.resolve(null),
 			wantPlaces ? load(`data/${data.slug}/schools-worship.geojson`) : Promise.resolve(null)
-		]);
+		]).then(([live, c311, past, sw]) => {
+			if (gone()) return;
+			inactiveLoaded = !!past;
+			records = { type: 'FeatureCollection', features: [...live.features, ...(past?.features ?? [])] };
+			mapped = Object.fromEntries(DRAW.map((k) => [k, records.features.filter((/** @type {any} */ f) => f.properties.source === k).length]));
+			expiring = expiringDatesSoon(live.expiring_dates ?? [], nycToday());
+			calls = c311.features;
+			if (sw) {
+				places = sw;
+				placesLoaded = true;
+			}
+			// The totals and bars do not wait for the map.
+			loaded = true;
+		});
+		first.catch(() => {}); // handled where it is awaited, below
 		const [lib, { default: workerUrl }, outline, basemap] = await Promise.all([
 			import('maplibre-gl'),
 			import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
@@ -250,19 +267,7 @@
 			switcher.handle(e);
 		});
 		const mapLoaded = new Promise((ok) => map.once('load', ok));
-		const [[liveRecs, c311, inactiveRecs, sw]] = await Promise.all([dataP, mapLoaded]);
-		if (gone()) return;
-		const allFeatures = inactiveRecs ? [...liveRecs.features, ...inactiveRecs.features] : liveRecs.features;
-		if (inactiveRecs) inactiveLoaded = true;
-		records = { type: 'FeatureCollection', features: allFeatures };
-		mapped = Object.fromEntries(DRAW.map((k) => [k, allFeatures.filter((/** @type {any} */ f) => f.properties.source === k).length]));
-		expiring = expiringDatesSoon(liveRecs.expiring_dates ?? [], nycToday());
-		calls = c311.features;
-		if (sw) {
-			places = sw;
-			placesLoaded = true;
-		}
-		loaded = true;
+		await Promise.all([first, mapLoaded]);
 		await tick();
 		if (gone()) return;
 		if (!base.length) base = Object.keys(map.getStyle().sources);
@@ -493,8 +498,14 @@
 			on.rings_liquor = on.rings_cannabis = false;
 			status = 'The distance rings are off now too.';
 		}
-		if (on.liquor_inactive && !inactiveLoaded) await ensureInactive().catch(() => {});
-		if (needsPlaces() && !placesLoaded) await ensurePlaces().catch(() => {});
+		try {
+			await Promise.all([on.liquor_inactive && ensureInactive(), needsPlaces() && ensurePlaces()]);
+		} catch {
+			// Never a switch that is on with nothing drawn.
+			if (!inactiveLoaded) on.liquor_inactive = false;
+			if (!placesLoaded) on.school = on.worship = on.religious = on.rings_liquor = on.rings_cannabis = false;
+			status = MISSED;
+		}
 		changed();
 	}
 
@@ -770,7 +781,7 @@
 				{#each tags as t (t.c)}
 					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(spot([t.c.lon, t.c.lat]))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
 				{/each}
-				<p class="status" class:shown={failed} role="status">{status}</p>
+				<p class="status" class:shown={failed || status === MISSED} role="status">{status}</p>
 				<div class="tools" class:four={mounted && !searchIn && !panelOpen} role="group" aria-label="Zoom, 3D and find">
 					<button type="button" aria-label="Zoom in" onclick={() => map?.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
 					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>

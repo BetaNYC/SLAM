@@ -100,6 +100,20 @@ Built in this branch (`site/src/lib/records.js`, `site/src/routes/[district]/map
 | `/bk-cd1/map/` enable all layers + rings (18.9k 311 + 273 SW) | 1,097 ms | **543 ms** | **2.0× faster** |
 | Site build size (excl. `data/address/`) | 226.72 MB | **199.77 MB** | **-26.94 MB** |
 
+### Second Check (same day, separate test, all traffic slowed, web workers too)
+
+Today's site and this branch, one after the other, 2 to 3 runs each, phone settings as above.
+
+| Page | Today | This branch |
+|---|---:|---:|
+| `/mn-cd5/` first paint | 4.4 s | **3.1 s** |
+| `/mn-cd5/map/` map loaded | 10.2 s | **9.0 s** |
+| `/mn-cd5/map/` totals on screen | 6.5 s | **2.8 s** |
+| `/bk-cd1/map/` map loaded | 10.1 s | **9.3 s** |
+| `/bk-cd1/map/` totals on screen | 6.2 s | **3.9 s** |
+
+The check found three problems in the first version of this branch, now fixed: the totals waited for the whole map (9.3 s on `/bk-cd1/map/`), a switch stayed on with nothing drawn when its file failed to load, and a very early tap on "Past licenses" could lose those dots.
+
 ### What Was Not Tested
 - Real physical phones (iOS Safari / Android Chrome) and real screen readers (VoiceOver, NVDA); all phone timings used Chromium with CDP 1.6 Mbps / 150 ms / 4× CPU emulation on macOS.
 - Live GeoSearch autocomplete latency, live "Report a data problem" POST to `www.beta.nyc`, live GoatCounter beacon delivery, and full `pipeline/build.py` live execution against `data.beta.nyc` / Socrata portals (per review rules).
