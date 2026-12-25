@@ -251,7 +251,7 @@
 			Houses of worship are PLUTO tax lots in building class M1; other religious property is class M2, M3, M4
 			or M9, which PLUTO does not call a place of worship (<a href={data.manifest.sources.worship.url}>{data.manifest.sources.worship.name}</a>).
 			PLUTO has no names, so lots are listed by address. Distances to each address are on the address pages;
-			<a href={resolve('/rules', {})}>how they are measured</a>.
+			<a href={resolve('/glossary', {}) + '#measure'}>how they are measured</a>.
 		</p>
 	{:else}
 		<label class="no-print"><input type="checkbox" bind:checked={showSports} /> Include youth and adult sports permits</label>

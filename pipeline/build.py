@@ -547,18 +547,22 @@ def main(argv=None) -> int:
     pooled = {k for k, m in metas.items() if m["via"]}
     log("schema_ok", sources=len(metas), from_pool=len(pooled))
 
-    def from_pool_or(key: str, ours, theirs):
-        """ours() for a dataset opened above, theirs() for the rest or if reading our copy fails."""
+    def from_pool_or(key: str, ours, theirs, check=lambda got: None, only_part=False):
+        """ours() for a dataset opened above; theirs() for the rest, or if our copy cannot be read or
+        does not pass `check`. `only_part`: the dataset's main rows still came from our copy."""
         if key in pooled:
             try:
-                return ours()
+                check(got := ours())
+                return got
             except Exception as exc:
                 log("pool_fallback", source=key, error=str(exc)[:300])
                 warn(f"{key} came from its publisher instead: {str(exc)[:300]}")
-                pooled.discard(key)
-                m = metas[key]
-                m |= {"via": None, "copied": None,
-                      "rowsUpdatedAt": net.view_metadata(m["domain"], m["id"]).get("rowsUpdatedAt")}
+                if not only_part:
+                    pooled.discard(key)
+                    meta = net.view_metadata(metas[key]["domain"], metas[key]["id"])
+                    write_json(RAW / f"views_{key}.json", meta)  # what --offline reads
+                    metas[key] |= {"name": meta.get("name"), "rowsUpdatedAt": meta.get("rowsUpdatedAt"),
+                                   "via": None, "copied": None}
         return theirs()
 
     # ---- districts: every row of 5crt-au7u in one request, the 59 community districts and the
@@ -567,7 +571,8 @@ def main(argv=None) -> int:
     dgeo_all = load_or_fetch("districts_citywide", args.offline, lambda: from_pool_or(
         "districts", lambda: pool.geojson(DISTRICT_SOURCE["id"]),
         lambda: net.get_json(net.soql_url(DISTRICT_SOURCE["domain"], DISTRICT_SOURCE["id"],
-                                          {"$order": "boro_cd", "$limit": 200}, fmt="geojson"))))
+                                          {"$order": "boro_cd", "$limit": 200}, fmt="geojson")),
+        check=lambda got: dmod.check_citywide(int(f["properties"]["boro_cd"]) for f in got["features"])))
     citywide = dmod.check_citywide(int(f["properties"]["boro_cd"]) for f in dgeo_all["features"])
     DREG = dmod.registry(int(f["properties"]["boro_cd"]) for f in dgeo_all["features"])
     log("districts", **{k: v for k, v in citywide.items() if k != "joint_interest_area_ids"})
@@ -603,7 +608,8 @@ def main(argv=None) -> int:
         rows = load_or_fetch(s.key, args.offline, lambda s=s, where=where: from_pool_or(
             s.key, lambda: pool.rows(s.id, select=s.fields, where=where, order=s.order),
             lambda: net.fetch_all(s.domain, s.id, select=s.fields, where=where, order=s.order,
-                                  page_size=s.page_size)))
+                                  page_size=s.page_size),
+            check=lambda got: check_rows(s.key, got, REQUIRED_IN_ROWS[s.key])))
         if s.key == "complaints_311" and not args.offline and s.key not in pooled and rows:
             rows = top_up_311(s, where, rows)
         check_rows(s.key, rows, REQUIRED_IN_ROWS[s.key])
@@ -634,7 +640,9 @@ def main(argv=None) -> int:
         lsrc.key, lambda: pool.rows(lsrc.id, select=lsrc.fields, where=extra_county_where(license_box),
                                     order=lsrc.order),
         lambda: net.fetch_all(lsrc.domain, lsrc.id, select=lsrc.fields, where=extra_county_where(license_box),
-                              order=lsrc.order, page_size=lsrc.page_size)))
+                              order=lsrc.order, page_size=lsrc.page_size),
+        check=lambda got: check_rows("liquor_active_extra_counties", got, REQUIRED_IN_ROWS["liquor_active"]),
+        only_part=True))
     check_rows("liquor_active_extra_counties", extra_liq, REQUIRED_IN_ROWS["liquor_active"])
     in_city = {r["licensepermitid"] for r in raw["liquor_active"]}  # filed under Nassau, with a city ZIP
     extra_liq = [r for r in extra_liq if r["licensepermitid"] not in in_city]
@@ -657,15 +665,15 @@ def main(argv=None) -> int:
     # same ZIP or county. The two lists put a few licenses in different boroughs (#92:
     # OCM-CAURD-26-000371 is on Adam Clayton Powell Jr Blvd in one and in the Bronx in the other).
     # The retail list can also name one shop twice, with its address written two ways (587 5th Ave).
-    pad_copy = None
+    pad_pq = None
     if pool:
         try:
             pool.open(poolmod.ID_PAD)
-            pad_copy = pool.files[poolmod.ID_PAD][0]
+            pad_pq = padmatch.ensure_pad(CACHE / "pad", False, log=log, copy=pool.files[poolmod.ID_PAD][0])
         except Exception as exc:
             log("pool_fallback", source="address_file", error=str(exc)[:300])
             warn(f"the City's address file came from its publisher instead: {str(exc)[:300]}")
-    pad_pq = padmatch.ensure_pad(CACHE / "pad", args.offline, log=log, copy=pad_copy)
+    pad_pq = pad_pq or padmatch.ensure_pad(CACHE / "pad", args.offline, log=log)
     pad = padmatch.PadIndex(pad_pq) if pad_pq else None
     recs = shop_addresses(recs, pad)
     retail, before = {}, len(recs)

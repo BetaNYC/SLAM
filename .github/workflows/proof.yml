@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [old, new, down]
+        way: [old, new, down, midway]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,6 +32,24 @@ jobs:
           restore-keys: slam-pad-
       - if: matrix.way == 'down'
         run: sed -i 's#^BASE = .*#BASE = "https://127.0.0.1:9"#' pipeline/slam_pipeline/pool.py
+      # Reading our copy fails after it was opened, for three datasets and the address file.
+      - if: matrix.way == 'midway'
+        run: |
+          cat >> pipeline/slam_pipeline/pool.py <<'EOF'
+
+
+          def _break(name, bad):
+              real = getattr(Pool, name)
+              def f(self, dataset_id, *a, **k):
+                  if dataset_id in bad:
+                      raise RuntimeError("broken on purpose")
+                  return real(self, dataset_id, *a, **k)
+              setattr(Pool, name, f)
+
+
+          _break("rows", {"9s3h-dpkz", "erm2-nwe9"})
+          _break("geojson", {"5crt-au7u"})
+          EOF
       - working-directory: pipeline
         run: uv run python build.py
       - run: tar -C site/static -cf - data | zstd -T0 -q -o data-${{ matrix.way }}.tar.zst

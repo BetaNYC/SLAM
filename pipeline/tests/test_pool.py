@@ -1,8 +1,11 @@
 """data.beta.nyc as SLAM's source (slam_pipeline/pool.py), against a small copy of the server on disk."""
 
 import hashlib
+import http.server
 import json
 import sys
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -32,7 +35,6 @@ def put(root: Path, path: str, sql: str) -> dict:
 def server(tmp_path, monkeypatch):
     """The three lists and a few files, served from file:// addresses."""
     monkeypatch.setattr(pool.time, "sleep", lambda s: None)
-    monkeypatch.setattr(net.time, "sleep", lambda s: None)
     root = tmp_path / "server"
     lic = put(root, "slam/active.parquet", """SELECT * FROM (VALUES
         ('0340-2', 'KINGS', '11201', NULL, 'POINT (-73.99 40.69)'),
@@ -46,7 +48,7 @@ def server(tmp_path, monkeypatch):
         UNION ALL SELECT 'City Hall', NULL, NULL, '10007', '-74.0', '40.7', '{"bin":"1","bbl":"2"}'""")
     c = {y: put(root, f"311/{y}.parquet", f"""SELECT {y}0 + i AS unique_key, 50.5 AS latitude,
         TIMESTAMP '{y}-03-04 05:06:07' AS created_date, 'Restaurant' AS location_type FROM range(3) t(i)""")
-         for y in (2021, 2022, 2026)}
+         for y in range(2021, 2027)}
     now = datetime.now(UTC)
     docs = {
         "refresh.json": {"started": now.isoformat(), "finished": now.isoformat(), "problems": [], "to_do": []},
@@ -57,7 +59,7 @@ def server(tmp_path, monkeypatch):
              "updated": "2026-11-18T15:53:36+00:00", "copied": "2026-12-24T03:19:00+00:00", "files": [pad]}]},
         "311/files.json": {"years": [
             {"year": y, "source_last_updated": "2026-12-25T02:32:31Z", "made_at": "2026-12-25T04:29:52Z",
-             "files": [f]} for y, f in c.items()]},
+             "total": f["rows"], "files": [f]} for y, f in c.items()]},
     }
 
     class Server:
@@ -108,7 +110,7 @@ def test_311_years_and_text(server):
     p.open(pool.ID_311, since=2022)
     rows = p.rows(pool.ID_311, select=["unique_key", "created_date", "latitude"],
                   where="created_date >= '2022-01-01' AND latitude between 50 and 51", order="unique_key")
-    assert [r["unique_key"] for r in rows] == ["20220", "20221", "20222", "20260", "20261", "20262"]
+    assert [r["unique_key"] for r in rows] == [f"{y}{i}" for y in range(2022, 2027) for i in range(3)]
     assert rows[0] == {"unique_key": "20220", "created_date": "2022-03-04T05:06:07.000", "latitude": "50.5"}
 
 
@@ -119,7 +121,10 @@ def test_every_where_runs_here(server):
         cols = {*s.fields, "location_type"}
         f = put(server.root, "slam/one.parquet", "SELECT " + ", ".join(f"NULL::VARCHAR AS {c}" for c in cols))
         p.files[s.id] = [server.root / "slam" / f["path"]]
-        assert isinstance(p.rows(s.id, select=s.fields, where=s.where, order=s.order), list), s.key
+        try:
+            p.rows(s.id, select=s.fields, where=s.where, order=s.order)
+        except pool.PoolError as exc:  # it ran; the one empty row just does not match
+            assert "no rows" in str(exc), s.key
 
 
 def bad_bytes(s):
@@ -170,6 +175,69 @@ def test_a_column_that_is_gone_means_the_publisher(server, monkeypatch):
                                   [*FIELDS, "newcolumn"]).get("via")
 
 
+@pytest.mark.parametrize("change", [
+    lambda d: d["years"][-1].update(files=[]),
+    lambda d: d["years"].pop(2),
+    lambda d: d["years"].pop(),
+    lambda d: d["years"][1].update(total=99),
+])
+def test_part_of_311_is_not_311(server, change):
+    server.edit("311/files.json", change)
+    with pytest.raises(pool.PoolError, match="311"):
+        server.pool().open(pool.ID_311, since=2022)
+
+
+def test_311_before_the_city_posts_the_new_year(server):
+    def new_year(d):
+        for y in d["years"]:
+            y["source_last_updated"] = "2027-01-02T02:32:31Z"
+    server.edit("311/files.json", new_year)
+    assert server.pool().open(pool.ID_311, since=2022)["via"]
+
+
+def test_a_failure_that_shows_up_when_the_lists_are_read_again(server):
+    p = server.pool()
+    bad_bytes(server)
+    not_refreshed(server)
+    with pytest.raises(pool.PoolError, match="not refreshed"):
+        p.open(ACTIVE)
+
+
+def test_no_rows_is_never_an_answer(server):
+    p = server.pool()
+    p.open(ACTIVE)
+    with pytest.raises(pool.PoolError, match="no rows"):
+        p.rows(ACTIVE, select=FIELDS, where="zipcode = '00000'", order="licensepermitid")
+
+
+def test_a_server_that_trickles_runs_out_of_time(tmp_path, monkeypatch):
+    """Bytes keep coming, so no read ever times out; the budget still ends it, for good."""
+    class Slow(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            try:
+                while True:
+                    self.wfile.write(b" ")
+                    self.wfile.flush()
+                    threading.Event().wait(0.02)
+            except OSError:
+                pass
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(pool, "BUDGET_S", 0.5)
+    began = time.monotonic()
+    with pytest.raises(pool.PoolError, match="too slow"):
+        pool.Pool(tmp_path, f"http://127.0.0.1:{srv.server_port}")
+    assert time.monotonic() - began < 5
+    srv.shutdown()
+
+
 def test_other_datasets_problems_do_not_matter(server):
     server.edit("refresh.json", lambda d: d["problems"].append("311: RuntimeError: 13 months differ"))
     p = server.pool()
@@ -181,6 +249,8 @@ def test_other_datasets_problems_do_not_matter(server):
 @pytest.mark.parametrize("change", [
     lambda d: d.update(finished=(datetime.now(UTC) - timedelta(hours=37)).isoformat()),
     lambda d: d.pop("finished"),
+    lambda d: d.pop("started"),
+    lambda d: d.update(started="last night"),
 ])
 def test_an_old_or_odd_server_is_not_used(server, change, monkeypatch, capsys):
     server.edit("refresh.json", change)
@@ -191,7 +261,7 @@ def test_an_old_or_odd_server_is_not_used(server, change, monkeypatch, capsys):
 
 
 def test_a_server_that_is_down_is_not_used(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(net.time, "sleep", lambda s: None)
+    monkeypatch.setattr(pool.time, "sleep", lambda s: None)
     monkeypatch.setattr(pool.Pool.__init__, "__defaults__", ("http://127.0.0.1:9",))
     assert build.open_pool(direct=False) is None
     assert "::warning" in capsys.readouterr().out
@@ -218,6 +288,29 @@ def test_the_address_file(server, tmp_path):
         "The City's address file (PAD) changed on Fri, 25 Dec 2026. Copy it by hand."))
     with pytest.raises(pool.PoolError, match="PAD"):
         server.pool().open(pool.ID_PAD)
+
+
+def test_a_bad_address_file_leaves_the_last_good_one(tmp_path):
+    folder = tmp_path / "pad"
+    folder.mkdir()
+    (folder / "pad.parquet").write_text("last good")
+    f = put(tmp_path, "slam/odd.parquet", "SELECT 1 AS id")
+    with pytest.raises(duckdb.Error):
+        padmatch.ensure_pad(folder, False, copy=tmp_path / "slam" / f["path"])
+    assert (folder / "pad.parquet").read_text() == "last good"
+
+
+def test_the_publishers_address_file_replaces_our_copy(tmp_path, monkeypatch):
+    """Our copy's cache has no ETag, and neither does this answer: that is not a match."""
+    folder = tmp_path / "pad"
+    folder.mkdir()
+    (folder / "pad.parquet").write_text("ours")
+    (folder / "pad.json").write_text('{"copy": "abc"}')
+    csv = tmp_path / "pad.csv"
+    csv.write_text('name,number,street,zipcode,lon,lat,addendum_json_pad\n,1,MAIN ST,10001,-74.0,40.7,"{""bin"":""9""}"\n')
+    monkeypatch.setattr(padmatch, "PAD_URL", csv.as_uri())
+    out = padmatch.ensure_pad(folder, False)
+    assert duckdb.connect().execute(f"SELECT num, bin FROM '{out}'").fetchall() == [("1", "9")]
 
 
 def test_names_people_must_not_see_are_never_read():

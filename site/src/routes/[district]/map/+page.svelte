@@ -6,6 +6,11 @@
 	import { resolve, asset } from '$app/paths';
 	import { replaceState } from '$app/navigation';
 	import MapPanel from '#lib/MapPanel.svelte';
+	import NearMe from '#lib/NearMe.svelte';
+	import NearCard from '#lib/NearCard.svelte';
+	import { FINDING, canCount, countHere, drawYou, nearBox, nearSomeone, whereAmI } from '#lib/nearMe.js';
+	import { cachedLoader } from '#lib/addressSearch.js';
+	import { areas } from '#lib/cityMap.js';
 	import { parseHash, buildHash, loadPrefs, storePrefs, clearPrefs, layerToggles, prefsGate, MAP_DEFAULTS, EXTRA_KEYS, initialLayersOpen, NARROW_QUERY } from '#lib/mapState.js';
 	import { SOURCE_SHORT, SOURCE_COLOR, SOURCE_HOLLOW, SW_COLOR, C311_GROUPS, c311ColorExpr } from '#lib/format.js';
 	import { C311_MODES, STACK_CAP, STACK_STEP_PX, c311DotPaint, stackChips, pointSummaries, groupColorExpr, sizedRadiusExpr, chipView, stackDiscs, columnTop, c311DiscColorExpr, DISC_REBUILD_ZOOM } from '#lib/c311Display.js';
@@ -90,7 +95,9 @@
 		if (!mapReady || !map) return;
 		const c = map.getCenter();
 		const on = onKeys();
-		const hash = buildHash({ view: { z: map.getZoom(), lat: c.lat, lon: c.lng, pitch: map.getPitch(), bearing: map.getBearing() }, on, c311: mode311, sel: sel?.aid ?? null });
+		// After Near me, a link never says the map is close to that person (#156).
+		const view = nearSomeone(c.lng, c.lat) ? null : { z: map.getZoom(), lat: c.lat, lon: c.lng, pitch: map.getPitch(), bearing: map.getBearing() };
+		const hash = buildHash({ view, on, c311: mode311, sel: sel?.aid ?? null });
 		if (window.location.hash.slice(1) !== hash) replaceState(`${window.location.pathname}${window.location.search}#${hash}`, {});
 		if (gate.open) storePrefs(window.localStorage, { on, c311: mode311, open: layersOpen });
 	}
@@ -108,11 +115,80 @@
 		map?.resize();
 		writeState();
 	}
+
+	/** This site's own files, each fetched once: the map and Near me share them. */
+	const load = cachedLoader((path) => fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
+	/** District names as the front page says them, "Brooklyn CD 9". */
+	const names = $derived(Object.fromEntries(areas(data.manifest.districts).map((a) => [a.slug, a.name])));
+	/** Counts the taps on Near me: only the last one may answer. */
+	let ask = 0;
+	let nearSay = $state('');
+	/** Where someone is, and what is around them. In this page's memory only.
+	 * @type {{here: import('#lib/nearMe.js').Here, rows: import('#lib/nearMe.js').NearRow[]} | null} */
+	let near = $state.raw(null);
+	/** @type {{focus: () => void} | undefined} */
+	let nearCard = $state();
+	/** @type {{remove: () => void} | null} */
+	let you = null;
+
+	/** Near me (#156): find someone once and count what is around them, in this district only. */
+	async function findMe() {
+		const n = ++ask;
+		nearSay = FINDING;
+		try {
+			const here = await whereAmI(load);
+			const rows = here.slug === data.slug && canCount(here) ? await countHere(here, load) : [];
+			if (n !== ask) return;
+			nearSay = '';
+			near = { here, rows };
+			if (sel) await select(null);
+			await drawNear();
+			nearCard?.focus();
+		} catch (err) {
+			if (n !== ask) return;
+			if (near) await closeNear();
+			writeState(); // they may have been found, just not in the city
+			nearSay = /** @type {Error} */ (err).message;
+		}
+	}
+
+	/** Put the dot on the map and move there. Someone in another district is not on this map. */
+	async function drawNear() {
+		you?.remove();
+		you = null;
+		await tick();
+		if (swapping) await swapping;
+		if (!mapReady || !near) return; // the map's load handler calls this again
+		map.resize();
+		writeState(); // the link may already say the map is here
+		if (near.here.slug !== data.slug) return;
+		you = drawYou(map, Marker, near.here, `${LAYERS[0]}${HALO}`);
+		map.fitBounds(nearBox(near.here), { padding: 24, maxZoom: 17, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700 });
+	}
+
+	async function closeNear() {
+		ask++;
+		near = null;
+		you?.remove();
+		you = null;
+		await tick();
+		map?.resize();
+		document.getElementById('near-me')?.focus();
+	}
+
+	/** Close the side panel; if it was opened from the Near me card, that card is back. */
+	async function closePanel() {
+		await select(null);
+		nearCard?.focus();
+	}
+
 	// Set while the map swaps from the City basemap to OpenFreeMap (at most once per page view).
 	/** @type {Promise<void> | null} */
 	let swapping = null;
 	/** @type {any} */
 	let Popup;
+	/** @type {any} */
+	let Marker;
 	/** @type {any} */
 	let map;
 	/** @type {HTMLDivElement} */
@@ -129,17 +205,18 @@
 		mode311 = hs.c311 ?? prefs?.c311 ?? mode311;
 		layersOpen = initialLayersOpen(prefs, window.matchMedia?.(NARROW_QUERY).matches ?? false);
 		(async () => {
-			const [{ Map, NavigationControl, setWorkerUrl, Popup: P, Marker }, { default: workerUrl }] = await Promise.all([
+			const [{ Map, NavigationControl, setWorkerUrl, Popup: P, Marker: Pin }, { default: workerUrl }] = await Promise.all([
 				import('maplibre-gl'),
 				import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url')
 			]);
 			if (cancelled) return;
 			setWorkerUrl(workerUrl);
 			Popup = P;
+			Marker = Pin;
 			const [outline, points, basemap] = await Promise.all([
 				// This district's own outline: all 71 together are 3.8 MB (#92).
-				fetch(asset(/** @type {any} */ (`data/lookup/outline-${data.slug}.json`))).then((r) => r.json()),
-				fetch(asset(/** @type {any} */ (`data/${data.slug}/points.geojson`))).then((r) => r.json()),
+				load(`data/lookup/outline-${data.slug}.json`),
+				load(`data/${data.slug}/points.geojson`),
 				chooseBasemap()
 			]);
 			if (cancelled) return;
@@ -255,6 +332,7 @@
 				map.on('pitch', tilt311);
 				map.on('zoomend', tilt311);
 				writeState();
+				if (near) drawNear();
 				if (show311) toggle311();
 				if (showSW) toggleSW();
 				if (anyRings) toggleRings();
@@ -262,6 +340,7 @@
 		})().catch((err) => (status = `Map could not load: ${err.message}. Use the list view.`));
 		return () => {
 			cancelled = true;
+			ask++;
 			map?.remove();
 		};
 	});
@@ -404,7 +483,7 @@
 		state311 = 'loading';
 		status = 'Loading 311 complaints…';
 		try {
-			const pts = await fetch(asset(/** @type {any} */ (`data/${data.slug}/points-311.geojson`))).then((r) => r.json());
+			const pts = await load(`data/${data.slug}/points-311.geojson`);
 			if (swapping) await swapping;
 			const chips = stackChips(pts);
 			const summaries = pointSummaries(pts);
@@ -677,6 +756,7 @@
 <p class="no-print"><a href={resolve('/', {})}>All districts</a></p>
 <h1>Map: {data.district.label}</h1>
 <p><a class="btn secondary" href={resolve('/[district]', { district: data.slug })}>View as list</a></p>
+<div class="near"><NearMe say={nearSay} onclick={findMe} /></div>
 
 <details class="layers-acc" open={layersOpen} ontoggle={(e) => { if (e.currentTarget.open !== layersOpen) gate.touch(); layersOpen = e.currentTarget.open; writeState(); }}>
 	<summary>Layers <span class="muted">({onKeys().length} on{show311 ? `, 311 as ${C311_MODES.find((x) => x.key === mode311)?.label.toLowerCase()}` : ''})</span></summary>
@@ -748,9 +828,23 @@
 </fieldset>
 </details>
 <p class="muted" role="status">{status}</p>
-<div class="map-wrap" class:has-panel={sel}>
+<div class="map-wrap" class:has-panel={sel || near}>
+	{#if near && !sel}
+		{@const o = near.here}
+		<NearCard
+			bind:this={nearCard}
+			here={o}
+			rows={near.rows}
+			name={names[data.slug]}
+			since={data.manifest.complaints_311.start}
+			other={o.slug === data.slug ? null : { name: names[o.slug], href: resolve('/[district]/map', { district: o.slug }) }}
+			onpick={(aid, at) => select({ aid, kind: 'address' }, at)}
+			onfind={() => document.getElementById('addr-search-input')?.focus()}
+			onclose={closeNear}
+		/>
+	{/if}
 	<div class="map" bind:this={container} role="region" aria-label="Map of {data.district.label}"></div>
-	<MapPanel {sel} onclose={() => select(null)} />
+	<MapPanel {sel} onclose={closePanel} />
 </div>
 <details class="map-about">
 	<summary>About this map</summary>
@@ -792,6 +886,11 @@
 	.map-about { margin-top: 0.75rem; }
 	.map-wrap.has-panel { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: 0.75rem; align-items: start; }
 	@media (max-width: 52rem) { .map-wrap.has-panel { display: block; } .map-wrap.has-panel :global(.panel) { margin-top: 0.75rem; } }
+	/* The Near me card comes first on a phone, and beside the map on a wide screen. */
+	.map-wrap.has-panel .map { grid-area: 1 / 1; }
+	.map-wrap :global(.near-card) { grid-area: 1 / 2; max-height: 70vh; overflow-y: auto; }
+	@media (max-width: 52rem) { .map-wrap :global(.near-card) { max-height: none; margin-bottom: 0.75rem; } }
+	.near { max-width: 22rem; margin: 0.75rem 0; }
 	.map { height: 70vh; min-height: 320px; border: 1px solid var(--line); }
 	.layers { border: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0.5rem 0; }
 	.layers label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 1.75rem; }

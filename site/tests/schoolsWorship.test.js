@@ -35,7 +35,7 @@ test('popupSW builds text nodes, never HTML', () => {
 // "permitted" is left out: the street-events dataset is called "NYC Permitted Event Information".
 test('no verdict words in the address page, the map page or the rule data', () => {
 	const verdict = /\b(violat\w*|meets?|eligib\w*|allowed|complian\w*|prohibit\w*|illegal|legal to)\b/i;
-	for (const f of ['src/routes/address/AddressView.svelte', 'src/routes/address/+page.svelte', 'static/404.html', 'src/routes/[district]/map/+page.svelte', 'src/routes/rules/+page.svelte', 'src/lib/format.js', 'src/lib/popupSW.js', 'src/lib/rings.js']) {
+	for (const f of ['src/routes/address/AddressView.svelte', 'src/routes/address/+page.svelte', 'static/404.html', 'src/routes/[district]/map/+page.svelte', 'src/lib/RulesText.svelte', 'src/lib/format.js', 'src/lib/popupSW.js', 'src/lib/rings.js']) {
 		const m = readFileSync(f, 'utf8').match(verdict);
 		assert.equal(m, null, `${f}: ${m?.[0]}`);
 	}
@@ -126,13 +126,13 @@ test('map layer and list view hold the same schools and worship points (the map 
 	assert.match(page, /tab === 'sw'/);
 });
 
-test('the full statute text is on /rules only, not on every address page', () => {
+test('the full statute text is in the Glossary only, not on every address page', () => {
 	const addr = readFileSync('src/routes/address/AddressView.svelte', 'utf8');
 	const server = readFileSync('src/routes/address/+page.server.js', 'utf8');
 	assert.doesNotMatch(addr, /rule\.(lead|a|b|c)\b/);
 	assert.match(server, /rule = \{ law: rules\.law, url: rules\.url \}/);
-	assert.match(addr, /resolve\('\/rules'/);
-	const rules = readFileSync('src/routes/rules/+page.svelte', 'utf8');
+	assert.match(addr, /resolve\('\/glossary', \{\}\) \+ '#rules-h'/);
+	const rules = readFileSync('src/lib/RulesText.svelte', 'utf8');
 	for (const k of ['lead', 'a', 'b', 'c']) assert.match(rules, new RegExp(`rule\\.${k}\\b`));
 	assert.match(rules, /sla_classes\.format/);
 	assert.match(rules, /sla_guide\.format/);

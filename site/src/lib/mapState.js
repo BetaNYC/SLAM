@@ -154,14 +154,18 @@ export function parseHash(hash, known) {
  * Write the hash (no leading #). Commas and slashes are kept readable.
  * `on` and `c311` may be left out (null): a link that carries only a view and a selection, so the
  * map keeps the person's saved layers or the defaults (#118). An empty `on` list is different: it
- * means every layer off.
- * @param {{view: View, on?: string[] | null, c311?: string | null, sel?: string | null}} s
+ * means every layer off. `view` is null when the view would give away where someone is (#156,
+ * nearSomeone in nearMe.js): the link then opens the whole district.
+ * @param {{view: View | null, on?: string[] | null, c311?: string | null, sel?: string | null}} s
  */
 export function buildHash(s) {
-	const parts = [`v=${s.view.z.toFixed(2)}/${s.view.lat.toFixed(5)}/${s.view.lon.toFixed(5)}`];
-	const t = parseTilt(String(s.view.pitch ?? 0), String(s.view.bearing ?? 0));
-	if (t.pitch) parts.push(`pitch=${t.pitch}`);
-	if (t.bearing) parts.push(`bearing=${t.bearing}`);
+	const parts = [];
+	if (s.view) {
+		parts.push(`v=${s.view.z.toFixed(2)}/${s.view.lat.toFixed(5)}/${s.view.lon.toFixed(5)}`);
+		const t = parseTilt(String(s.view.pitch ?? 0), String(s.view.bearing ?? 0));
+		if (t.pitch) parts.push(`pitch=${t.pitch}`);
+		if (t.bearing) parts.push(`bearing=${t.bearing}`);
+	}
 	if (s.on) parts.push(`on=${s.on.join(',')}`);
 	if (s.c311) parts.push(`c311=${s.c311}`);
 	if (s.sel) parts.push(`sel=${s.sel}`);

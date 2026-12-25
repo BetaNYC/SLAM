@@ -3,7 +3,7 @@
 SLAM, the Street License and Activity Map, puts the open data a New York City community board looks up for a liquor license application in one place: State Liquor Authority licenses and applications, cannabis licenses, outdoor dining, permitted street events, 311 complaints, health inspections, certificates of occupancy, and nearby schools and houses of worship. It shows facts as the City and State publish them; it does not decide whether a law or rule applies.
 
 - **Live:** https://slam.beta.nyc (a prototype covering the whole city: all 59 community districts, and the parks and airports that are in none of them)
-- **On the site:** an About page (sources, history, how we used AI tools) and a Glossary of every term and calculation.
+- **On the site:** a map of the whole city on the front page (#152), where you pick a district; an About page (sources, history, how we used AI tools) and a Glossary of every term and calculation.
 - **What's changed:** [`WHATS-CHANGED.md`](WHATS-CHANGED.md), new data, fixes and corrections since 2018, newest first; on the site at https://slam.beta.nyc/whats-changed/ (built from the file by `npm run whats-changed` in `site/`, and checked in CI).
 - **Detailed build notes:** [`PROTOTYPE.md`](PROTOTYPE.md), section by section, with the numbers from each run.
 - **Plans and work:** [epic #56](https://github.com/BetaNYC/SLAM/issues/56), [what v1 had, #58](https://github.com/BetaNYC/SLAM/issues/58), [citywide, #93](https://github.com/BetaNYC/SLAM/issues/93).
@@ -126,6 +126,7 @@ Two things still come from their publishers every night: SLA's LAMP web map (to 
 | Schools (K-12) | Facilities Database (NYC Open Data) | `ji82-xba5` |
 | Houses of worship | PLUTO, building classes M1-M4 and M9 (NYC Open Data) | `64uk-42ks` |
 | Community districts | Community Districts (NYC Open Data) | `5crt-au7u` |
+| Neighborhood names on the front page | 2020 Community District Tabulation Areas (NYC Open Data), kept in `site/src/lib/cityMap.js` because they change only with the census | `xn3r-zk6y` |
 | Addresses | City Planning's Property Address Directory, as normalized by NYC Planning Labs | [CSV](https://planninglabs.nyc3.digitaloceanspaces.com/geosearch-data/latest/labs-geosearch-pad-normalized.csv) |
 
 Each license links to its record on SLA's [LAMP](https://lamp.sla.ny.gov/) map. An address page shows every date and ID the three SLA datasets publish for a license (first issued, last issued, effective and expiration dates; legacy serial number; parent license; AKA address). None of the three publishes hours or method of operation (column lists checked 2026-11-07, [#63](https://github.com/BetaNYC/SLAM/issues/63)), and SLAM does not copy them from other pages; a test fails if the State adds such a column.

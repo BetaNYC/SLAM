@@ -435,6 +435,7 @@ class PadIndex:
 def _write_pad(source: str, pq: Path) -> None:
     """`pad.parquet` (addresses) and `places.parquet` (named places) from the City's rows."""
     con = duckdb.connect()
+    new = [pq.with_suffix(".part"), pq.with_name("places.part")]
     con.execute(f"""COPY (
         SELECT upper(trim(number)) AS num, upper(trim(street)) AS street, zipcode,
                lon::DOUBLE AS lon, lat::DOUBLE AS lat,
@@ -442,14 +443,18 @@ def _write_pad(source: str, pq: Path) -> None:
                json_extract_string(addendum_json_pad, '$.bbl') AS bbl,
                json_extract_string(addendum_json_pad, '$.version') AS version
         FROM {source} WHERE number IS NOT NULL AND number <> ''
-    ) TO '{pq}' (FORMAT parquet)""")
+    ) TO '{new[0]}' (FORMAT parquet)""")
     con.execute(f"""COPY (
         SELECT upper(trim(name)) AS name, zipcode, lon::DOUBLE AS lon, lat::DOUBLE AS lat,
                json_extract_string(addendum_json_pad, '$.bin') AS bin,
                json_extract_string(addendum_json_pad, '$.bbl') AS bbl
         FROM {source}
         WHERE (number IS NULL OR number = '') AND name IS NOT NULL AND name <> ''
-    ) TO '{pq.with_name("places.parquet")}' (FORMAT parquet)""")
+    ) TO '{new[1]}' (FORMAT parquet)""")
+    if not con.execute(f"SELECT count(*) FROM read_parquet('{new[0]}')").fetchone()[0]:
+        raise RuntimeError("the City's address file has no addresses")
+    for p in new:  # both at once, so a failure above leaves the last good pair
+        p.replace(p.with_suffix(".parquet"))
 
 
 def ensure_pad(cache_dir: Path, offline: bool, log=None, copy: Path | None = None) -> Path | None:
@@ -469,7 +474,7 @@ def ensure_pad(cache_dir: Path, offline: bool, log=None, copy: Path | None = Non
     req = urllib.request.Request(PAD_URL, method="HEAD", headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=60) as r:
         etag, modified = r.headers.get("ETag"), r.headers.get("Last-Modified")
-    if pq.exists() and meta.get("etag") == etag:
+    if pq.exists() and etag and meta.get("etag") == etag:
         return pq
     csv = cache_dir / "pad.csv.part"
     req = urllib.request.Request(PAD_URL, headers={"User-Agent": USER_AGENT})

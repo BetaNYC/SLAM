@@ -18,7 +18,7 @@ import json
 import re
 import time
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
@@ -32,6 +32,9 @@ ID_PAD = "pad"
 # daytime build through and catches one missed night.
 MAX_AGE_HOURS = 36
 TRIES = 3
+READ_TIMEOUT_S = 30
+# About 850 MB takes one to three minutes. The whole build has 60 minutes.
+BUDGET_S = 600
 _POINT = re.compile(r"POINT \((-?[\d.]+) (-?[\d.]+)\)")
 
 
@@ -47,15 +50,41 @@ class Pool:
     def __init__(self, cache: Path, base: str = BASE):
         self.cache, self.base = cache, base
         self.files: dict[str, list[Path]] = {}  # dataset id -> its checked local files
+        self.spent = 0.0  # seconds spent waiting for the server so far
         self.load()
 
+    def _get(self, path: str) -> bytes:
+        """One file. A slow or hanging server uses up BUDGET_S and then counts as down, so the build
+        always has time left to read everything from the publishers."""
+        last: Exception | None = None
+        for attempt in range(1, TRIES + 1):
+            began, body = time.monotonic(), bytearray()
+            try:
+                req = urllib.request.Request(f"{self.base}/{path}", headers={"User-Agent": net.USER_AGENT})
+                with urllib.request.urlopen(req, timeout=READ_TIMEOUT_S) as r:
+                    while chunk := r.read1(1 << 20) if hasattr(r, "read1") else r.read(1 << 20):
+                        body += chunk
+                        if self.spent + time.monotonic() - began > BUDGET_S:
+                            raise PoolError(f"{path}: too slow, {BUDGET_S} seconds used up")
+                return bytes(body)
+            except net.RETRYABLE as exc:
+                last = exc
+                net.log("http_retry", url=path, attempt=attempt, error=str(exc)[:200])
+            finally:
+                self.spent += time.monotonic() - began
+            if self.spent > BUDGET_S:
+                break
+            time.sleep(attempt)
+        raise PoolError(f"{path}: {last}")
+
     def load(self) -> None:
-        self.refresh = net.get_json(f"{self.base}/refresh.json")
-        age = (datetime.now(UTC) - datetime.fromisoformat(self.refresh["finished"])).total_seconds() / 3600
-        if age > MAX_AGE_HOURS:
-            raise PoolError(f"the last refresh finished {age:.0f} hours ago")
-        self.sets = {s["id"]: s for s in net.get_json(f"{self.base}/slam/built.json")["sets"]}
-        self.c311 = net.get_json(f"{self.base}/311/files.json")
+        self.refresh = json.loads(self._get("refresh.json"))
+        started, finished = (datetime.fromisoformat(self.refresh[k]) for k in ("started", "finished"))
+        age = (datetime.now(UTC) - finished).total_seconds() / 3600
+        if age > MAX_AGE_HOURS or started > finished:
+            raise PoolError(f"the last refresh finished {age:.0f} hours ago (started {started})")
+        self.sets = {s["id"]: s for s in json.loads(self._get("slam/built.json"))["sets"]}
+        self.c311 = json.loads(self._get("311/files.json"))
 
     def not_refreshed(self, dataset_id: str) -> str | None:
         """Why this dataset's copy may be old, in the server's own words."""
@@ -66,50 +95,46 @@ class Pool:
         return next((p for p in self.refresh.get("problems", []) if p.startswith(marks)), None)
 
     def _listed(self, dataset_id: str, since: int) -> list[dict]:
-        if dataset_id == ID_311:
-            files = [{**f, "path": f"311/{f['path']}"} for y in self.c311["years"] if y["year"] >= since
-                     for f in y["files"]]
-        else:
+        """The dataset's files, once the list says they are fresh and all there."""
+        if dataset_id != ID_311 and dataset_id not in self.sets:
+            raise PoolError(f"{dataset_id} is not on the list")
+        if why := self.not_refreshed(dataset_id):
+            raise PoolError(f"not refreshed: {why}")
+        if dataset_id != ID_311:
             files = [{**f, "path": f"slam/{f['path']}", "rows": self.sets[dataset_id]["rows"]}
                      for f in self.sets[dataset_id]["files"] if f["format"] in ("Parquet", "GeoJSON")]
-        if not files:
-            raise PoolError(f"no files listed for {dataset_id}")
-        return files
+            if len(files) != 1:
+                raise PoolError(f"{len(files)} data files listed for {dataset_id}")
+            return files
+        years = {y["year"]: y for y in self.c311["years"] if y["year"] >= since}
+        # Every year from `since` to the City's last update. In the first days of January the City may
+        # not have posted the new year yet.
+        newest = max(datetime.fromisoformat(y["source_last_updated"]) for y in self.c311["years"])
+        if missing := set(range(since, (newest - timedelta(days=3)).year + 1)) - years.keys():
+            raise PoolError(f"311 has no files for {sorted(missing)}")
+        for y in years.values():
+            if (n := sum(f["rows"] for f in y["files"])) != y["total"] or not n:
+                raise PoolError(f"311 for {y['year']} lists {n} of its {y['total']} rows")
+        return [{**f, "path": f"311/{f['path']}"} for y in years.values() for f in y["files"]]
 
     def _download(self, f: dict) -> Path:
         dest = self.cache / (f["sha256"] + Path(f["path"]).suffix)
         if dest.exists() and hashlib.sha256(dest.read_bytes()).hexdigest() == f["sha256"]:
             return dest
+        body = self._get(f["path"])
+        if len(body) != f["bytes"] or hashlib.sha256(body).hexdigest() != f["sha256"]:
+            raise PoolError(f"{f['path']}: {len(body)} bytes do not match the list")
         self.cache.mkdir(parents=True, exist_ok=True)
-        last = None
-        for attempt in range(1, TRIES + 1):
-            try:
-                req = urllib.request.Request(f"{self.base}/{f['path']}", headers={"User-Agent": net.USER_AGENT})
-                with urllib.request.urlopen(req, timeout=120) as r:
-                    body = r.read()
-                if len(body) != f["bytes"] or hashlib.sha256(body).hexdigest() != f["sha256"]:
-                    raise PoolError(f"{f['path']}: {len(body)} bytes do not match the list")
-                tmp = dest.with_suffix(".part")
-                tmp.write_bytes(body)
-                tmp.replace(dest)
-                return dest
-            except PoolError:
-                raise
-            except net.RETRYABLE as exc:
-                last = exc
-                net.log("http_retry", url=f["path"], attempt=attempt, error=str(exc)[:200])
-                time.sleep(2 * attempt)
-        raise PoolError(f"{f['path']}: {last}")
+        tmp = dest.with_suffix(".part")
+        tmp.write_bytes(body)
+        tmp.replace(dest)
+        return dest
 
     def open(self, dataset_id: str, since: int = 0) -> dict:
         """Download and check a dataset. Returns what a portal's /api/views/<id>.json would say about
         it (name, when its publisher last updated it, columns), as of our copy."""
-        if dataset_id != ID_311 and dataset_id not in self.sets:
-            raise PoolError(f"{dataset_id} is not on the list")
-        if why := self.not_refreshed(dataset_id):
-            raise PoolError(f"not refreshed: {why}")
+        listed = self._listed(dataset_id, since)
         try:
-            listed = self._listed(dataset_id, since)
             paths = [self._download(f) for f in listed]
         except PoolError as exc:  # the nightly refresh may have replaced the files after we read the list
             net.log("pool_list_again", dataset=dataset_id, error=str(exc))
@@ -134,7 +159,7 @@ class Pool:
                 "DESCRIBE SELECT * FROM read_parquet(?)", [str(paths[0])]).fetchall()]
         self.files[dataset_id] = paths
         net.log("pool_opened", dataset=dataset_id, files=len(paths), bytes=sum(f["bytes"] for f in listed),
-                copied=meta["copied"])
+                copied=meta["copied"], server_s=round(self.spent, 1))
         return meta
 
     def geojson(self, dataset_id: str) -> dict:
@@ -169,4 +194,6 @@ class Pool:
                     if g := _POINT.fullmatch(row.get(c, "")):
                         row[c] = {"type": "Point", "coordinates": [float(g[1]), float(g[2])]}
                 out.append(row)
+        if not out:  # none of SLAM's questions has an empty answer
+            raise PoolError(f"no rows of {dataset_id} match")
         return out

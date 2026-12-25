@@ -14,6 +14,25 @@ To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](
 - **If you used the old numbers:** No count changed because of this.
 - **More detail:** [Issue 160](https://github.com/BetaNYC/SLAM/issues/160)
 
+## 2026-12-25: A shorter menu
+
+- **Tags:** Site
+- **What changed:** The menu on the front page now has four things: Map, List, About and Glossary. This page, What's changed, is linked from About. The Rules page is now a section of the Glossary, with the same text: what the liquor and cannabis laws say, and how SLAM measures. Old links to the Rules page open that section. The Glossary also starts with a list of its sections, and each section has a link back to the top.
+- **More detail:** [Issue 158](https://github.com/BetaNYC/SLAM/issues/158)
+
+## 2026-12-25: Near me: what is around you
+
+- **Tags:** Site
+- **What changed:** The front page and every district map have a "Near me" button. On the front page it shows the community district you are in. On a district map it counts what is within 1,000 feet of you in that district: liquor licenses and applications, cannabis, outdoor dining and 311 complaints, with the closest of each. SLAM asks for your location only when you press the button, once each time. It never saves your location, sends it, or puts it in the link. If you say no, you can still type an address.
+- **More detail:** [Issue 156](https://github.com/BetaNYC/SLAM/issues/156)
+
+## 2026-12-25: The front page is a map of the whole city
+
+- **Tags:** Site
+- **What changed:** SLAM now opens on a map of New York City in place of a page of boxes. Each community district shows its number, and darker means more. A menu picks what to count: pending liquor applications, active liquor licenses, cannabis, outdoor dining or street events. Tap a district, pick it from a list, or find an address or neighborhood, and SLAM shows its counts with links to its own map and list. The List tab has the same numbers as a table you can sort. Parks and airports are gray. Neighborhood names come from the Department of City Planning.
+- **If you used the old numbers:** No count changed. An address near a district line is in both districts, so do not add districts together to get a borough or city total. Links to a district or an address work as before.
+- **More detail:** [Issue 152](https://github.com/BetaNYC/SLAM/issues/152)
+
 ## 2026-12-24: SLAM covers the whole city
 
 - **Tags:** Data, Site, Correction
