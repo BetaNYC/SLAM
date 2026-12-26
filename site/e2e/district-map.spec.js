@@ -492,7 +492,8 @@ for (const how of ['with no page of its own', 'with its own page', 'found on ano
 for (const from of ['map/', ''])
 	test(`a typed address on its way from ${from ? 'another map' : 'a list'} is never stored, and is forgotten when that map does not open`, async ({ browser }) => {
 		const there = '/bk-jia355/'; // Prospect Park
-		const { page, context } = await open(browser, '/');
+		const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+		const page = await context.newPage();
 		await page.addInitScript(() => {
 			const put = Storage.prototype.setItem;
 			Storage.prototype.setItem = function (k, v) {
@@ -506,10 +507,8 @@ for (const from of ['map/', ''])
 		await finds(page, { label: 'THE TYPED LAWN, Brooklyn, NY', lon: -73.9691, lat: 40.6613 });
 		const down = (/** @type {URL} */ url) => url.pathname.startsWith(there);
 		await page.route(down, (r) => r.fulfill({ status: 503, body: 'try later' }));
-		const failed = page.waitForResponse((r) => r.status() === 503);
 		await type(page);
-		await failed;
-		await page.waitForLoadState('networkidle');
+		await expect(page.locator('body')).toHaveText('try later'); // the server's own words: that map did not open
 		expect(await kept()).not.toMatch(/typed|slam/i);
 		await page.unroute(down);
 		await page.goto('/about/');
