@@ -106,6 +106,7 @@
 			status = 'The map has not loaded. The List tab has the same places as text.';
 		};
 		const slow = setTimeout(() => !ready && failing('slow'), 20_000);
+		d.first.catch(failing); // said at once, not after the map library is here
 		draw(link, () => gone).catch(failing);
 		return () => {
 			gone = true;
