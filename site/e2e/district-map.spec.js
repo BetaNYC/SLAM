@@ -503,7 +503,7 @@ for (const from of ['map/', ''])
 		});
 		const kept = () => page.evaluate(() => JSON.stringify([window.name, { ...sessionStorage }, { ...localStorage }, history.state]));
 		await page.goto(`/bk-cd1/${from}`);
-		if (from) await waitForMap(page);
+		await (from ? waitForMap(page) : page.waitForLoadState('networkidle')); // the search box works only then
 		await finds(page, { label: 'THE TYPED LAWN, Brooklyn, NY', lon: -73.9691, lat: 40.6613 });
 		const down = (/** @type {URL} */ url) => url.pathname.startsWith(there);
 		await page.route(down, (r) => r.fulfill({ status: 503, body: 'try later' }));
