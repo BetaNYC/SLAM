@@ -81,6 +81,8 @@
 	.fullmap .tools button { grid-column: 2; }
 	.fullmap .tools .find { grid-area: 1 / 1; }
 	.fullmap .tools .aim { grid-area: 2 / 1; }
+	/* Beside the open options the strip is taller, and the source line higher: it goes to the right of the buttons. */
+	.fullmap .under:has(> aside) .maplibregl-ctrl-bottom-left { left: 108px; }
 }
 /* Phones: the options come up from the bottom, half the screen at most. */
 @media (max-width: 767px) {

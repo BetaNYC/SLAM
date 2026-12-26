@@ -489,6 +489,37 @@ for (const how of ['with no page of its own', 'with its own page', 'found on ano
 		await context.close();
 	});
 
+for (const from of ['map/', ''])
+	test(`a typed address on its way from ${from ? 'another map' : 'a list'} is never stored, and is forgotten when that map does not open`, async ({ browser }) => {
+		const there = '/bk-jia355/'; // Prospect Park
+		const { page, context } = await open(browser, '/');
+		await page.addInitScript(() => {
+			const put = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (k, v) {
+				if (/typed/i.test(v)) window.name += `${k} `; // it stays through every page of the tab
+				put.call(this, k, v);
+			};
+		});
+		const kept = () => page.evaluate(() => JSON.stringify([window.name, { ...sessionStorage }, { ...localStorage }, history.state]));
+		await page.goto(`/bk-cd1/${from}`);
+		if (from) await waitForMap(page);
+		await finds(page, { label: 'THE TYPED LAWN, Brooklyn, NY', lon: -73.9691, lat: 40.6613 });
+		const down = (/** @type {URL} */ url) => url.pathname.startsWith(there);
+		await page.route(down, (r) => r.fulfill({ status: 503, body: 'try later' }));
+		const failed = page.waitForResponse((r) => r.status() === 503);
+		await type(page);
+		await failed;
+		await page.waitForLoadState('networkidle');
+		expect(await kept()).not.toMatch(/typed|slam/i);
+		await page.unroute(down);
+		await page.goto('/about/');
+		await page.goto(`${there}map/`);
+		await waitForMap(page);
+		await expect(page.locator('.card')).toHaveCount(0);
+		expect(await kept()).not.toMatch(/typed|slam.found/i);
+		await context.close();
+	});
+
 test('a typed address with nothing on file, from another page: the map opens on it, and the link does not say so', async ({ browser }) => {
 	const [lon, lat] = [-73.9691, 40.6613]; // in Prospect Park
 	const { page, context } = await open(browser, '/');
@@ -566,6 +597,16 @@ test('both maps: on a phone on its side, no button is over the source line or un
 		const buttons = await page.locator('.tools button').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
 		expect(buttons.length).toBeGreaterThan(3);
 		expect(Math.max(...buttons)).toBeLessThanOrEqual(line.y);
+		// Also with the options open, from before the phone was turned.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.getByRole('button', { name: 'Map options' }).first().click();
+		await page.setViewportSize({ width: 844, height: 390 });
+		await expect(page.locator('aside')).toBeVisible();
+		await expect.poll(() => page.evaluate(() => {
+			const at = /** @type {Element} */ (document.querySelector('.maplibregl-ctrl-attrib')).getBoundingClientRect();
+			const over = [...document.querySelectorAll('.tools button, aside, .strip')].map((e) => e.getBoundingClientRect()).filter((r) => r.left < at.right && r.right > at.left && r.top < at.bottom - 0.5 && r.bottom > at.top);
+			return [at.width > 100, over.length];
+		})).toEqual([true, 0]);
 		await context.close();
 	}
 });

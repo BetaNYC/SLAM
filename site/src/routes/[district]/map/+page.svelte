@@ -6,7 +6,7 @@
 	// layers (#lib/districtView.js, #lib/layers), the link (#lib/mapState.js, #lib/cards.js) and the panels.
 	import { onMount, tick, untrack } from 'svelte';
 	import { asset, resolve } from '$app/paths';
-	import { replaceState } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import TopBar from '#lib/TopBar.svelte';
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import MapHead from '#lib/MapHead.svelte';
@@ -356,8 +356,7 @@
 	 * @param {string} slug @param {{label: string, lon: number, lat: number, href?: string}} [at] */
 	function found(slug, at) {
 		if (slug !== data.slug) {
-			if (at) handOver(slug, at);
-			return go(slug);
+			return at ? handOver(slug, at, () => goto(mapOf(slug))) : go(slug);
 		}
 		if (!at) return;
 		typed.add(at.lon, at.lat);
@@ -369,12 +368,13 @@
 		select({ kind: 'address', typed: true, aid, props: aid && !m ? undefined : { label: at.label, m: +m || null }, at: here });
 	}
 
-	/** Another district's map, with the same layers and dates. A full page load: the map starts over.
-	 * @param {string | null} slug */
+	/** Another district's map, with the same layers and dates. @param {string} slug */
+	const mapOf = (slug) => `${resolve('/[district]/map', { district: slug }).replace(/\/$/, '')}/${otherLink(d, gate.open)}`;
+	/** Go there. A full page load: the map starts over. @param {string | null} slug */
 	function go(slug) {
 		if (!slug) return location.assign(resolve('/', {}));
 		if (slug === data.slug) return;
-		location.assign(`${resolve('/[district]/map', { district: slug }).replace(/\/$/, '')}/${otherLink(d, gate.open)}`);
+		location.assign(mapOf(slug));
 	}
 
 	/** The link to a typed address: only when someone asks for it. */

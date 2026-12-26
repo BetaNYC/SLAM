@@ -32,7 +32,7 @@
 	/** What the search found: a district opens as the menu would, an address its own page, and an address with
 	 * nothing on file its spot on the map. @param {string} s @param {import('#lib/districtLink.js').Found} [at] */
 	const found = (s, at) =>
-		!at ? pick(s) : at.href ? goto(at.href) : (handOver(s, at), goto(resolve('/[district]/map', { district: s })));
+		!at ? pick(s) : at.href ? goto(at.href) : handOver(s, at, () => goto(resolve('/[district]/map', { district: s })));
 	// The front page's map (#152) and the district maps (#141) fill the whole window, with their own panel.
 	const bare = $derived(page.route.id === '/' || page.route.id === '/[district]/map');
 
@@ -53,7 +53,8 @@
 {#if mixed}
 	<main></main>
 {:else if bare}
-	{@render children()}
+	<!-- Each district's map starts over: it is made for one district. -->
+	{#key page.url.pathname}{@render children()}{/key}
 {:else}
 <a class="skip" href="#main">Skip to content</a>
 <TopBar districts={m.districts} {slug} {current} {noClient} onpick={pick}

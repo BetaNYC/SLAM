@@ -23,26 +23,25 @@ export const typed = privateSpots();
 /** The map's place for a link. Right on a typed address it is only told to about 50 meters. @param {number} v */
 const rough = (v) => Math.round(v * 1000) / 1000;
 
-const HANDED = 'slam.found';
 /** @typedef {{label: string, lon: number, lat: number, href?: string}} Found */
-/** Give an address found here to another district's map, which is another page. In this tab only, until that page has
- * read it, and not in its link. @param {string} slug @param {Found} at */
-export function handOver(slug, at) {
+/** An address on its way to another district's map: in this page's memory only, never stored, and for that one move.
+ * @type {{slug: string, at: Found} | null} */
+let handed = null;
+/** Open another district's map on an address found here. If that map does not open, the address is forgotten.
+ * @param {string} slug @param {Found} at @param {() => Promise<void>} move SvelteKit's goto(), which keeps the memory */
+export async function handOver(slug, at, move) {
+	const mine = (handed = { slug, at });
 	try {
-		sessionStorage.setItem(HANDED, JSON.stringify({ slug, at }));
-	} catch {
-		// Blocked storage: the map opens on its whole district.
+		await move();
+	} finally {
+		if (handed === mine) handed = null;
 	}
 }
 /** The address given to this district's map, once. @param {string} slug @returns {Found | null} */
 export function takeOver(slug) {
-	try {
-		const got = JSON.parse(sessionStorage.getItem(HANDED) ?? 'null');
-		sessionStorage.removeItem(HANDED);
-		return got?.slug === slug ? got.at : null;
-	} catch {
-		return null;
-	}
+	const got = handed;
+	handed = null;
+	return got?.slug === slug ? got.at : null;
 }
 
 /** What goes after this map's address: the view, layers, dates and open card. Near someone who tapped Near me, a link
