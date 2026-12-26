@@ -1,9 +1,9 @@
 # Put a saved version of the whole site back, data included, in about two minutes.
 # Actions tab > "Put back a saved version" > Run workflow > type the version (release-1.0).
 #
-# It first turns OFF the build workflow, so the next push or scheduled run cannot replace the old site.
-# While it is off, the data does not refresh. To go back to normal updates (after fixing or
-# reverting the code): Actions tab > the build workflow > Enable workflow, then Run workflow.
+# It first turns OFF the only workflow that publishes a build (v2-deploy.yml), so the next push or the nightly data
+# cannot replace the old site. While it is off, the data on the site does not refresh. To go back to normal updates (after
+# fixing or reverting the code): Actions tab > "SLAM v2 build and deploy" > Enable workflow, then Run workflow.
 #
 # To save the version that is live now, before a big change (the file lives a day or more):
 #   gh run download <run id of the last good deploy> -n github-pages
@@ -25,21 +25,33 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: slam-v2-deploy
-  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  VERSION: ${{ inputs.version }}
 
 jobs:
+  # At once, not in line behind a build: GitHub keeps only one run waiting, so a push made while this one waited
+  # would have taken its place. A build that is already running sees that it is off and does not publish.
+  turn-off:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Is there such a version?
+        run: gh release view "$VERSION" --json assets --jq '.assets[].name' | grep -qx site.tar.gz
+      - name: Turn off the build workflow
+        run: gh workflow disable v2-deploy.yml || test "$(gh api "repos/$GH_REPO/actions/workflows/v2-deploy.yml" --jq .state)" = disabled_manually
+
   put-back:
+    needs: turn-off
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: slam-v2-deploy
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      VERSION: ${{ inputs.version }}
     steps:
       - name: Get the saved site
         run: |
@@ -47,8 +59,6 @@ jobs:
           mkdir saved
           tar xzf site.tar.gz -C saved
           test -f saved/index.html
-      - name: Turn off the build workflow
-        run: gh workflow disable v2-deploy.yml
       - uses: actions/upload-pages-artifact@v3
         with:
           path: saved

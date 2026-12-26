@@ -78,7 +78,7 @@ cd build && python3 -m http.server 4173 --bind 127.0.0.1
 
 `site/static/data/`, `site/build/` and `pipeline/.cache/` are not committed.
 
-**What a browser loads.** The pipeline writes full files to `site/static/data/`. The site build makes small ones from them ([#170](https://github.com/BetaNYC/SLAM/issues/170)): for each district, the map's dots (`dots.json`, `past.json`, `c311.json`) and one file for each tab of its list (`list-*.json`), and `shapes.json` for the whole city. The code is in `site/src/lib/districtFiles.js` and `dotFile.js`, and `site/tests/dotFile.test.js` checks that nothing is lost or counted another way. The full files that no page asks for are then left out of the published site (`site/scripts/unpublish.js`); each deploy run keeps them, as `slam-data`, for the pull request checks.
+**What a browser loads.** The pipeline writes full files to `site/static/data/`. The site build makes small ones from them ([#170](https://github.com/BetaNYC/SLAM/issues/170)): for each district, the map's dots (`dots.json`, `past.json`, `c311.json`) and one file for each tab of its list (`list-*.json`), and `shapes.json` for the whole city. The code is in `site/src/lib/districtFiles.js` and `dotFile.js`, and `site/tests/dotFile.test.js` checks that nothing is lost or counted another way. The full files that no page asks for are then left out of the published site (`site/scripts/unpublish.js`); they stay in the kept data ("Publishing the site", below).
 
 ## Visit counting (GoatCounter)
 
@@ -92,16 +92,29 @@ SLAM counts visits with [GoatCounter](https://www.goatcounter.com/), an open-sou
 
 Tests: `npm test` (`site/tests/visitCount.test.js`: the counter's own tests, SLAM's address rules, and what a page load sends) and `npm run test:a11y` (`site/e2e/visit-count.spec.js`: on the test server nothing goes to GoatCounter).
 
-## Updating the data
+## Publishing the site, and updating the data
 
-The workflow (`.github/workflows/v2-deploy.yml`) rebuilds and publishes the site on every push to `v2`, by hand from the Actions tab, and nightly at 10:17 UTC (about 5 to 6 am in New York). `v2` is the default branch, so the nightly run is on: it has run every morning since 2026-11-06 (#90). It needs no secrets; every source is open and keyless. It starts about six hours after data.beta.nyc begins its own nightly refresh. GitHub Pages takes the site straight from the run, so no copy of each night is kept in the repository (#89); the `gh-pages` branch holds the copies from before that.
+Data and site are apart ([#170](https://github.com/BetaNYC/SLAM/issues/170)). Changing words on a page does not rebuild the data or ask the City's servers for anything.
 
-**To put an earlier site back:** each run's site is kept for a week.
+| Workflow | When | What it does |
+|---|---|---|
+| `v2-data.yml`, "SLAM v2 data" | Nightly at 10:17 UTC (about 5 to 6 am in New York, about six hours after data.beta.nyc begins its own refresh), by hand, and when `pipeline/` changes on `v2` | Builds the data, builds and tests the site's code on it, keeps it, then starts the next one |
+| `v2-deploy.yml`, "SLAM v2 build and deploy" | Every push to `v2` that changes more than notes, when new data is ready, and by hand | Builds the site from the last good data, runs every test, publishes. **The only workflow that publishes a build** |
+| `v2-site-a11y.yml` | Every pull request | The same build and tests, on the last good data. Does not publish |
+| `put-back.yml`, "Put back a saved version" | By hand | Puts a saved version of the whole site back |
+
+They need no secrets; every source is open and keyless. `v2` is the default branch, so the nightly run is on (#90).
+
+**Where the data is kept:** as files on the [`data` release](https://github.com/BetaNYC/SLAM/releases/tag/data), which does not expire. The last five are there. Each name says when it was made and by which version of `pipeline/` (`scripts/data_store.py`). When a push changes `pipeline/`, the site waits for the data that code makes. If a data build fails, nothing is kept and the site stays as it is. If the newest data turns out to be bad, run "SLAM v2 build and deploy" by hand and type the name of an older file: it is used even if older pipeline code made it. The next push or nightly run goes back to the newest.
+
+**To put an earlier site back,** the quick way: Actions tab, "Put back a saved version", Run workflow, and type the version, such as `release-1.0`. It turns `v2-deploy.yml` off, so no push and no nightly data can replace the old site. The nightly data is still made and kept. To go back to normal: fix or undo the code with a pull request, then Enable "SLAM v2 build and deploy" and run it.
+
+To put back only the last few days: each run's site is kept for a week.
 
 1. In the Actions tab, open the last good run of "SLAM v2 build and deploy" and re-run its `publish` job alone, or run `gh run rerun --job <publish job id> -R BetaNYC/SLAM`. The old site is back in a minute or two.
 2. Then undo the change that broke it with a pull request to `v2`, but keep its What's changed entry (a check only lets entries be added). Without that, the next push or the nightly run publishes the broken version again.
 
-Every pull request to `v2` runs the site tests and the accessibility checks (`.github/workflows/v2-site-a11y.yml`) on the data last published. The checks are axe-core against WCAG 2.0, 2.1 and 2.2 A and AA on every kind of page, at desktop size and at 360 x 800 and 390 x 844; keyboard use of the maps; and the maps at six screen sizes, from a small phone to a desktop. Any serious or critical axe violation fails the run, and the deploy workflow runs the same checks before it publishes.
+The checks (`.github/workflows/site-build.yml`, shared by the deploy and pull requests) are the unit tests, and axe-core against WCAG 2.0, 2.1 and 2.2 A and AA on every kind of page, at desktop size and at 360 x 800 and 390 x 844; keyboard use of the maps; and the maps at six screen sizes, from a small phone to a desktop. Any serious or critical axe violation fails the run, and nothing is published.
 
 ## Data sources
 
@@ -109,7 +122,7 @@ Every dataset is read through [data.beta.nyc](https://data.beta.nyc/group/slam),
 
 **If data.beta.nyc has a problem, the site still builds.** When the server is down, its last refresh is more than 36 hours old, or one file is missing, damaged or was not refreshed, the build reads that dataset from the publisher's own API, as it did before, and the run's page on GitHub shows a yellow warning that says which dataset and why. `uv run python build.py --direct` reads everything from the publishers.
 
-**To stop using data.beta.nyc,** change `uv run python build.py` to `uv run python build.py --direct` in `.github/workflows/v2-deploy.yml` and merge that to `v2`. The next build reads every dataset from its publisher and gives the same counts. Fix the sentence about data.beta.nyc on About (`site/src/routes/about/+page.svelte`) in the same change. Don't revert the merge of [#161](https://github.com/BetaNYC/SLAM/pull/161): that would delete its What's changed entry, and the check on pull requests only lets entries be added.
+**To stop using data.beta.nyc,** change `uv run python build.py` to `uv run python build.py --direct` in `.github/workflows/v2-data.yml` and merge that to `v2`. The next build reads every dataset from its publisher and gives the same counts. Fix the sentence about data.beta.nyc on About (`site/src/routes/about/+page.svelte`) in the same change. Don't revert the merge of [#161](https://github.com/BetaNYC/SLAM/pull/161): that would delete its What's changed entry, and the check on pull requests only lets entries be added.
 
 Two things still come from their publishers every night: SLA's LAMP web map (to check that the per-license links work) and GeoSearch, for the few addresses the City's address file cannot match.
 

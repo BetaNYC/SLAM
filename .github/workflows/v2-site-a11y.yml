@@ -1,25 +1,26 @@
-# SLAM v2: site tests and accessibility checks on every pull request to v2 (#53).
-# The site is built from the data last published (#89), so a pull request does not run the
-# pipeline's live download. The deploy workflow runs the same checks on fresh data before publishing.
+# SLAM v2: every check on every pull request (#53), a stack's lower ones too. The site is built from the last good
+# data (#170), so a pull request does not run the pipeline's live download. The deploy runs the same checks
+# (site-build.yml) before it publishes.
 name: SLAM v2 site and accessibility checks
 
 on:
   pull_request:
-    branches: [v2]
   workflow_dispatch:
 
 permissions:
   contents: read
-  actions: read # to download the last published site
+  actions: read # to download the last deploy's data while the data release is empty
 
 concurrency:
   group: slam-v2-a11y-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  site-a11y:
+  whats-changed:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    outputs:
+      file: ${{ steps.data.outputs.file }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,49 +33,25 @@ jobs:
           python3 scripts/whats_changed.py check WHATS-CHANGED.md --base-ref "origin/${{ github.base_ref || 'v2' }}"
           python3 scripts/whats_changed.py render WHATS-CHANGED.md --format fragment --no-h1 --repo-url https://github.com/BetaNYC/SLAM --out site/src/lib/whats-changed.html --check
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: site/package-lock.json
-
-      # From the last good deploy run. The gh-pages branch, where the site was published until #89,
-      # is the fallback when no run from the past week has one; its data stops at that day.
-      - name: Data from the last published site
+      - name: The last good data
+        id: data
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p site/static
-          run=$(gh run list --workflow v2-deploy.yml --branch v2 --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          if gh run download "$run" --name slam-data --dir "$RUNNER_TEMP/last"; then
-            tar -xzf "$RUNNER_TEMP/last/data.tar.gz" -C site/static
-          # A run from before #170 has no slam-data: its site still holds all of the data.
-          elif gh run download "$run" --name github-pages --dir "$RUNNER_TEMP/last"; then
-            tar -xf "$RUNNER_TEMP/last/artifact.tar" -C site/static ./data
-          else
-            echo "::warning::No published site from the past week to download; using the gh-pages branch"
-            git fetch --no-tags --depth 1 origin gh-pages
-            git archive origin/gh-pages data | tar -x -C site/static
-          fi
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/data_store.py pick | tee -a "$GITHUB_OUTPUT"
 
-      - name: Site tests and build
-        working-directory: site
-        run: |
-          npm ci
-          npm test
-          npm run check
-          npm run build
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Pipeline tests
+        working-directory: pipeline
+        run: uv run pytest -q
 
-      - name: Accessibility tests (axe, keyboard, phone sizes)
-        working-directory: site
-        run: |
-          npx playwright install --with-deps chromium
-          npm run test:a11y
-
-      - name: Keep the Playwright report when a check fails
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-results
-          path: site/test-results/
-          retention-days: 7
+  site:
+    needs: whats-changed
+    uses: ./.github/workflows/site-build.yml
+    with:
+      data: ${{ needs.whats-changed.outputs.file }}

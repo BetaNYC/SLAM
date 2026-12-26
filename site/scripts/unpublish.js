@@ -1,6 +1,6 @@
 // Takes the pipeline's working files out of the built site (#170). The pages load small files made from
 // them (src/routes/[district]/[file].json, src/routes/shapes.json), so nobody would ever ask for these. The build itself
-// reads them from static/data, and the deploy keeps them with that run (v2-deploy.yml).
+// reads them from static/data, and they stay in the kept data (scripts/data_store.py).
 import { readFileSync, rmSync } from 'node:fs';
 
 const DATA = 'build/data';
