@@ -19,7 +19,7 @@ export default defineConfig({
 	timeout: 60_000, // the maps are drawn without a graphics card here, which is slow
 	use: { baseURL: `http://127.0.0.1:${PORT}`, browserName },
 	// A desktop and the two phone sizes from #53 (360 x 800 and 390 x 844), all in Chromium.
-	// The phones leave out the files that set their own sizes, so tests can be shared out evenly (site-build.yml).
+	// The phones leave out the files that set their own sizes, so tests can be shared out evenly (scripts/test-part.sh).
 	projects: [
 		{ name: 'desktop', use: { ...devices['Desktop Chrome'] } },
 		{ name: 'phone-360', testIgnore: OWN_SIZES, use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true } },

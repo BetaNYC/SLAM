@@ -83,7 +83,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The map tests are the slow ones and stand next to each other, so many small parts finish sooner.
         part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
@@ -116,7 +115,7 @@ jobs:
         working-directory: site
         run: |
           npx playwright install chromium
-          npm run test:a11y -- --shard ${{ matrix.part }}/${{ strategy.job-total }}
+          scripts/test-part.sh ${{ matrix.part }} ${{ strategy.job-total }}
       - name: Keep the Playwright report when a check fails
         if: failure()
         uses: actions/upload-artifact@v4
