@@ -1,73 +1,24 @@
-/**
- * "Report a data problem" on a district's map (#134, #141): a problem report to BetaNYC's data-issue
- * intake, beta.nyc Code Snippet #21 (BetaNYC/betanyc-ai-workspace#1594), which files it as an
- * issue in the private BetaNYC/data-inbox repo. Field names, limits and rules are copied from
- * that snippet's betanyc_data_issue_validate() (contract v1, schema betanyc-data-issue/1,
- * kind problem-report); change one only with the snippet. The route is its register_rest_route
- * call, POST /wp-json/betanyc-data/v1/report, on www.beta.nyc.
- */
+// "Report a data problem" on a district's map (#134, #141): what SLAM's own reports say, and the form's words. The
+// checks, the limits and the sending are the shared core's (core/report.js). The report goes to BetaNYC's data-issue
+// intake on www.beta.nyc, which files it in a private list.
+import { LIMITS, reportBody, sendReport } from './core/report.js';
 
-export const ENDPOINT = 'https://www.beta.nyc/wp-json/betanyc-data/v1/report';
-export const LIMITS = { description: 2000, name: 100, email: 200, page_url: 500 };
+export { LIMITS };
 
 /**
- * page_url must be under https://slam.beta.nyc (the snippet's page list), so the public address
- * is sent, not the one the page happens to be served from (a preview or localhost would fail).
+ * The page's public address, not the one it happens to be served from: the intake takes only
+ * https://slam.beta.nyc, so a preview or localhost would fail.
  * @param {string} slug
  */
 export const pageUrl = (slug) => `https://slam.beta.nyc/${slug}/map/`;
 
-/**
- * The request body. Name and email are optional and sent only when given; `website` is the
- * honeypot (a person leaves it empty; the snippet quietly drops a report that fills it).
+/** Name and email are optional and sent only when given; `website` is the hidden field a person leaves empty.
  * credit_ok is false: the form does not ask for permission to credit anyone.
- * @param {{slug: string, description: string, name?: string, email?: string, website?: string}} f
- */
-export function feedbackBody({ slug, description, name = '', email = '', website = '' }) {
-	const text = description.trim();
-	if (!text) throw new Error('Feedback is required.');
-	if (text.length > LIMITS.description) throw new Error(`Feedback can be at most ${LIMITS.description} characters.`);
-	/** @type {{name?: string, email?: string}} */
-	const contact = {};
-	if (name.trim()) contact.name = name.trim().slice(0, LIMITS.name);
-	if (email.trim()) contact.email = email.trim().slice(0, LIMITS.email);
-	return {
-		schema: 'betanyc-data-issue/1',
-		tool: 'slam',
-		kind: 'problem-report',
-		page_url: pageUrl(slug),
-		website,
-		credit_ok: false,
-		...(Object.keys(contact).length ? { contact } : {}),
-		record: 'district-map',
-		description: text
-	};
-}
+ * @param {{slug: string, description: string, name?: string, email?: string, website?: string}} f */
+export const feedbackBody = ({ slug, ...f }) => reportBody({ ...f, tool: 'slam', pageUrl: pageUrl(slug), record: 'district-map', creditOk: false });
 
-/**
- * POST the report. Returns 'sent' (201, which is also what the snippet answers for the honeypot
- * and for spam), 'busy' (429), or 'failed' (anything else, or no connection).
- * @param {ReturnType<typeof feedbackBody>} body
- * @param {typeof fetch} [f]
- * @returns {Promise<'sent' | 'busy' | 'failed'>}
- */
-export async function sendFeedback(body, f = globalThis.fetch) {
-	try {
-		const res = await f(ENDPOINT, {
-			method: 'POST',
-			mode: 'cors',
-			credentials: 'omit',
-			cache: 'no-store',
-			referrerPolicy: 'no-referrer',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(body)
-		});
-		if (res.status === 201) return 'sent';
-		return res.status === 429 ? 'busy' : 'failed';
-	} catch {
-		return 'failed';
-	}
-}
+/** @param {ReturnType<typeof feedbackBody>} body @param {typeof fetch} [f] @returns {Promise<'sent' | 'busy' | 'failed'>} */
+export const sendFeedback = async (body, f) => (await sendReport(body, { fetch: f })).kind;
 
 // A busy endpoint (429) shows the same error message, which already says to try again in a minute.
 // `sent` is QA's wording (2026-11-24): the endpoint answers 201 even when it quietly drops a report

@@ -7,23 +7,23 @@
 	// Nothing typed or picked is stored: no localStorage, no cookies, fetches use no-store.
 	import { onDestroy } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { asset, resolve } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
 	import { findAreas } from '#lib/cityMap.js';
 	import {
 		DEBOUNCE_MS,
 		FETCH_OPTS,
 		autocompleteUrl,
-		cachedLoader,
 		countMessage,
 		districtFor,
-		makeSequencer,
 		nextActive,
 		locate,
 		searchUrl,
 		shouldQuery,
 		toSuggestions
 	} from './addressSearch.js';
+	import { latest } from './core/load.js';
+	import { load, sayWhy } from './siteData.js'; // the lookup files, only as a pick needs them (#85), kept for the visit
 
 	/**
 	 * The front page (#152) gives `areas`, so a district or neighborhood can be found by name too, and
@@ -62,19 +62,15 @@
 		picks.next();
 	});
 
-	const seq = makeSequencer();
+	const seq = latest();
 	/** Only the newest choice may answer: a slow file must not bring an older one back. Typing on, or closing the box,
 	 * drops a choice that is still on its way. */
-	const picks = makeSequencer();
+	const picks = latest();
 	onDestroy(picks.next);
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let timer;
 	/** @type {AbortController | undefined} */
 	let inflight;
-	// The site's own static lookup files, fetched only as a pick needs them (#85) and kept for the visit.
-	const load = cachedLoader((path) =>
-		fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-	);
 
 	function close() {
 		open = false;
@@ -101,13 +97,13 @@
 		try {
 			const res = await fetch(autocompleteUrl(q), { ...FETCH_OPTS, signal: inflight.signal });
 			const list = [...near, ...toSuggestions(await res.json())];
-			if (!seq.isCurrent(id)) return; // a newer keystroke won
+			if (!seq.isLatest(id)) return; // a newer keystroke won
 			options = list;
 			if (!near.length) active = -1; // names stay first in the list, so a highlighted one stays put
 			open = list.length > 0;
 			live = countMessage(list.length);
 		} catch (err) {
-			if (/** @type {Error} */ (err).name === 'AbortError' || !seq.isCurrent(id)) return;
+			if (/** @type {Error} */ (err).name === 'AbortError' || !seq.isLatest(id)) return;
 			if (!near.length) {
 				options = [];
 				close();
@@ -140,11 +136,11 @@
 			where = await locate(s, load);
 			// Only "nothing on file" needs to know the district, and loads only its outline (#104).
 			if (onarea || where.kind === 'none') slug = await districtFor(s.lon, s.lat, load);
-		} catch {
-			if (picks.isCurrent(mine)) result = { text: 'Could not load the address list. Try again.' };
+		} catch (err) {
+			if (picks.isLatest(mine)) result = { text: sayWhy(err, 'Could not load the address list. Try again.') };
 			return;
 		}
-		if (!picks.isCurrent(mine)) return;
+		if (!picks.isLatest(mine)) return;
 		if (onarea && slug) {
 			const href = where.kind === 'page' ? addressHref(where.id) : where.kind === 'near' ? addressHref(where.id, { q: s.label, m: String(where.m) }) : undefined;
 			onarea(slug, { label: s.label, lon: s.lon, lat: s.lat, href });
@@ -175,11 +171,11 @@
 		try {
 			const res = await fetch(searchUrl(text), FETCH_OPTS);
 			const [s] = toSuggestions(await res.json());
-			if (!picks.isCurrent(mine)) return;
+			if (!picks.isLatest(mine)) return;
 			if (s) await pick(s);
 			else result = { text: `No NYC address found for "${text.trim()}".` };
 		} catch {
-			if (picks.isCurrent(mine)) result = { text: 'Address search is not available right now.' };
+			if (picks.isLatest(mine)) result = { text: 'Address search is not available right now.' };
 		}
 	}
 

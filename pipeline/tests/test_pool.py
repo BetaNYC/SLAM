@@ -13,8 +13,7 @@ import duckdb
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import build  # noqa: E402
-from slam_pipeline import net, padmatch, pool  # noqa: E402
+from slam_pipeline import fetch, net, padmatch, pool  # noqa: E402
 from slam_pipeline.sources import SOURCES, SOURCES_BY_KEY  # noqa: E402
 
 ACTIVE = "9s3h-dpkz"
@@ -113,7 +112,7 @@ def test_rows_have_the_portals_shape(server):
 def test_licenses_across_the_city_line(server):
     p = server.pool()
     p.open(ACTIVE)
-    where = build.extra_county_where((-74.3, 40.4, -73.6, 41.0))
+    where = fetch.extra_county_where((-74.3, 40.4, -73.6, 41.0))
     assert [r["licensepermitid"] for r in p.rows(ACTIVE, select=FIELDS, where=where, order="licensepermitid")] \
         == ["0340-3"]
 
@@ -176,7 +175,7 @@ def test_a_bad_copy_means_the_publisher(server, breakage, monkeypatch, capsys):
     asked = []
     monkeypatch.setattr(net, "view_metadata", lambda dom, did: asked.append((dom, did)) or {
         "id": did, "name": "From the State", "columns": [{"fieldName": f} for f in FIELDS]})
-    meta = build.open_dataset(server.pool(), "liquor_active", "data.ny.gov", ACTIVE, FIELDS)
+    meta = fetch.open_dataset(server.pool(), "liquor_active", "data.ny.gov", ACTIVE, FIELDS)
     assert asked == [("data.ny.gov", ACTIVE)] and meta["name"] == "From the State" and not meta.get("via")
     assert "::warning title=data.beta.nyc::liquor_active" in capsys.readouterr().out
 
@@ -184,7 +183,7 @@ def test_a_bad_copy_means_the_publisher(server, breakage, monkeypatch, capsys):
 def test_a_column_that_is_gone_means_the_publisher(server, monkeypatch):
     monkeypatch.setattr(net, "view_metadata", lambda dom, did: {
         "id": did, "columns": [{"fieldName": f} for f in [*FIELDS, "newcolumn"]]})
-    assert not build.open_dataset(server.pool(), "liquor_active", "data.ny.gov", ACTIVE,
+    assert not fetch.open_dataset(server.pool(), "liquor_active", "data.ny.gov", ACTIVE,
                                   [*FIELDS, "newcolumn"]).get("via")
 
 
@@ -264,11 +263,11 @@ def test_lists_that_break_later_leave_the_good_ones(server):
 ])
 def test_outlines_must_all_be_there(change):
     fs = [{"properties": {"boro_cd": str(d["boro_cd"])}, "geometry": {
-        "type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}} for d in build.DISTRICTS.values()]
-    build.check_outlines({"features": fs})
+        "type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}} for d in fetch.DISTRICTS.values()]
+    fetch.check_outlines({"features": fs})
     change(fs)
     with pytest.raises((RuntimeError, TypeError, ValueError)):
-        build.check_outlines({"features": fs})
+        fetch.check_outlines({"features": fs})
 
 
 @pytest.mark.parametrize("headers_too", [False, True])
@@ -321,14 +320,14 @@ def test_an_old_or_odd_server_is_not_used(server, change, monkeypatch, capsys):
     server.edit("refresh.json", change)
     monkeypatch.setattr(pool, "BASE", server.base)
     monkeypatch.setattr(pool.Pool.__init__, "__defaults__", (server.base,))
-    assert build.open_pool(direct=False) is None
+    assert fetch.open_pool(direct=False) is None
     assert "every dataset came from its publisher" in capsys.readouterr().out
 
 
 def test_a_server_that_is_down_is_not_used(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(pool.time, "sleep", lambda s: None)
     monkeypatch.setattr(pool.Pool.__init__, "__defaults__", ("http://127.0.0.1:9",))
-    assert build.open_pool(direct=False) is None
+    assert fetch.open_pool(direct=False) is None
     assert "::warning" in capsys.readouterr().out
 
 

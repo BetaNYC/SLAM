@@ -1,7 +1,8 @@
 <script>
 	// Side panel for the map (#75): what was selected, without leaving the map. An address shows a
 	// summary of its page (fetched from the same static file the page uses) and a link to the page.
-	import { resolve, asset } from '$app/paths';
+	import { resolve } from '$app/paths';
+	import { OLD, load, sayWhy, why } from '#lib/siteData.js';
 	import { addressHref } from '#lib/addressLink.js';
 	import { SOURCE_SHORT, SOURCE_COLOR, GRADE_LABEL, SW_KIND, swName, c311Group, boundariesUrl, statusLabel } from '#lib/format.js';
 	import DistanceNote from '#lib/DistanceNote.svelte';
@@ -39,10 +40,9 @@
 		if (!aid) return;
 		let stale = false;
 		loading = true;
-		fetch(asset(/** @type {any} */ (`data/address/${aid}.json`)))
-			.then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+		load(`data/address/${aid}.json`)
 			.then((j) => { if (!stale) a = j; })
-			.catch((e) => { if (!stale) error = `Could not load this address: ${e.message}.`; })
+			.catch((e) => { if (!stale) error = sayWhy(e, `Could not load this address: ${why(e)}.`); })
 			.finally(() => { if (!stale) loading = false; });
 		return () => (stale = true);
 	});
@@ -96,7 +96,7 @@
 			{:else if error}
 				<h2 id="panel-h" tabindex="-1" bind:this={heading}>Address</h2>
 				<p>{error}</p>
-				<p><button class="btn" type="button" onclick={() => attempt++}>Try again</button></p>
+				<p><button class="btn" type="button" onclick={() => (error === OLD ? location.reload() : attempt++)}>Try again</button></p>
 			{:else if a}
 				<h2 id="panel-h" tabindex="-1" bind:this={heading}>{a.street}</h2>
 				<p class="muted">{a.city ?? ''} {a.zip ?? ''}{#if a.bin}{` · BIN ${a.bin}`}{/if}</p>

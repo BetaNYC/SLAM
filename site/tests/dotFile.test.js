@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { packShapes, thinShapes, unpackShapes } from '../src/lib/cityMap.js';
+import { distanceM } from '../src/lib/core/shapes.js';
 import { columnsFrom } from '../src/lib/columns.js';
 import { pointSummaries } from '../src/lib/c311Display.js';
 import { CALLS, RECORDS, pack, unpack } from '../src/lib/dotFile.js';
@@ -77,7 +78,6 @@ test('2,100 random mixes of district, dates and kinds count the same as the pipe
 test('near me: 700 random spots count the same as the pipeline\'s own files', async () => {
 	const FT = 0.3048;
 	const KINDS = [['liquor_active'], ['liquor_pending'], ['cannabis_retail', 'cannabis_license'], ['dining_out']];
-	const { distanceM } = await import('../src/lib/addressSearch.js');
 	for (const slug of slugs) {
 		const points = read(`${slug}/points.geojson`).features;
 		if (!points.length) continue;

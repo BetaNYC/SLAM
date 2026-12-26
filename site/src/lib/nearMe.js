@@ -6,16 +6,12 @@
 // a request our code makes. The district is found here, from the full outlines, by loading only the
 // outlines whose box holds the spot (districtFor), so the web host can tell the district and no more.
 // Geolocation API: https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/getCurrentPosition
-import { districtAt, districtFor, distanceM, outlineFile } from './addressSearch.js';
+import { districtFor, outlineFile } from './addressSearch.js';
+import { NEAR_FT, canCount, crosses, findMe, isRough, privateSpots } from './core/near.js';
+import { FT_TO_M, circle, distanceM } from './core/shapes.js';
 import { CALLS, RECORDS, unpack } from './dotFile.js';
-import { FT_TO_M, circle } from './rings.js';
 
-/** How far "near" reaches, in feet. */
-export const NEAR_FT = 1000;
-/** A reading better than this counts as good. */
-const ROUGH_FT = 100;
-/** A link never puts the map within this many meters of someone. */
-const HIDE_M = 1000;
+export { NEAR_FT, canCount };
 
 /** The button's picture, for a 24 by 24 icon. */
 export const AIM = 'M12 2v4M12 18v4M2 12h4M18 12h4M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0M12 12v.01';
@@ -35,43 +31,31 @@ const NO = {
  * @typedef {{lon: number, lat: number, m: number, slug: string, maybe: boolean, edge: boolean}} Here
  */
 
-/** Every spot found since the site was opened. A place is not less private because its card is closed, a
- * newer reading came, or another page of the site is open, so nothing is ever taken off this list.
- * @type {[number, number][]} */
-const found = [];
-
-/** Would this map view, in a link, give someone away? @param {number} lon @param {number} lat */
-export const nearSomeone = (lon, lat) => found.some((p) => distanceM(lon, lat, ...p) < HIDE_M);
-
-/** @param {{lon: number, lat: number}} o @param {number} ft @param {any} outline a GeoJSON feature */
-const crosses = (o, ft, outline) => circle([o.lon, o.lat], ft).some(([x, y]) => !districtAt(x, y, { features: [outline] }));
+/** Every spot found since the site was opened, on any page. A link near one of them says nothing of the map's place. */
+const found = privateSpots();
+/** Would this map view, in a link, give someone away? */
+export const nearSomeone = found.hides;
 
 /**
  * One reading, and the district it is in. Call it only from a tap. Fails with words to show as they are.
- * @param {(path: string) => Promise<any>} load cachedLoader (#lib/addressSearch.js)
+ * @param {(path: string) => Promise<any>} load #lib/siteData.js
  * @param {Geolocation} [geo]
  * @returns {Promise<Here>}
  */
-export async function whereAmI(load, geo = globalThis.navigator?.geolocation) {
-	if (!geo) throw new Error(NO[2]);
-	const { longitude: lon, latitude: lat, accuracy: m } = await new Promise((ok, no) =>
-		geo.getCurrentPosition(
-			(p) => ok(p.coords),
-			(e) => no(new Error(NO[e.code] ?? NO[2])),
-			{ enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 }
-		)
-	);
-	found.push([lon, lat]);
+export async function whereAmI(load, geo) {
+	const o = await findMe(geo).catch((e) => {
+		throw new Error(NO[e.code] ?? NO[2]);
+	});
+	found.add(o.lon, o.lat);
 	let slug, outline;
 	try {
-		slug = await districtFor(lon, lat, load);
+		slug = await districtFor(o.lon, o.lat, load);
 		outline = slug && (await load(outlineFile(slug)));
-	} catch {
-		throw new Error(NOT_LOADED);
+	} catch (cause) {
+		throw new Error(NOT_LOADED, { cause });
 	}
 	if (!slug) throw new Error(OUTSIDE);
-	const o = { lon, lat, m, slug };
-	return { ...o, maybe: m / FT_TO_M > ROUGH_FT && crosses(o, m / FT_TO_M, outline), edge: crosses(o, NEAR_FT, outline) };
+	return { ...o, slug, maybe: isRough(o) && crosses(o, o.m / FT_TO_M, outline), edge: crosses(o, NEAR_FT, outline) };
 }
 
 /** 88 meters is "300 feet"; 2.5 kilometers is "1.6 miles". Rounded up, so it never sounds better than it is. @param {number} m */
@@ -81,10 +65,8 @@ function about(m) {
 	const miles = (Math.ceil(ft / 528) / 10).toFixed(1);
 	return miles === '1.0' ? '1 mile' : `${miles} miles`;
 }
-/** What to say about a rough reading, or '' for a good one. @param {{m: number}} o */
-export const roughWords = (o) => (o.m / FT_TO_M > ROUGH_FT ? `Your device gave a rough location. You are somewhere within about ${about(o.m)} of the dot.` : '');
-/** Is this reading good enough to say what is next to someone? A phone may share only an area miles wide. @param {{m: number}} o */
-export const canCount = (o) => o.m / FT_TO_M <= NEAR_FT;
+/** What to say about a rough reading, or '' for a good one. @param {any} o */
+export const roughWords = (o) => (isRough(o) ? `Your device gave a rough location. You are somewhere within about ${about(o.m)} of the dot.` : '');
 export const NOT_KEPT = 'Your location is not saved and not in the link. The street map did load for this area.';
 
 /** What is counted, in order: words for one, words for more, and the lists they come from. */
@@ -125,8 +107,8 @@ export function countNear(o, points, calls) {
 
 /** Load the district's own files and count. Fails with words to show. @param {Here} o @param {(path: string) => Promise<any>} load */
 export async function countHere(o, load) {
-	const [dots, calls] = await Promise.all([load(`${o.slug}/dots.json`), load(`${o.slug}/c311.json`)]).catch(() => {
-		throw new Error(NOT_LOADED);
+	const [dots, calls] = await Promise.all([load(`${o.slug}/dots.json`), load(`${o.slug}/c311.json`)]).catch((cause) => {
+		throw new Error(NOT_LOADED, { cause });
 	});
 	return countNear(o, unpack(dots, RECORDS), unpack(calls, CALLS));
 }

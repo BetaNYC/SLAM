@@ -11,14 +11,13 @@
 	import TopBar from '#lib/TopBar.svelte';
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import NearMe from '#lib/NearMe.svelte';
-	import { cachedLoader } from '#lib/addressSearch.js';
 	import { AIM, FINDING, NOT_KEPT, drawYou, roughWords, whereAmI } from '#lib/nearMe.js';
 	import { fmtStamp } from '#lib/format.js';
 	import { scrollRegion } from '#lib/scrollRegion.js';
 	import MapHead from '#lib/MapHead.svelte';
+	import { load, sayWhy } from '#lib/siteData.js';
 	import { drawn, streetFiles, streetMap } from '#lib/streetMap.js';
 	import { MEASURES, RAMP, PARK, PIN, shade, keyWords, areas, inBorough, middle, bounds, unpackShapes } from '#lib/cityMap.js';
-	import 'maplibre-gl/dist/maplibre-gl.css';
 	import '#lib/fullmap.css';
 
 	/** @type {{data: any}} */
@@ -84,14 +83,14 @@
 		mounted = true;
 		onList = location.hash === '#list';
 		k = Math.max(0, MEASURES.findIndex((x) => x.key === new URLSearchParams(location.search).get('show')));
-		const noMap = () => {
+		const noMap = (/** @type {any} */ err) => {
 			failed = true;
-			status = 'The map has not loaded. The List tab has the same numbers.';
+			status = sayWhy(err, 'The map has not loaded. The List tab has the same numbers.');
 		};
-		const slow = setTimeout(() => !ready && noMap(), 20_000);
+		const slow = setTimeout(() => !ready && noMap(null), 20_000);
 		draw(() => cancelled).catch((err) => {
 			console.warn('SLAM map error:', err);
-			noMap();
+			noMap(err);
 		});
 		return () => {
 			cancelled = true;
@@ -238,7 +237,6 @@
 	/** Counts the taps on Near me: only the last one may answer. */
 	let ask = 0;
 	let nearSay = $state('');
-	const load = cachedLoader((path) => fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
 
 	/** Near me (#156): find someone once and show their district's card. */
 	async function near() {
@@ -256,7 +254,7 @@
 		} catch (err) {
 			if (n !== ask) return;
 			await box();
-			nearSay = /** @type {Error} */ (err).message;
+			nearSay = sayWhy(err, /** @type {Error} */ (err).message);
 		}
 	}
 
@@ -292,7 +290,7 @@
 	<!-- With no JavaScript there is no map: show the list, whose links are the districts' own pages. -->
 	<noscript><style>#map, #tab-map, #tab-list { display: none !important } #list { display: block !important }</style></noscript>
 </svelte:head>
-<MapHead files={[asset(/** @type {any} */ ('shapes.json'))]} />
+<MapHead files={[asset(/** @type {any} */ ('shapes.json'))]} later />
 <svelte:window {onhashchange} {onkeydown} />
 
 {#snippet icon(/** @type {string} */ d)}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path {d} /></svg>{/snippet}

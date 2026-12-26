@@ -17,6 +17,8 @@ export const LIST_PARTS = {
 	health: ['restaurants'],
 	sw: ['schools_worship']
 };
+/** Bottom to top on the map: outdoor dining over cannabis over liquor. */
+export const DRAW = ['liquor_inactive', 'liquor_pending', 'liquor_active', 'cannabis_license', 'cannabis_retail', 'dining_out'];
 export const LIVE_RECORD_SOURCES = ['liquor_active', 'liquor_pending', 'cannabis_retail', 'cannabis_license', 'dining_out'];
 
 /**

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { busiestAddress, districts, waitForMap } from './pages.js';
+import { C311_GROUPS } from '../src/lib/format.js';
 
 const M = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
 const d = districts().includes('bk-cd9') ? 'bk-cd9' : districts()[0];
@@ -405,3 +406,29 @@ for (const size of SIZES)
 		expect(await bad()).toEqual([]);
 		await context.close();
 	});
+
+test('district map: the side of a 311 column is drawn as dark as its contrast is worked out with', async ({ browser }) => {
+	// tests/mapPalette.test.js takes 0.86 of a kind's color for it, and finds 3:1 or better on every land.
+	const { page, context } = await open(browser, `/${d}/map/#pitch=55&v=15.00/40.66200/-73.95200&on=noise`);
+	const tag = page.locator('.tag').first();
+	await expect(tag).toBeVisible();
+	const at = /** @type {any} */ (await tag.boundingBox());
+	const shot = (await page.screenshot({ clip: { x: at.x + at.width / 2 - 30, y: at.y + at.height, width: 60, height: 60 } })).toString('base64');
+	/** How much of the kind's own color each pixel of the column has. */
+	const share = await page.evaluate(async ([png, hex]) => {
+		const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+		const pen = /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d'));
+		pen.drawImage(img, 0, 0);
+		const px = pen.getImageData(0, 0, img.width, img.height).data;
+		const own = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+		const out = [];
+		for (let i = 0; i < px.length; i += 4) {
+			const k = (px[i] + px[i + 1] + px[i + 2]) / (own[0] + own[1] + own[2]);
+			if (own.every((v, j) => Math.abs(px[i + j] - v * k) < 10)) out.push(k);
+		}
+		return out;
+	}, [shot, C311_GROUPS[0].color]);
+	expect(share.length).toBeGreaterThan(500);
+	expect(share.reduce((a, b) => a + b, 0) / share.length).toBeLessThan(0.89);
+	await context.close();
+});

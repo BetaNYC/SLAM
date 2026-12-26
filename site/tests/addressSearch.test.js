@@ -8,20 +8,19 @@ import {
 	autocompleteUrl,
 	countMessage,
 	districtAt,
-	distanceM,
-	makeSequencer,
 	nextActive,
 	realBin,
 	resolvePick,
 	locate,
 	districtFor,
 	districtsCovering,
-	cachedLoader,
 	districtsNear,
 	searchUrl,
 	shouldQuery,
 	toSuggestions
 } from '../src/lib/addressSearch.js';
+import { createLoader, latest } from '../src/lib/core/load.js';
+import { distanceM } from '../src/lib/core/shapes.js';
 
 /** @param {string} n */
 const fx = (n) => JSON.parse(readFileSync(new URL(`fixtures/${n}`, import.meta.url), 'utf8'));
@@ -131,12 +130,12 @@ test('countMessage for the live region', () => {
 	assert.match(countMessage(5), /^5 suggestions\./);
 });
 
-test('makeSequencer drops out-of-order responses', () => {
-	const s = makeSequencer();
+test('latest drops out-of-order responses', () => {
+	const s = latest();
 	const a = s.next();
 	const b = s.next();
-	assert.equal(s.isCurrent(a), false);
-	assert.equal(s.isCurrent(b), true);
+	assert.equal(s.isLatest(a), false);
+	assert.equal(s.isLatest(b), true);
 });
 
 // The split lookup files (#85): one bins file per borough, one points file per district.
@@ -179,9 +178,11 @@ test('built lookup files: every BIN and point names a real address page, in the 
 function realLoader() {
 	/** @type {string[]} */
 	const asked = [];
-	const load = cachedLoader(async (path) => {
-		asked.push(path);
-		return JSON.parse(readFileSync(`static/${path}`, 'utf8'));
+	const { load } = createLoader({
+		fetch: /** @type {any} */ (async (/** @type {string} */ path) => {
+			asked.push(path);
+			return new Response(readFileSync(`static/${path}`));
+		})
 	});
 	return { asked, load };
 }
@@ -223,19 +224,23 @@ test('districtsNear pads the bbox by the radius', () => {
 	assert.deepEqual(districtsNear(-73.5, 40.5, index), []);
 });
 
-test('cachedLoader fetches each file once, and again after a failure', async () => {
-	let n = 0;
-	const load = cachedLoader(async (p) => {
-		n++;
-		if (p === 'bad' && n < 3) throw new Error('offline');
-		return p;
+test('a file is fetched once in a visit, and again after a failure', async () => {
+	let n = 0, up = false;
+	const { load } = createLoader({
+		wait: async () => {},
+		fetch: /** @type {any} */ (async (/** @type {string} */ p) => {
+			n++;
+			if (p === 'bad' && !up) throw new Error('offline');
+			return new Response(JSON.stringify(p));
+		})
 	});
 	assert.equal(await load('x'), 'x');
 	assert.equal(await load('x'), 'x');
 	assert.equal(n, 1);
 	await assert.rejects(load('bad'));
-	await new Promise((r) => setTimeout(r));
+	assert.equal(n, 4, 'three polite tries');
+	up = true;
 	assert.equal(await load('bad'), 'bad');
-	assert.equal(n, 3);
+	assert.equal(await load('bad'), 'bad');
+	assert.equal(n, 5);
 });
-
