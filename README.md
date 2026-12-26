@@ -117,7 +117,8 @@ They need no secrets; every source is open and keyless. `v2` is the default bran
    ```
 
    Or: Actions tab, "SLAM v2 data", Run workflow, tick "Keep it even if".
-3. The nightly run never uses the override. So while a source is empty it stops every night, and each refresh needs that command. If the source is gone for good, take it out of `pipeline/` with a pull request.
+3. Every test still runs on that data. A few of them look up a real address, such as 111 Fulton St with its cannabis license (`site/tests/seeOnMap.test.js`). If one stops the run, it names the address: give it another one with a pull request.
+4. The nightly run never uses the override. So while a source is empty it stops every night, and each refresh needs that command. If the source is gone for good, take it out of `pipeline/` with a pull request.
 
 **To put an earlier site back,** the quick way: Actions tab, "Put back a saved version", Run workflow, and type the version, such as `release-1.0`. It gets the saved site and checks that it is whole (every district's pages and data, every address, and every file that a page names: `scripts/whole_site.py`); if not, nothing changes. Then it turns `v2-deploy.yml` off, so no push and no nightly data can replace the old site. The nightly data is still made and kept. To go back to normal: fix or undo the code with a pull request, then Enable "SLAM v2 build and deploy" and run it.
 
