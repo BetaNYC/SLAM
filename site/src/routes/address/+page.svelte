@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { loadAddress, readAddressQuery, validId } from '#lib/addressPage.js';
-	import { OLD, otherBuild } from '#lib/siteData.js';
+	import { OLD, fresh, otherBuild } from '#lib/siteData.js';
 	import AddressView from './AddressView.svelte';
 
 	/** @type {{data: any}} */
@@ -36,9 +36,9 @@
 		}
 		let stale = false;
 		view = { kind: 'loading' };
-		const ask = (/** @type {RequestInit} */ how = {}) => loadAddress((url) => fetch(url, how), validId(want), (p) => asset(/** @type {any} */ (p)));
+		const ask = (again = false) => loadAddress((url) => (again ? fetch(fresh(String(url)), { cache: 'reload' }) : fetch(url)), validId(want), (p) => asset(/** @type {any} */ (p)));
 		ask().then(async (r) => {
-			if (r.kind === 'ok' && otherBuild(r.a)) r = await ask({ cache: 'reload' }); // the browser's own older copy
+			if (r.kind === 'ok' && otherBuild(r.a)) r = await ask(true);
 			if (r.kind === 'ok' && otherBuild(r.a)) r = { kind: 'error', message: OLD };
 			if (stale) return;
 			view = r.kind === 'missing' ? { kind: 'missing', id: want } : r;
