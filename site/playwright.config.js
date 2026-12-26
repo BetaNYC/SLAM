@@ -15,6 +15,7 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
+	workers: process.env.CI ? 3 : undefined, // GitHub's machines have 4 processors
 	reporter: process.env.CI ? [['list'], ['github']] : 'list',
 	timeout: 60_000, // the maps are drawn without a graphics card here, which is slow
 	use: { baseURL: `http://127.0.0.1:${PORT}`, browserName },
