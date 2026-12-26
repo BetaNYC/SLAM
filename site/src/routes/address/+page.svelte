@@ -2,6 +2,7 @@
 	// The one address page (#84): /address/?id=<id>. Prerendered once as a shell; the browser reads
 	// the id and fetches static/data/address/<id>.json (the file the map side panel also uses).
 	// Old /address/<id>/ links reach this page through static/404.html. Logic: #lib/addressPage.js.
+	import { onNavigate } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
@@ -68,8 +69,16 @@
 		return () => (stale = true);
 	});
 
+	// The next page may have no title of its own (it did not load), and visits are counted by path and title: the street
+	// is out of the title before this page is left, whatever comes next.
+	let leaving = $state(false);
+	onNavigate(async ({ to }) => {
+		leaving = to?.route.id !== page.route.id;
+		await tick();
+	});
 	const title = $derived(
-		view.kind === 'ok' ? view.a.street
+		leaving ? 'Address'
+			: view.kind === 'ok' ? view.a.street
 			: view.kind === 'missing' ? 'Address not found'
 			: view.kind === 'error' ? 'Address could not load'
 			: 'Address'

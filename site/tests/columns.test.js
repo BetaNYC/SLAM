@@ -24,7 +24,7 @@ test('built data: in every district the disks add up to the complaints', { skip:
 	}
 });
 
-test('"See whole tower" is offered only when the tallest column does not fit', () => {
+test('"See big disks" and "See whole towers" are offered only when the tallest column does not fit', () => {
 	const h = 800;
 	assert.equal(tooTall(Math.floor((WHOLE * h) / diskPx(h)), h), false);
 	assert.equal(tooTall(3437, h), true);

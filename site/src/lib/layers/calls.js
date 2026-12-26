@@ -47,6 +47,7 @@ export function callColumns(calm) {
 	/** @type {ReturnType<typeof columnLayer>} */ let layer;
 	/** The complaints the columns were last built from. @type {any} */ let built = null;
 	/** @type {import('../columns.js').Column[]} */ let tallest = [];
+	/** @type {import('../columns.js').Column | undefined} */ let top;
 	/** @type {import('./ground.js').Now | null} */ let last = null;
 	/** Squeeze every column until the tallest fits, how far along that is (0 to 1), and when it was last worked out. */
 	let whole = false, squeeze = 0, looked = 0;
@@ -76,6 +77,7 @@ export function callColumns(calm) {
 			const list = columnsFrom({ features: now.shown });
 			layer.set(list);
 			tallest = list.filter((x) => x.n > 50).sort((x, y) => y.n - x.n).slice(0, 60);
+			top = list.find((x) => x.n === layer.most);
 		}
 		show(map, 'columns', now.up);
 	}
@@ -101,7 +103,11 @@ export function callColumns(calm) {
 		},
 		/** The map is too short to show the tallest column. @param {number} h the map's height */
 		tooTall: (h) => !!last?.up && tooTall(layer.most, h),
-		/** The tallest columns, tallest first. */
+		/** The tallest column. */
+		get top() {
+			return top;
+		},
+		/** The columns with a number, tallest first. */
 		get tallest() {
 			return tallest;
 		},

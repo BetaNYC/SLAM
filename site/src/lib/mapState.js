@@ -147,8 +147,8 @@ export function buildHash(s) {
 		const t = parseTilt(String(s.view.pitch ?? 0), String(s.view.bearing ?? 0));
 		if (t.pitch) parts.push(`pitch=${t.pitch}`);
 		if (t.bearing) parts.push(`bearing=${t.bearing}`);
+		if (t.pitch && s.whole) parts.push('whole=1'); // a tilted link without it opens with big disks (#177)
 	}
-	if (s.whole) parts.push('whole=1');
 	if (s.on) parts.push(`on=${packKeys(s.on).join(',')}`);
 	if (s.c311) parts.push(`c311=${s.c311}`);
 	if (s.from) parts.push(`from=${s.from}`);

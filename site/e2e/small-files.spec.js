@@ -46,7 +46,7 @@ for (const [path, file] of [['/', '**/shapes.json'], ['/', '**/maplibre-gl.*.mjs
 	test(`${path} without ${file}: it says the map has not loaded, and Try again works`, async ({ page }) => {
 		const fix = await broken(page, file);
 		await page.goto(path === '/' ? '/?show=active' : `${path}#on=liquor_active,dining_out`);
-		await expect(page.locator('.status')).toContainText('The map has not loaded. The List tab has the same');
+		await expect(page.locator('.status')).toContainText('The map has not loaded. The List tab has the same', { timeout: 20_000 }); // after three polite tries
 		const again = page.getByRole('button', { name: 'Try again' });
 		await expect(again).toBeInViewport();
 		await fix();

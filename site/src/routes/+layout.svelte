@@ -7,6 +7,7 @@
 	import { fmtStamp } from '#lib/format.js';
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import TopBar from '#lib/TopBar.svelte';
+	import { handOver } from '#lib/districtLink.js';
 	import { areas } from '#lib/cityMap.js';
 	import './app.css';
 
@@ -29,9 +30,9 @@
 	/** The bar's menu: another district's list from a list, its map from anywhere else. @param {string | null} s */
 	const pick = (s) => goto(!s ? resolve('/', {}) : resolve(slug ? '/[district]' : '/[district]/map', { district: s }));
 	/** What the search found: a district opens as the menu would, an address its own page, and an address with
-	 * nothing on file its spot on the map. @param {string} s @param {{lon: number, lat: number, href?: string}} [at] */
+	 * nothing on file its spot on the map. @param {string} s @param {import('#lib/districtLink.js').Found} [at] */
 	const found = (s, at) =>
-		!at ? pick(s) : goto(at.href ?? `${resolve('/[district]/map', { district: s }).replace(/\/$/, '')}/?${new URLSearchParams({ lon: at.lon.toFixed(6), lat: at.lat.toFixed(6) })}`);
+		!at ? pick(s) : at.href ? goto(at.href) : handOver(s, at, () => goto(resolve('/[district]/map', { district: s })));
 	// The front page's map (#152) and the district maps (#141) fill the whole window, with their own panel.
 	const bare = $derived(page.route.id === '/' || page.route.id === '/[district]/map');
 
@@ -39,7 +40,7 @@
 	// slam-count.js itself, so only later client-side navigations are counted here. A change of the
 	// #hash alone (the map's view, an in-page link) is not a new page.
 	afterNavigate((nav) => {
-		if (!nav.from || !nav.to) return;
+		if (!nav.from || !nav.to || mixed) return; // a page that loads again is counted then
 		if (nav.from.url.pathname === nav.to.url.pathname && nav.from.url.search === nav.to.url.search) return;
 		/** @type {any} */ (window).slamCount?.();
 	});
@@ -52,7 +53,8 @@
 {#if mixed}
 	<main></main>
 {:else if bare}
-	{@render children()}
+	<!-- Each district's map starts over: it is made for one district. -->
+	{#key page.url.pathname}{@render children()}{/key}
 {:else}
 <a class="skip" href="#main">Skip to content</a>
 <TopBar districts={m.districts} {slug} {current} {noClient} onpick={pick}

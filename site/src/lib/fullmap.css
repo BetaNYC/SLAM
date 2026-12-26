@@ -41,6 +41,12 @@
 .fullmap .go { display: flex; align-items: center; min-height: 44px; padding: 4px 14px; border-radius: 4px; background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; }
 .fullmap .open { position: absolute; z-index: 4; right: 10px; bottom: 10px; min-height: 44px; padding: 0 18px; border: 2px solid #fff; border-radius: 22px; background: var(--blue); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
 
+/* Big disks or whole towers, in 3D: as on BoardStat, over the map's source line. It makes room for an open card. */
+.fullmap #tower { position: absolute; z-index: 3; left: 10px; bottom: 44px; min-height: 44px; padding: 0 14px; border: 2px solid var(--blue); border-radius: 22px; background: #fff; color: var(--blue); font-weight: 700; box-shadow: 0 2px 8px #0006; }
+@media (min-width: 768px) and (min-height: 600px) { .fullmap .stage:has(.card) #tower { left: 434px; } }
+@media (max-width: 960px) { .fullmap .under:has(> aside) .stage:has(.card) #tower { display: none; } }
+@media (max-width: 767px) { .fullmap .stage:has(.card) #tower { display: none; } }
+
 .fullmap .strip { position: relative; z-index: 5; display: flex; align-items: center; gap: 8px 24px; min-height: 52px; padding: 8px 76px 8px 14px; border-top: 3px solid var(--blue); background: #fff; }
 .fullmap .strip p { flex: none; max-width: 330px; font-size: 13px; }
 .fullmap .strip p b { font: 700 18px/1.25 var(--font-head); color: var(--blue); }
@@ -66,9 +72,26 @@
 .fullmap aside [open] > summary::after { content: '−'; }
 .fullmap .about p { margin: 0 0 10px; font-size: 13px; }
 
+/* A layer's swatch, in Map options and in the key. */
+.fullmap .sw { flex: none; width: 14px; height: 14px; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #767676; background: var(--c); }
+.fullmap :is(.sw.hollow, .sw.ring) { border: 3px solid var(--c); background: #fff; }
+.fullmap .sw.ring { border-width: 2px; }
+.fullmap .sw.dashed { border-style: dashed; }
+
 /* A wide, short screen (a phone on its side): the card on the right. */
 @media (min-width: 768px) and (max-height: 599px) {
 	.fullmap .card { left: auto; right: 10px; bottom: 64px; max-height: calc(100% - 74px); }
+}
+@media (min-width: 768px) and (max-height: 479px) {
+	/* Find and Near me beside the zoom buttons: in one column they went under the strip and over the map's source line. */
+	.fullmap .tools button { grid-column: 2; }
+	.fullmap .tools .find { grid-area: 1 / 1; }
+	.fullmap .tools .aim { grid-area: 2 / 1; }
+	.fullmap #tower { left: 114px; }
+	/* No room for it beside the open options, or under the open search box. */
+	.fullmap :is(.under:has(> aside), .stage:has(.float)) #tower { display: none; }
+	/* Beside the open options the strip is taller, and the source line higher: it goes to the right of the buttons. */
+	.fullmap .under:has(> aside) .maplibregl-ctrl-bottom-left { left: 108px; }
 }
 /* Phones: the options come up from the bottom, half the screen at most. */
 @media (max-width: 767px) {
@@ -80,7 +103,7 @@
 	.fullmap aside { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: auto; max-height: 50dvh; border: 0; border-top: 3px solid var(--blue); border-radius: 12px 12px 0 0; box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.4); padding-right: calc(14px + var(--r)); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 	.fullmap:not(.mounted) aside { display: none; }
 	/* The open options cover these, so the keyboard must not land on them. */
-	.fullmap:has(aside) :is(.strip, .maplibregl-ctrl-attrib) { visibility: hidden; }
+	.fullmap:has(aside) :is(.strip, #tower, .maplibregl-ctrl-attrib) { visibility: hidden; }
 	.fullmap .top { margin-right: calc(-14px - var(--r)); padding-right: calc(4px + var(--r)); }
 	.fullmap .open { right: calc(10px + var(--r)); }
 	.fullmap .status.shown { right: calc(20px + var(--r)); }

@@ -7,8 +7,9 @@ export const MAP_FILES = [
 	'src/routes/[district]/map/+page.svelte',
 	...all('src/lib/district'),
 	...['districtData.svelte.js', 'districtView.js', 'cards.js', 'columns.js'].map((f) => `src/lib/${f}`),
-	...all('src/lib/layers')
+	...all('src/lib/layers').filter((f) => !f.endsWith('cityAreas.js')) // the front page's
 ];
-export const mapSource = () => MAP_FILES.map((f) => readFileSync(f, 'utf8')).join('\n');
+/** With the styles both maps share. */
+export const mapSource = () => [...MAP_FILES, 'src/lib/fullmap.css'].map((f) => readFileSync(f, 'utf8')).join('\n');
 /** The code alone, without the pages' markup and styles. */
 export const mapScript = () => MAP_FILES.map((f) => readFileSync(f, 'utf8').split('</script>')[0]).join('\n');

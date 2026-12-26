@@ -249,7 +249,8 @@ test('map page: dashes as well as color, line labels, About this map, radii from
 	assert.match(src, /id: 'rings-label'[\s\S]*?'symbol-placement': 'line'/);
 	// The radii come from the manifest via the page server, not typed into the page.
 	assert.match(readFileSync('src/routes/[district]/map/+page.server.js', 'utf8'), /ring_ft: \{ list_ft, cannabis_school_ft, cannabis_worship_ft \}/);
-	assert.match(src, /groupRingSpecs\(data\.ring_ft, g\.key\)/);
+	assert.match(src, /groupRingSpecs\(ringFt, g\.key\)/);
+	assert.match(src, /<MapOptions [^\n]*ringFt=\{data\.ring_ft\}/);
 	/** Code only: comments and string literals removed. @param {string} js */
 	const code = (js) => js.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/'[^']*'|`[^`]*`/g, '');
 	assert.ok(!/\b(200|500)\b/.test(code(mapScript())), 'no typed radii in the map script');

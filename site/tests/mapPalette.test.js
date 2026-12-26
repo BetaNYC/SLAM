@@ -120,7 +120,7 @@ test('the pair kept close by design has a shape cue: pending liquor is an open c
 	assert.match(mapSrc, /const open = \['in', \['get', 'source'\], \['literal', SOURCE_HOLLOW\]\]/);
 	assert.match(mapSrc, /'circle-radius': \['case', open, 4, 5\], 'circle-color': \['case', open, '#fff', color\], 'circle-stroke-color': \['case', open, color, '#fff'\], 'circle-stroke-width': \['case', open, 2\.5, 1\.5\]/);
 	assert.match(mapSrc, /class:hollow=\{SOURCE_HOLLOW\.includes\(k\)\}/);
-	assert.match(mapSrc, /\.sw\.hollow, \.sw\.ring \{ border: 3px solid var\(--c\); background: #fff/);
+	assert.match(mapSrc, /\.sw\.hollow, \.sw\.ring\) \{ border: 3px solid var\(--c\); background: #fff/);
 	// Open circle: same outer size as a filled dot (radius + stroke).
 	assert.equal(4 + 2.5, 5 + 1.5);
 });
@@ -192,7 +192,7 @@ test('the words match the colors: About this map, the ring note and the legends'
 	assert.equal(RING_COLOR_NOTE, "A ring's color and line say which law: liquor rings are solid navy lines, cannabis rings are dashed green lines.");
 	assert.ok(lch(RING_COLOR.liquor)[0] < 0.35 && lch(RING_COLOR.liquor)[2] > 240 && lch(RING_COLOR.liquor)[2] < 290, 'liquor ring is navy');
 	// Every legend swatch reads its color from the palette constants, none typed in.
-	const legend = mapSrc.slice(mapSrc.indexOf('<section class="strip"'), mapSrc.indexOf('<summary>About this map</summary>'));
+	const legend = ['Totals', 'MapOptions'].map((f) => readFileSync(`src/lib/district/${f}.svelte`, 'utf8').split('<style>')[0]).join('\n');
 	assert.doesNotMatch(legend, /#[0-9a-f]{6}/i, 'no typed hex in the key or the options');
 	for (const re of [/--c:\{SOURCE_COLOR\[k\]\}/, /--c:\{g\.color\}/, /--c:\{SW_COLOR\[k\]\}/, /--c:\{RING_COLOR\[g\.key\]\}/]) assert.match(legend, re);
 });

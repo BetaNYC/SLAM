@@ -5,6 +5,7 @@
 import { asPlace, asRecord, asSpot } from './cards.js';
 import { bounds, PIN } from './cityMap.js';
 import { placeTags } from './columns.js';
+import { WHOLE } from './core/columns.js';
 import { chipView } from './core/piles.js';
 import { distanceM } from './core/shapes.js';
 import { callColumns, callSpots } from './layers/calls.js';
@@ -38,7 +39,7 @@ export function districtView(files, container, outline, tell) {
 	/** Every street is drawn. */
 	const streets = new Promise((ok) => map.once('load', ok));
 	/** @type {Now | null} */ let now = null;
-	let up = false, tagged = false;
+	let up = false, tagged = false, whole = true, started = false;
 
 	/** Circles on a flat map, columns on a tilted one. */
 	function stand() {
@@ -49,9 +50,22 @@ export function districtView(files, container, outline, tell) {
 			now = { ...now, up };
 			for (const l of layers) l.update(now);
 			tell.up(up);
+			if (up && whole && started) toTower(false);
 		}
 		tell.tall(columns.tooTall(container.clientHeight));
 		if (!up) tag([]);
+	}
+	/** Move the map only as far as needed to show the tallest column, foot to top.
+	 * @param {boolean} go also when it stands off the screen; without it, someone looking at one block stays there */
+	function toTower(go) {
+		if (map.isMoving()) return void map.once('moveend', () => whole && toTower(go));
+		const w = tell.width(), h = container.clientHeight, top = columns.top;
+		if (!up || !top || !columns.tooTall(h)) return;
+		const q = map.project([top.lon, top.lat]);
+		if (!go && (q.x < 0 || q.x > w || q.y < 0 || q.y > h)) return;
+		const x = Math.max(w / 4, Math.min((w * 3) / 4, q.x)); // clear of the zoom buttons: a tall column leans outward
+		const y = Math.max(36 + (WHOLE + 0.03) * h, Math.min(h - 70, q.y));
+		if (Math.hypot(x - q.x, y - q.y) > 2) map.easeTo({ center: [top.lon, top.lat], offset: [x - container.clientWidth / 2, y - h / 2], duration: calm() ? 0 : 600 });
 	}
 	/** @param {import('./columns.js').Tag[]} list */
 	function tag(list) {
@@ -108,10 +122,12 @@ export function districtView(files, container, outline, tell) {
 			if (pin) new ml.Marker({ color: PIN }).setLngLat(pin).addTo(map);
 			if (link.view) map.jumpTo({ center: [link.view.lon, link.view.lat], zoom: link.view.z, pitch: link.view.pitch ?? 0, bearing: link.view.bearing ?? 0 });
 			else if (pin) map.jumpTo({ center: pin, zoom: 17 });
-			columns.squeezeAll(link.whole, true);
+			whole = link.whole;
+			columns.squeezeAll(whole, true);
 			now = { ...first, up };
 			for (const l of layers) l.update(now);
 			stand();
+			started = true; // a link's own view stays as it was shared
 			map.on('pitch', stand);
 			map.on('resize', stand);
 			map.on('render', placeNumbers);
@@ -133,15 +149,13 @@ export function districtView(files, container, outline, tell) {
 			map.easeTo({ pitch: flat ? TILT.pitch : 0, bearing: flat ? TILT.bearing : 0, duration: calm() ? 0 : 900 });
 			return flat;
 		},
-		/** "See whole tower": squeeze every disk alike until the tallest column fits, and bring it on screen. Gives back
-		 * that column, if there is one. @param {boolean} whole */
-		seeWhole(whole) {
+		/** "See whole towers": squeeze every disk alike until the tallest column fits, and bring it on screen. Gives back
+		 * that column, if there is one. Or big disks again. @param {boolean} yes */
+		seeWhole(yes) {
+			whole = yes;
 			columns.squeezeAll(whole);
-			const top = columns.tallest[0];
-			if (!whole || !top) return null;
-			const h = container.clientHeight;
-			map.easeTo({ center: [top.lon, top.lat], offset: [0, Math.min(h * 0.25, h / 2 - 80)], duration: calm() ? 0 : 600 });
-			return top;
+			if (whole) toTower(true);
+			return (whole && columns.top) || null;
 		}
 	};
 }

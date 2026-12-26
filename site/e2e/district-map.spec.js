@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { busiestAddress, districts, waitForMap } from './pages.js';
+import { CALLS, pack, unpack } from '../src/lib/dotFile.js';
 import { C311_GROUPS } from '../src/lib/format.js';
+import { dayName, monthName, monthsBetween } from '../src/lib/months.js';
 
 const M = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
 const d = districts().includes('bk-cd9') ? 'bk-cd9' : districts()[0];
 const ENDPOINT = 'https://www.beta.nyc/wp-json/betanyc-data/v1/report';
-const SIZES = [[377, 580], [466, 678], [669, 820], [951, 537], [390, 844], [1440, 900]];
+const SIZES = [[377, 580], [466, 678], [669, 820], [820, 1180], [951, 537], [844, 390], [390, 844], [1440, 900]];
 const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'sets its own sizes'));
@@ -28,6 +30,13 @@ const axe = async (page) => (await new AxeBuilder({ page }).withTags(['wcag2a', 
 /** @param {import('@playwright/test').Page} page @param {string} name */
 const box = (page, name) => page.getByRole('checkbox', { name });
 const hash = (/** @type {import('@playwright/test').Page} */ page) => page.evaluate(() => location.hash);
+/** The most complaints at one spot. @param {import('@playwright/test').Page} page */
+const tallest = async (page) => {
+	/** @type {Record<string, number>} */
+	const n = {};
+	for (const f of JSON.parse(readFileSync(`static/data/${new URL(page.url()).pathname.split('/')[1]}/points-311.geojson`, 'utf8')).features) n[f.geometry.coordinates] = (n[f.geometry.coordinates] ?? 0) + 1;
+	return Math.max(...Object.values(n));
+};
 /** Tap the map where this spot is. @param {import('@playwright/test').Page} page */
 const middle = async (page) => {
 	const r = /** @type {any} */ (await page.locator('.map').boundingBox());
@@ -90,6 +99,47 @@ test('district map: dates change 311 only, by menu and by dragging the bars', as
 	await expect(page.locator('.strip b').first()).toHaveText(fmt(calls.length));
 	await context.close();
 });
+
+// Around New Year (#170): the City has not posted the new year yet, its first day, and some weeks of it.
+for (const [through, calls] of /** @type {[string, number][]} */ ([['2026-12-31', 0], ['2027-01-01', 3], ['2027-02-09', 40]]))
+	test(`district map and address: 311 through ${through}`, async ({ browser }) => {
+		const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+		const page = await context.newPage();
+		/** Every page and file says the data goes through that day. @param {string} t */
+		const then = (t) => t.replaceAll(M.complaints_311.through, through).replaceAll(dayName(M.complaints_311.through), dayName(through));
+		await page.route((u) => /\/(map\/|address\/)$/.test(u.pathname), async (r) => r.fulfill({ contentType: 'text/html', body: then(await (await r.fetch()).text()) }));
+		const old = unpack(JSON.parse(readFileSync(`build/${d}/c311.json`, 'utf8')), CALLS).filter((f) => f.properties.d < '2027');
+		const now = [...old, ...old.slice(0, calls).map((f, i) => ({ ...f, properties: { ...f.properties, d: i % 2 ? through : '2027-01-01' } }))];
+		await page.route(`**/${d}/c311.json`, async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), ...pack(now, CALLS) } }));
+		await page.goto(`/${d}/map/`);
+		await waitForMap(page);
+		const months = monthsBetween(M.complaints_311.start, through).map(monthName);
+		for (const id of ['#from', '#to']) expect(await page.locator(`${id} option`).allInnerTexts()).toEqual(months);
+		expect(await page.locator('#from, #to').evaluateAll((l) => l.map((e) => /** @type {HTMLSelectElement} */ (e).selectedOptions[0].text))).toEqual([months[0], months.at(-1)]);
+		await expect(page.locator('.bars i')).toHaveCount(months.length);
+		await expect(page.locator('.strip b').first()).toHaveText(fmt(now.length));
+		// The newest year's name is wider than its first bars, and the key is right beside it.
+		const name = /** @type {any} */ (await page.locator('.years span').last().boundingBox());
+		const key = /** @type {any} */ (await page.locator('.strip ul').boundingBox());
+		expect(name.x + name.width).toBeLessThan(key.x);
+		if (calls) {
+			await page.locator('#from').selectOption({ label: 'Jan 2027' });
+			await expect(page.locator('.strip b').first()).toHaveText(fmt(calls));
+		}
+		await expect(page.locator('body')).not.toContainText(/NaN|undefined|Invalid/);
+
+		const id = busiestAddress();
+		const a = JSON.parse(readFileSync(`static/data/address/${id}.json`, 'utf8'));
+		const years = [...new Set(months.map((m) => Number(m.slice(-4))))];
+		const row = { type: 'Noise - Commercial', by_year: Object.fromEntries(years.map((y) => [y, y === 2027 ? calls : 1])), total: 5 + calls };
+		await page.route(`**/address/${id}.json`, async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), c311: { ...a.c311, years, through, by_type_year: [row] } } }));
+		await page.goto(`/address/?id=${id}`);
+		const table = page.locator('table', { hasText: 'by type and year' });
+		await table.waitFor();
+		expect((await table.locator('thead th').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))).toEqual(['Complaint type', ...years.slice(0, -1).map(String), `${years.at(-1)} to date (through ${through})`, 'Total']);
+		expect(await table.locator('tbody td').allInnerTexts()).toEqual([...years.map((y) => String(row.by_year[y])), String(row.total)]);
+		await context.close();
+	});
 
 test('district map: an old link opens the same place, layers and address', async ({ browser }) => {
 	const id = busiestAddress();
@@ -235,7 +285,8 @@ test('district map: tapping a neighbor offers its own map', async ({ browser }) 
 	await page.goto('about:blank'); // the map reloads itself for a new #
 	await page.goto(`/${d}/map/#v=15/${south - 0.006}/${west + 0.03}`);
 	await waitForMap(page);
-	await expect.poll(async () => (await middle(page), page.locator('.card h2').count())).toBe(1);
+	// The neighbors come after the last street, which takes a while on a busy machine.
+	await expect.poll(async () => (await middle(page), page.locator('.card h2').count()), { timeout: 20_000 }).toBe(1);
 	await expect(page.locator('.card')).toContainText('This map is only');
 	await expect(page.locator('.card h2')).toBeFocused();
 	const name = await page.locator('.card h2').innerText();
@@ -256,22 +307,32 @@ test('district map: if the City street map fails halfway, the backup takes over 
 	await page.locator('aside summary').click();
 	await expect(page.locator('.about')).toContainText('OpenFreeMap (OpenStreetMap data) instead');
 	await page.waitForLoadState('networkidle');
-	await page.getByRole('button', { name: 'See whole tower' }).click();
+	await page.getByRole('button', { name: 'See big disks' }).click();
+	await page.getByRole('button', { name: 'See whole towers' }).click();
 	await expect(page.locator('.tag').first()).toBeVisible(); // the columns are drawn again
 	expect(errors).toEqual([]);
 	await context.close();
 });
 
-test('district map: 3D, the whole tower, and back', async ({ browser }) => {
+test('district map: 3D opens with whole towers, then big disks, and back', async ({ browser }) => {
 	const { page, context } = await open(browser, `/${d}/map/`);
 	const tilt = page.getByRole('button', { name: '3D' });
 	await tilt.click();
 	await expect(tilt).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.strip')).toContainText('One disk is one complaint');
-	await page.getByRole('button', { name: 'See whole tower' }).click();
+	await expect(page.locator('.strip')).toContainText('Disks are squeezed so the tallest column fits.');
 	await expect(page.locator('.tag').first()).toBeVisible();
 	await expect.poll(() => hash(page)).toContain('whole=1');
 	expect(await hash(page)).toContain('pitch=55');
+	const most = fmt(await tallest(page));
+	await expect(page.locator('.tag', { hasText: new RegExp(`^${most}$`) })).toBeVisible(); // its top is on the map
+	await page.getByRole('button', { name: 'See big disks' }).click();
+	await expect(page.locator('.strip')).toContainText('↑ means the column goes on past the screen.');
+	await expect(page.locator('.tag', { hasText: `${most} ↑` })).toBeVisible();
+	await expect.poll(() => hash(page)).not.toContain('whole');
+	await page.getByRole('button', { name: 'See whole towers' }).click();
+	await expect(page.locator('.tag', { hasText: new RegExp(`^${most}$`) })).toBeVisible();
+	await expect.poll(() => hash(page)).toContain('whole=1');
 	expect(await axe(page)).toEqual([]);
 	await page.locator('.tag').first().click();
 	await expect(page.locator('.card')).toBeVisible();
@@ -287,6 +348,35 @@ test('district map: 3D, the whole tower, and back', async ({ browser }) => {
 	const top = (await phone.page.locator('aside').boundingBox())?.y ?? 0;
 	await expect.poll(async () => (await tags()).filter((y) => y > top + 8)).toEqual([]);
 	await phone.context.close();
+});
+
+test('district map: a 3D link opens with the disks it was shared with, from before and from now', async ({ browser }) => {
+	const at = 'v=15.00/40.66200/-73.95200';
+	const BIG = 'See big disks', WHOLE = 'See whole towers';
+	/** What the button offers on a link. @param {string} link @param {string} says */
+	const opens = async (link, says) => {
+		const { page, context } = await open(browser, `/${d}/map/#${link}`);
+		if (!link.includes('pitch')) await page.getByRole('button', { name: '3D' }).click();
+		await expect(page.locator('#tower'), link).toHaveText(says);
+		await expect(page.locator('.strip')).toContainText(says === BIG ? 'Disks are squeezed' : '↑ means');
+		return { page, context };
+	};
+	// From before: 1.1 wrote whole=1 for the whole tower, and nothing for big disks. The view is the one that was shared.
+	for (const [link, says] of [[`${at}&pitch=55&bearing=-20&whole=1`, BIG], [`${at}&pitch=55&bearing=-20&on=c311&c311=sized`, WHOLE], [`${at}&pitch=30&c311=stacks`, WHOLE]]) {
+		const { page, context } = await opens(link, says);
+		expect(await hash(page)).toContain(at);
+		await context.close();
+	}
+	// From now: a flat link opens 3D with whole towers, and what is in the link after each press opens the same again.
+	const { page, context } = await opens(at, BIG);
+	await expect.poll(() => hash(page)).toContain('whole=1');
+	const whole = (await hash(page)).slice(1);
+	await page.locator('#tower').click();
+	await expect.poll(() => hash(page)).not.toContain('whole');
+	const big = (await hash(page)).slice(1);
+	expect(big).toContain('pitch=55');
+	await context.close();
+	for (const [link, says] of [[whole, BIG], [big, WHOLE]]) await (await opens(link, says)).context.close();
 });
 
 test('district map: the menu opens another district with the same layers, and the whole city', async ({ browser }) => {
@@ -380,6 +470,14 @@ for (const size of SIZES)
 				}
 				return out;
 			}, edge);
+		/** What the disk button lies on: the source line, a button, the open options. */
+		const over = () => page.evaluate(() => {
+			const t = /** @type {Element} */ (document.querySelector('#tower')).getBoundingClientRect();
+			return [...document.querySelectorAll('.maplibregl-ctrl-attrib, .stage .open, .tools button, aside, .strip')].filter((e) => {
+				const r = e.getBoundingClientRect();
+				return r.width && r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom;
+			}).map((e) => e.className || e.tagName);
+		});
 		const map = /** @type {any} */ (await page.locator('.map').boundingBox());
 		expect(map.x).toBe(0);
 		expect(map.height).toBeGreaterThan(size[1] * 0.45);
@@ -397,8 +495,28 @@ for (const size of SIZES)
 			await page.getByRole('button', { name: 'Close search' }).tap();
 		}
 		await page.getByRole('button', { name: '3D' }).click();
-		await expect(page.getByRole('button', { name: 'See whole tower' })).toBeVisible();
-		expect(await bad()).toEqual([]);
+		for (const says of ['See big disks', 'See whole towers']) {
+			await expect(page.locator('#tower')).toHaveText(says);
+			expect(await bad()).toEqual([]);
+			expect(await over(), says).toEqual([]);
+			await page.locator('#tower').click();
+		}
+		// In its corner: at the left, above the source line. On a phone on its side, to the right of the two columns of buttons.
+		const tower = /** @type {any} */ (await page.locator('#tower').boundingBox());
+		expect([tower.x - map.x, tower.height]).toEqual([size[1] < 480 ? 114 : 10, 44]);
+		// Beside the open options, in 3D: the key is wide and short, under the totals, and the map keeps half of the screen.
+		if ([820, 844].includes(size[0])) {
+			if (small) await page.getByRole('button', { name: 'Map options' }).tap();
+			await expect(page.locator('aside')).toBeVisible();
+			await expect(page.locator('.strip li').last()).toContainText('One disk is one complaint.');
+			const [stage, strip, total, key] = await Promise.all(['.stage', '.strip', '.strip > p', '.strip ul'].map(async (s) => /** @type {any} */ (await page.locator(s).boundingBox())));
+			expect(stage.height).toBeGreaterThanOrEqual(size[1] / 2);
+			expect(key.y).toBeGreaterThanOrEqual(total.y + total.height);
+			expect(key.width).toBeGreaterThan(strip.width * 0.9);
+			expect(key.height).toBeLessThan(100);
+			expect(await page.locator('.strip ul').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0); // all of it shows
+			expect(await bad()).toEqual([]);
+		}
 		await page.goto('about:blank'); // the map reloads itself for a new #
 		await page.goto(`/${d}/map/#sel=${busiestAddress()}`);
 		await waitForMap(page);
@@ -431,4 +549,181 @@ test('district map: the side of a 311 column is drawn as dark as its contrast is
 	expect(share.length).toBeGreaterThan(500);
 	expect(share.reduce((a, b) => a + b, 0) / share.length).toBeLessThan(0.89);
 	await context.close();
+});
+
+/** An address the search will find: its words, and where. @param {any} page @param {{label: string, lon: number, lat: number, bin?: string}} o */
+const finds = (page, { label, lon, lat, bin }) => page.route('https://geosearch.planninglabs.nyc/**', (/** @type {any} */ r) => r.fulfill({ json: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { label, addendum: bin ? { pad: { bin } } : {} } }] } }));
+/** @param {import('@playwright/test').Page} page */
+const type = async (page) => {
+	await page.locator('#addr-search-input').fill('12 any st');
+	await page.locator('#addr-search-list li').first().click();
+};
+
+for (const how of ['with no page of its own', 'with its own page', 'found on another district\'s map'])
+	test(`district map: a typed address, ${how}, is in the link only when someone asks for it`, async ({ browser }) => {
+		const id = busiestAddress();
+		const a = JSON.parse(readFileSync(`static/data/address/${id}.json`, 'utf8'));
+		const other = districts().find((s) => s !== a.district && !M.districts[s].jia) ?? '';
+		const nearby = { label: '12 TYPED STREET, New York, NY', lon: a.lon + 0.0001, lat: a.lat }; // no page of its own
+		const secret = (/** @type {string} */ url) => /typed|sel=|pick=|q=|[?&]m=|lon=/i.test(decodeURIComponent(url)) || url.includes(a.lat.toFixed(4)) || url.includes(nearby.lon.toFixed(4));
+		/** @type {any} */
+		const at = how === 'with its own page' ? { ...nearby, label: a.street, bin: a.bin } : nearby;
+		const path = `/${how.startsWith('found') ? other : a.district}/map/`;
+		const { page, context } = await open(browser, path);
+		/** @type {string[]} */
+		const went = [];
+		page.on('framenavigated', (f) => f === page.mainFrame() && went.push(f.url()));
+		await finds(page, at);
+		await type(page);
+		await page.waitForURL(`**/${a.district}/map/**`);
+		await waitForMap(page);
+		await expect(page.locator('.panel h2')).toHaveText(a.street);
+		await expect(page.locator('.panel')).toContainText('What you looked up stays out of the link until you press this.');
+		await expect.poll(() => hash(page)).toContain('v=17.00/');
+		await page.getByRole('button', { name: 'Zoom in' }).click(); // the map writes its place again
+		await expect.poll(() => hash(page)).toContain('v=18.00/');
+		expect([page.url(), ...went].filter(secret)).toEqual([]);
+		expect(await page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]))).not.toMatch(/typed|lon/i);
+
+		await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (/** @type {string} */ t) => void (/** @type {any} */ (window).copied = t) } })); // not every browser lets a test read the real one
+		await page.getByRole('button', { name: 'Copy a link to this address' }).click();
+		await expect(page.locator('.panel')).toContainText('Link copied. Anyone with it can see this address.');
+		expect(secret(page.url())).toBe(false);
+		const link = await page.evaluate(() => /** @type {any} */ (window).copied);
+		expect(link).toContain(`sel=${id}`);
+		expect(link).toContain('pick=at/');
+		// Closing the card does not give it away, and the copied link opens the same card, and keeps it.
+		await page.keyboard.press('Escape');
+		await expect(page.locator('.card')).toHaveCount(0);
+		expect(secret(page.url())).toBe(false);
+		await page.goto('about:blank');
+		await page.goto(link);
+		await waitForMap(page);
+		await expect(page.locator('.panel h2')).toHaveText(a.street);
+		if (!at.bin) await expect(page.locator('.panel')).toContainText('You searched for 12 TYPED STREET');
+		expect(await hash(page)).toContain('pick=at/');
+		expect(await axe(page)).toEqual([]);
+		await context.close();
+	});
+
+for (const from of ['map/', ''])
+	test(`a typed address on its way from ${from ? 'another map' : 'a list'} is never stored, and is forgotten when that map does not open`, async ({ browser }) => {
+		const there = '/bk-jia355/'; // Prospect Park
+		const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+		const page = await context.newPage();
+		await page.addInitScript(() => {
+			const put = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (k, v) {
+				if (/typed/i.test(v)) window.name += `${k} `; // it stays through every page of the tab
+				put.call(this, k, v);
+			};
+		});
+		const kept = () => page.evaluate(() => JSON.stringify([window.name, { ...sessionStorage }, { ...localStorage }, history.state]));
+		await page.goto(`/bk-cd1/${from}`);
+		await (from ? waitForMap(page) : page.waitForLoadState('networkidle')); // the search box works only then
+		await finds(page, { label: 'THE TYPED LAWN, Brooklyn, NY', lon: -73.9691, lat: 40.6613 });
+		const down = (/** @type {URL} */ url) => url.pathname.startsWith(there);
+		await page.route(down, (r) => r.fulfill({ status: 503, body: 'try later' }));
+		await type(page);
+		await page.waitForURL(down);
+		await expect(page.locator('body')).toHaveText('try later'); // the server's own words: that map did not open
+		expect(await kept()).not.toMatch(/typed|slam/i);
+		await page.unroute(down);
+		await page.goto('/about/');
+		await page.goto(`${there}map/`);
+		await waitForMap(page);
+		await expect(page.locator('.card')).toHaveCount(0);
+		expect(await kept()).not.toMatch(/typed|slam.found/i);
+		await context.close();
+	});
+
+test('a typed address with nothing on file, from another page: the map opens on it, and the link does not say so', async ({ browser }) => {
+	const [lon, lat] = [-73.9691, 40.6613]; // in Prospect Park
+	const { page, context } = await open(browser, '/');
+	await page.goto('/about/');
+	await finds(page, { label: 'THE TYPED LAWN, Brooklyn, NY', lon, lat });
+	await type(page);
+	await page.waitForURL('**/map/**');
+	await waitForMap(page);
+	await expect(page.locator('.panel h2')).toHaveText('THE TYPED LAWN, Brooklyn, NY');
+	await expect.poll(() => hash(page)).toContain('v=17.00/');
+	expect(page.url()).not.toMatch(/lon=|typed|pick=/i);
+	// An older link that holds the place still opens it.
+	await page.goto(`/bk-cd9/map/?lon=${lon}&lat=${lat}`);
+	await waitForMap(page);
+	await expect(page.locator('.maplibregl-marker')).toHaveCount(1);
+	expect(await hash(page)).toContain('v=17.00/40.66130/-73.96910');
+	await context.close();
+});
+
+test('district map: 3D and a found address asked for before the map is there are done when it is', async ({ browser }) => {
+	const a = JSON.parse(readFileSync(`static/data/address/${busiestAddress()}.json`, 'utf8'));
+	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+	const page = await context.newPage();
+	let let_go = () => {};
+	const held = new Promise((ok) => (let_go = () => ok(null)));
+	await page.route('**/maplibre-gl.*.mjs', async (r) => { await held; await r.continue(); });
+	await finds(page, { label: a.street, lon: a.lon, lat: a.lat, bin: a.bin });
+	await page.goto(`/${a.district}/map/`);
+	const tilt = page.getByRole('button', { name: '3D' });
+	await tilt.click();
+	await expect(tilt).toHaveAttribute('aria-pressed', 'true');
+	await type(page);
+	await expect(page.locator('.panel h2')).toHaveText(a.street);
+	let_go();
+	await waitForMap(page);
+	await expect.poll(() => hash(page)).toContain('pitch=55');
+	expect(await hash(page)).toContain('v=17.00/');
+	await expect(tilt).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.locator('.panel h2')).toHaveText(a.street);
+	await context.close();
+});
+
+test('district map: "has not loaded" stays, with its button, when a switch fails after it', async ({ browser }) => {
+	const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+	const page = await context.newPage();
+	await page.route('**/dots.json', (r) => r.fulfill({ status: 503, body: '' }));
+	await page.goto(`/${d}/map/`);
+	await expect(page.locator('.status')).toContainText('The map has not loaded', { timeout: 20_000 });
+	await box(page, 'Past licenses').click();
+	await expect(box(page, 'Past licenses')).not.toBeChecked();
+	await page.getByRole('button', { name: 'Reset to default' }).click();
+	await expect(page.locator('.status')).toContainText('The map has not loaded');
+	await expect(page.locator('.status').getByRole('button', { name: 'Try again' })).toBeVisible();
+	await context.close();
+});
+
+test('both maps: a card stays in sight when the window gets as narrow as a phone', async ({ browser }) => {
+	for (const path of ['/', `/${d}/map/#sel=${busiestAddress()}`]) {
+		const { page, context } = await open(browser, path);
+		if (path === '/') await page.locator('#area').selectOption(d);
+		await expect(page.locator('.card')).toBeVisible();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(page.locator('aside')).toHaveCount(0);
+		await expect(page.locator('.card')).toBeVisible();
+		await context.close();
+	}
+});
+
+test('both maps: on a phone on its side, no button is over the source line or under the strip', async ({ browser }) => {
+	for (const path of ['/', `/${d}/map/`]) {
+		const { page, context } = await open(browser, path, [844, 390]);
+		const close = page.getByRole('button', { name: 'Close search' });
+		if (await close.count()) await close.click();
+		const line = /** @type {any} */ (await page.locator('.maplibregl-ctrl-attrib').boundingBox());
+		const buttons = await page.locator('.tools button').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
+		expect(buttons.length).toBeGreaterThan(3);
+		expect(Math.max(...buttons)).toBeLessThanOrEqual(line.y);
+		// Also with the options open, from before the phone was turned.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.getByRole('button', { name: 'Map options' }).first().click();
+		await page.setViewportSize({ width: 844, height: 390 });
+		await expect(page.locator('aside')).toBeVisible();
+		await expect.poll(() => page.evaluate(() => {
+			const at = /** @type {Element} */ (document.querySelector('.maplibregl-ctrl-attrib')).getBoundingClientRect();
+			const over = [...document.querySelectorAll('.tools button, aside, .strip')].map((e) => e.getBoundingClientRect()).filter((r) => r.left < at.right && r.right > at.left && r.top < at.bottom - 0.5 && r.bottom > at.top);
+			return [at.width > 100, over.length];
+		})).toEqual([true, 0]);
+		await context.close();
+	}
 });
