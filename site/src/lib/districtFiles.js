@@ -13,6 +13,9 @@ export const DISTRICT_FILES = {
 	},
 	past: (read) => pack(recordPoints(read('list.json'), ['liquor_inactive']).features, RECORDS),
 	c311: (read) => pack(read('points-311.geojson').features, CALLS),
+	// The names release 1.1's map asks for (scripts/unpublish.js). Nothing here asks for them; they go with #175.
+	'map-records': (read) => liveMapRecords(read('list.json')),
+	'map-inactive': (read) => recordPoints(read('list.json'), ['liquor_inactive']),
 	// One file for each tab of the List, so a tap loads that tab alone.
 	...Object.fromEntries(
 		Object.entries(LIST_PARTS).map(([tab, keys]) => [
