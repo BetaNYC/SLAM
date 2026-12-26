@@ -1,117 +1,95 @@
-# SLAM v2: rebuild the data from NYC and NYS open data, test, and publish to slam.beta.nyc.
-# Runs on every push to v2, by hand (Actions tab > Run workflow), and nightly.
-# Note: GitHub only runs `schedule` from the default branch, which is v2.
-# No secrets: every source SLAM v2 reads is open and keyless.
-# The data comes through data.beta.nyc, which refreshes at 11:15 pm in New York; a dataset that cannot
-# be read there comes from the City or the State, with a warning on the run's page (#160).
+# SLAM v2: build the site from the last good data, test it, and publish to slam.beta.nyc (#170).
+# Runs on every push to v2 that changes more than notes, when new data is ready (v2-data.yml starts it, nightly),
+# and by hand (Actions tab > Run workflow). It does not read the City's or the State's servers.
+#
+# THIS IS THE ONLY WORKFLOW THAT PUBLISHES A BUILD, and its file name matters: "Put back a saved version"
+# (put-back.yml) turns it off by name, so that nothing replaces the site it put back.
 name: SLAM v2 build and deploy
 
 on:
   push:
     branches: [v2]
+    paths-ignore: ["docs/**", "README.md", "PROTOTYPE.md", "site/README.md"]
   workflow_dispatch:
-  schedule:
-    - cron: "17 10 * * *" # 10:17 UTC, about 5-6am in New York
+    inputs:
+      data:
+        description: "Build from this older file on the \"data\" release (empty: the newest)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
+  actions: read
+
+# With its name written out, bash also stops when a step before a | fails, not only the last one:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+defaults:
+  run:
+    shell: bash
 
 concurrency:
   group: slam-v2-deploy
   cancel-in-progress: false
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
-  build:
+  # One commit and one data file for every job below.
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      file: ${{ steps.plan.outputs.file }}
+      ready: ${{ steps.plan.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: v2
-
-      - uses: astral-sh/setup-uv@v6
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: site/package-lock.json
-
-      # The GeoSearch caches keep the nightly run from re-geocoding every address.
-      # Raw pulls are refreshed every run; only geocodes are carried over.
-      - name: Restore geocode cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            pipeline/.cache/geocode.json
-            pipeline/.cache/geocode-address.json
-          key: slam-geocode-${{ github.run_id }}
-          restore-keys: slam-geocode-
-
-      # The City's address file as Parquet (~50 MB), refreshed by the build when its ETag
-      # changes (pipeline/slam_pipeline/padmatch.py, #86). Saves a 709 MB download each run.
-      - name: Restore City address file cache
-        uses: actions/cache@v4
-        with:
-          path: pipeline/.cache/pad
-          key: slam-pad-${{ github.run_id }}
-          restore-keys: slam-pad-
-
-      - name: Pipeline tests
-        working-directory: pipeline
-        run: uv run pytest -q
-
-      - name: Build data (live)
-        working-directory: pipeline
-        run: uv run python build.py
-
-      - name: Site tests and build
-        working-directory: site
+          sparse-checkout: scripts
+      - id: plan
+        env:
+          WANT: ${{ inputs.data }}
         run: |
-          npm ci
-          npm test
-          npm run check
-          npm run build
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          python3 scripts/data_store.py pick --tree "$(git rev-parse HEAD:pipeline)" --want "$WANT" | tee -a "$GITHUB_OUTPUT"
+          if grep -q ready=false "$GITHUB_OUTPUT"; then
+            echo "::notice::Not published yet: the pipeline changed and its data is not ready. The \"SLAM v2 data\" workflow makes it, then starts this one again."
+          fi
 
-      # axe-core, keyboard and phone-size checks on the built site (#53). Any serious or
-      # critical axe violation fails the run before anything is published.
-      - name: Accessibility tests
-        working-directory: site
-        run: |
-          npx playwright install --with-deps chromium
-          npm run test:a11y
-
-      # Everything the pipeline made, working files too: the published site leaves those out
-      # (site/scripts/unpublish.js), and pull request checks build from this (v2-site-a11y.yml).
-      - name: Pack the data
-        run: tar -czf "$RUNNER_TEMP/data.tar.gz" -C site/static data
-      - uses: actions/upload-artifact@v4
-        with:
-          name: slam-data
-          path: ${{ runner.temp }}/data.tar.gz
-          retention-days: 7
-          compression-level: 0
-
-      # GitHub Pages takes the site straight from this run (#89), so no night's copy is kept in the
-      # repository. The file stays a week: re-running its "publish" job alone puts that day's site back.
-      - name: Pack the site
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: site/build
-          retention-days: 7
+  site:
+    needs: plan
+    if: needs.plan.outputs.ready == 'true'
+    uses: ./.github/workflows/site-build.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+      data: ${{ needs.plan.outputs.file }}
+      keep-days: 7 # re-running a run's "publish" job alone puts that site back
 
   # Needs Settings > Pages > Source: "GitHub Actions". The slam.beta.nyc address is set there too.
+  # GitHub Pages takes the site straight from this run (#89), so no night's copy is kept in the repository.
   publish:
-    needs: build
+    needs: site
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      # A run that was already waiting when a saved version was put back must not publish over it.
+      - name: Is this workflow still on?
+        id: on
+        run: |
+          state=$(gh api "repos/$GH_REPO/actions/workflows/v2-deploy.yml" --jq .state)
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          [ "$state" = active ] || echo "::notice::Not published: v2-deploy.yml is turned off ($state). A saved version of the site was put back."
       - name: Publish to slam.beta.nyc
         id: deploy
+        if: steps.on.outputs.state == 'active'
         uses: actions/deploy-pages@v5

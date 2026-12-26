@@ -1,0 +1,132 @@
+# SLAM v2: build the site from the data already made, and run every test on it (#170). It never publishes. The deploy
+# (v2-deploy.yml) and the pull request checks (v2-site-a11y.yml) both call this, so they run the same checks.
+name: SLAM v2 site build and tests
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The commit to build. Empty: the one the caller runs on"
+        type: string
+        default: ""
+      data:
+        description: "A file on the data release (scripts/data_store.py). Empty: the last deploy's own"
+        type: string
+        default: ""
+      keep-days:
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+  actions: read
+
+# With its name written out, bash also stops when a step before a | fails, not only the last one:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  DATA: ${{ inputs.data }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Data
+        run: bash scripts/site_data.sh "$DATA"
+      - name: Build
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
+          python3 ../scripts/whole_site.py build
+      # The name and format GitHub Pages takes (#89), whether or not this run publishes.
+      - name: Pack the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/build
+          retention-days: ${{ inputs.keep-days }}
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Data
+        run: bash scripts/site_data.sh "$DATA"
+      - name: Unit tests and types
+        working-directory: site
+        run: |
+          npm ci
+          npm test
+          npm run check
+
+  # axe-core, keyboard and phone-size checks on the built site (#53), shared out over several machines.
+  # Any serious or critical axe violation fails the run, and so nothing is published.
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Data
+        run: bash scripts/site_data.sh "$DATA"
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+      - name: The built site
+        run: mkdir site/build && tar -xf artifact.tar -C site/build
+      - name: Playwright
+        id: playwright
+        working-directory: site
+        run: |
+          npm ci
+          echo "version=$(npx playwright --version | tr -dc 0-9.)" >> "$GITHUB_OUTPUT"
+      - name: The test browser, kept from the last run
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Accessibility tests (axe, keyboard, phone sizes), part ${{ matrix.part }} of ${{ strategy.job-total }}
+        working-directory: site
+        run: |
+          npx playwright install chromium
+          scripts/test-part.sh ${{ matrix.part }} ${{ strategy.job-total }}
+      - name: Keep the Playwright report when a check fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-${{ matrix.part }}
+          path: site/test-results/
+          retention-days: 7

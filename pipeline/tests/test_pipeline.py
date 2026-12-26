@@ -86,6 +86,12 @@ def test_check_rows_fails_when_field_absent_everywhere():
         check_rows("liquor_pending", rows, ["licensepermitid"])
 
 
+def test_check_rows_fails_on_an_empty_answer():
+    with pytest.raises(SchemaError, match="street_events: no rows"):
+        check_rows("street_events", [], ["event_id"])
+    check_rows("street_events", [], ["event_id"], True)  # a person said that it really has none
+
+
 def test_ocm_selection_never_includes_contact_name():
     assert "primary_contact_name" not in SOURCES_BY_KEY["cannabis_license"].fields
     for row in load("ocm_licenses_sample.json"):
