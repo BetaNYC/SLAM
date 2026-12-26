@@ -39,9 +39,10 @@
 		void data.slug;
 		L = {};
 		missed = {};
-		csvMissed = '';
 		tab = 'liquor';
 		showInactive = false;
+		q = '';
+		gradeFilter = '';
 	});
 
 	/** Load one tab's own rows, once. @param {string} part a key of LIST_PARTS */
@@ -100,35 +101,18 @@
 	const C311_COLS = ['rid', 'date', 'type', 'descriptor', 'street', 'zip', 'agency', 'status'];
 	const EV_COLS = ['rid', 'name', 'start', 'end', 'agency', 'type', 'location', 'street_side', 'closure', 'boards'];
 
-	/** Each tab's file: its rows as they are filtered now, and its columns. @type {Record<string, () => [any[], string[]]>} */
-	const CSV = {
-		liquor: () => [[...pending, ...active, ...(showInactive ? inactive : [])], REC_COLS],
-		cannabis: () => [cannabis, REC_COLS],
-		dining: () => [dining, REC_COLS],
-		events: () => [events, EV_COLS],
-		c311: () => [c311, C311_COLS],
-		health: () => [rest, REST_COLS],
-		sw: () => [swRows, SW_COLS]
-	};
-	/** Which tab's file could not be made, and what is said while its rows load. */
-	let csvMissed = $state(''), csvSay = $state('');
-
-	/** No file until every row it needs is here (#170). @param {string} [id] */
-	async function downloadCsv(id = tab) {
-		const part = id !== 'liquor' ? id : showInactive ? 'past' : '';
-		const slug = data.slug;
-		csvMissed = '';
-		if (part) {
-			csvSay = 'Loading…';
-			await ensure(part);
-			csvSay = '';
-			if (data.slug !== slug) return;
-			if (missed[part]) return void (csvMissed = id);
-		}
-		downloadText(`slam-${slug}-${id}.csv`, toCsv(...CSV[id]()));
+	/** Every row of this tab's file is here. Until then there is no file to download (#170). */
+	const allHere = $derived(tab === 'liquor' ? !showInactive || !!L.liquor_inactive : LIST_PARTS[/** @type {keyof typeof LIST_PARTS} */ (tab)][0] in L);
+	function downloadCsv() {
+		const name = `slam-${data.slug}-${tab}.csv`;
+		if (tab === 'liquor') downloadText(name, toCsv([...pending, ...active, ...(showInactive ? inactive : [])], REC_COLS));
+		else if (tab === 'cannabis') downloadText(name, toCsv(cannabis, REC_COLS));
+		else if (tab === 'dining') downloadText(name, toCsv(dining, REC_COLS));
+		else if (tab === 'c311') downloadText(name, toCsv(c311, C311_COLS));
+		else if (tab === 'health') downloadText(name, toCsv(rest, REST_COLS));
+		else if (tab === 'sw') downloadText(name, toCsv(swRows, SW_COLS));
+		else downloadText(name, toCsv(events, EV_COLS));
 	}
-	/** Why that file could not be made. */
-	const csvWhy = $derived(csvMissed && missed[csvMissed === 'liquor' ? 'past' : csvMissed]);
 
 	/** @param {KeyboardEvent} e @param {number} i */
 	function tabKey(e, i) {
@@ -176,13 +160,8 @@
 		Filter this tab
 		<input type="search" bind:value={q} placeholder="name, address, type…" />
 	</label>
-	<button class="btn" type="button" onclick={() => downloadCsv()}>Download CSV of this tab</button>
-	<span role="status">{csvSay}</span>
+	<button class="btn" type="button" disabled={!allHere} onclick={downloadCsv}>Download CSV of this tab</button>
 </div>
-{#if csvWhy}
-	<p class="no-print" role="alert">No file was made, because its rows did not load: {csvWhy}.
-		<button class="btn" type="button" onclick={() => downloadCsv(csvMissed)}>Try again</button></p>
-{/if}
 
 <div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
 	{#if tab === 'liquor'}
