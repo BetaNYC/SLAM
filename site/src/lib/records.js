@@ -6,6 +6,17 @@
  */
 
 export const RECORD_SOURCES = ['liquor_active', 'liquor_pending', 'liquor_inactive', 'cannabis_retail', 'cannabis_license', 'dining_out'];
+/** What each tab of a district's List loads when it is opened (#170), by tab: keys of list.json. The first tab's
+ * rows are in the page itself. `past` is the switch for past licenses on that first tab. */
+export const LIST_PARTS = {
+	past: ['liquor_inactive'],
+	cannabis: ['cannabis_retail', 'cannabis_license'],
+	dining: ['dining_out'],
+	events: ['street_events'],
+	c311: ['complaints_311'],
+	health: ['restaurants'],
+	sw: ['schools_worship']
+};
 export const LIVE_RECORD_SOURCES = ['liquor_active', 'liquor_pending', 'cannabis_retail', 'cannabis_license', 'dining_out'];
 
 /**

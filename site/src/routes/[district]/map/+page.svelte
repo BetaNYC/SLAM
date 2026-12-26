@@ -14,10 +14,12 @@
 	import NearMe from '#lib/NearMe.svelte';
 	import NearCard from '#lib/NearCard.svelte';
 	import ReportProblem from '#lib/ReportProblem.svelte';
-	import { cachedLoader, distanceM } from '#lib/addressSearch.js';
-	import { chooseBasemap, grayCityStyle, basemapSwitcher, basemapNote, carryOverlays, FALLBACK_STYLE_URL, LABEL_FONT } from '#lib/basemap.js';
+	import { cachedLoader, distanceM, outlineFile } from '#lib/addressSearch.js';
+	import MapHead from '#lib/MapHead.svelte';
+	import { drawn, streetFiles, streetMap } from '#lib/streetMap.js';
+	import { CALLS, RECORDS as DOTS, unpack } from '#lib/dotFile.js';
 	import { c311DotPaint, chipView, groupColorExpr, pointSummaries, sizedRadiusExpr } from '#lib/c311Display.js';
-	import { PIN, areas, bounds, middle } from '#lib/cityMap.js';
+	import { PIN, areas, bounds, middle, unpackShapes } from '#lib/cityMap.js';
 	import { columnLayer, columnsFrom, placeTags, tooTall } from '#lib/columns.js';
 	import { C311_GROUPS, SOURCE_COLOR, SOURCE_HOLLOW, SW_COLOR, c311Group, fmtStamp } from '#lib/format.js';
 	import { expiringDatesSoon, nycToday } from '#lib/records.js';
@@ -196,11 +198,11 @@
 	/** Load inactive liquor points on demand (not needed on initial load unless turned on). */
 	async function ensureInactive() {
 		if (inactiveLoaded) return;
-		const [extra] = await Promise.all([load(`${data.slug}/map-inactive.json`), first]);
+		const [past] = await Promise.all([load(`${data.slug}/past.json`), first]);
 		if (inactiveLoaded) return;
 		inactiveLoaded = true;
-		records = { type: 'FeatureCollection', features: [...records.features, ...extra.features] };
-		mapped = { ...mapped, liquor_inactive: extra.features.length };
+		records = { type: 'FeatureCollection', features: [...records.features, ...unpack(past, DOTS)] };
+		mapped = { ...mapped, liquor_inactive: past.n };
 		if (ready) map.getSource('records')?.setData(records);
 	}
 
@@ -216,22 +218,21 @@
 
 	/** @param {import('#lib/mapState.js').MapState} link @param {() => boolean} gone */
 	async function draw(link, gone) {
-		// Start district data fetches immediately, in parallel with MapLibre and the basemap,
-		// without blocking new ml.Map() (so MapLibre's worker, sprite, tiles and fonts start early).
+		// The district's own files do not wait for the map, or the map for them.
 		const wantInactive = on.liquor_inactive || link.pick?.kind === 'rec' || !!link.sel;
 		const wantPlaces = needsPlaces() || link.pick?.kind === 'sw';
 		first = Promise.all([
-			load(`${data.slug}/map-records.json`),
-			load(`data/${data.slug}/points-311.geojson`),
-			wantInactive ? load(`${data.slug}/map-inactive.json`) : Promise.resolve(null),
-			wantPlaces ? load(`data/${data.slug}/schools-worship.geojson`) : Promise.resolve(null)
+			load(`${data.slug}/dots.json`),
+			load(`${data.slug}/c311.json`),
+			wantInactive ? load(`${data.slug}/past.json`) : null,
+			wantPlaces ? load(`data/${data.slug}/schools-worship.geojson`) : null
 		]).then(([live, c311, past, sw]) => {
 			if (gone()) return;
 			inactiveLoaded = !!past;
-			records = { type: 'FeatureCollection', features: [...live.features, ...(past?.features ?? [])] };
+			records = { type: 'FeatureCollection', features: [...unpack(live, DOTS), ...(past ? unpack(past, DOTS) : [])] };
 			mapped = Object.fromEntries(DRAW.map((k) => [k, records.features.filter((/** @type {any} */ f) => f.properties.source === k).length]));
 			expiring = expiringDatesSoon(live.expiring_dates ?? [], nycToday());
-			calls = c311.features;
+			calls = unpack(c311, CALLS);
 			if (sw) {
 				places = sw;
 				placesLoaded = true;
@@ -240,38 +241,24 @@
 			loaded = true;
 		});
 		first.catch(() => {}); // handled where it is awaited, below
-		const [lib, { default: workerUrl }, outline, basemap] = await Promise.all([
-			import('maplibre-gl'),
-			import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
+		const [files, outline] = await Promise.all([
+			streetFiles(),
 			// This district's own outline: all 71 together are 3.8 MB (#92).
-			load(`data/lookup/outline-${data.slug}.json`),
-			chooseBasemap()
+			load(outlineFile(data.slug))
 		]);
 		if (gone()) return;
-		ml = lib;
-		ml.setWorkerUrl(workerUrl);
-		basemapLine = basemapNote(basemap.kind);
-		const box = bounds([outline.geometry]);
-		map = new ml.Map({ container, style: basemap.kind === 'city' ? grayCityStyle(basemap.style) : basemap.style, bounds: box, fitBoundsOptions: { padding: room() }, minZoom: 9, attributionControl: false });
-		map.addControl(new ml.AttributionControl({ customAttribution: [], compact: false }), 'bottom-left');
-		base = typeof basemap.style === 'object' ? Object.keys(basemap.style.sources) : [];
-		// The City basemap can fail after start-up: swap once to OpenFreeMap, keeping our layers (#lib/basemap.js).
-		const switcher = basemapSwitcher(basemap.kind, () => {
-			map.setStyle(FALLBACK_STYLE_URL, { diff: false, transformStyle: carryOverlays(base, LABEL_FONT.fallback) });
+		ml = files.ml;
+		const street = streetMap(files, { container, bounds: bounds([outline.geometry]), fitBoundsOptions: { padding: room() }, minZoom: 9 }, {
+			note: (line) => (basemapLine = line),
 			// The columns are our own layer, which a style cannot carry over.
-			map.on('styledata', () => ready && map.getSource('c311') && !map.getLayer('columns') && addColumns());
-			basemapLine = basemapNote('fallback');
+			swapped: (m) => m.on('styledata', () => ready && m.getSource('c311') && !m.getLayer('columns') && addColumns())
 		});
-		map.on('error', (/** @type {any} */ e) => {
-			console.warn('SLAM map error:', e?.error?.message ?? e);
-			switcher.handle(e);
-		});
-		const mapLoaded = new Promise((ok) => map.once('load', ok));
-		await Promise.all([first, mapLoaded]);
+		map = street.map;
+		const streets = new Promise((ok) => map.once('load', ok));
+		await Promise.all([first, street.styled]);
 		await tick();
 		if (gone()) return;
-		if (!base.length) base = Object.keys(map.getStyle().sources);
-		addLayers(outline, LABEL_FONT[basemap.kind]);
+		addLayers(outline, street.font());
 		ready = true;
 		const at = searched();
 		if (at) new ml.Marker({ color: PIN }).setLngLat(at).addTo(map);
@@ -290,8 +277,11 @@
 		map.on('mousemove', (/** @type {any} */ e) => (map.getCanvas().style.cursor = under(e.point, 4) ? 'pointer' : ''));
 		writeState();
 		if (near) drawNear();
+		await drawn(map, ['records', 'c311']);
+		if (gone()) return;
 		failed = false;
 		status = 'Map loaded. Tap anything on it to see its details.';
+		await streets; // the names of the districts around this one can wait for the streets
 		neighbors();
 	}
 
@@ -372,7 +362,7 @@
 
 	/** The districts around this one, for their names and a way there. The simple shapes the front page uses. */
 	async function neighbors() {
-		const geo = await load('city-shapes.json').catch(() => null);
+		const geo = await load('shapes.json').then(unpackShapes).catch(() => null);
 		if (!geo || !map?.getSource('others')) return;
 		const rest = geo.features.filter((/** @type {any} */ f) => f.properties.slug !== data.slug);
 		map.getSource('others').setData({ type: 'FeatureCollection', features: rest });
@@ -749,6 +739,7 @@
 </script>
 
 <svelte:head><title>Map: {data.district.label} — SLAM</title></svelte:head>
+<MapHead files={[`${data.slug}/dots.json`, `${data.slug}/c311.json`, outlineFile(data.slug)].map((f) => asset(/** @type {any} */ (f)))} />
 <!-- A link to another view of this same map, opened in this tab: the page reads its link once, so start over. -->
 <svelte:window {onkeydown} onhashchange={(e) => e.oldURL.split('#')[0] === e.newURL.split('#')[0] && location.reload()} />
 
@@ -781,7 +772,7 @@
 				{#each tags as t (t.c)}
 					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(spot([t.c.lon, t.c.lat]))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
 				{/each}
-				<p class="status" class:shown={failed || status === MISSED} role="status">{status}</p>
+				<p class="status" class:shown={failed || status === MISSED} role="status">{status}{#if failed} <button class="btn" type="button" onclick={() => location.reload()}>Try again</button>{/if}</p>
 				<div class="tools" class:four={mounted && !searchIn && !panelOpen} role="group" aria-label="Zoom, 3D and find">
 					<button type="button" aria-label="Zoom in" onclick={() => map?.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
 					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>

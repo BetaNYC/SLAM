@@ -216,10 +216,12 @@ async def time_actions(browser, base_url: str, phone: bool, runs: int):
         await configure_device(ctx, pg, phone)
         await pg.goto(base_url.rstrip("/") + "/mn-cd5/", wait_until="commit", timeout=90_000)
         await wait_list_ready(pg)
+        await pg.wait_for_timeout(1500)  # until the page's code runs, a tap on a tab does nothing
         t0 = time.monotonic()
         await pg.locator("#tab-health").click()
         await pg.wait_for_function(
-            "() => document.querySelectorAll('#panel tbody tr').length > 1000", timeout=30_000
+            # The liquor tab has over 1,000 rows too, so wait for this tab's own words.
+            "() => /health grade/.test(document.querySelector('#panel caption')?.textContent ?? '')", timeout=30_000
         )
         await next_paint(pg)
         timings["list_mn_cd5_health_tab_ms"].append((time.monotonic() - t0) * 1000)

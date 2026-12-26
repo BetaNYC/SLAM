@@ -78,6 +78,8 @@ cd build && python3 -m http.server 4173 --bind 127.0.0.1
 
 `site/static/data/`, `site/build/` and `pipeline/.cache/` are not committed.
 
+**What a browser loads.** The pipeline writes full files to `site/static/data/`. The site build makes small ones from them ([#170](https://github.com/BetaNYC/SLAM/issues/170)): for each district, the map's dots (`dots.json`, `past.json`, `c311.json`) and one file for each tab of its list (`list-*.json`), and `shapes.json` for the whole city. The code is in `site/src/lib/districtFiles.js` and `dotFile.js`, and `site/tests/dotFile.test.js` checks that nothing is lost or counted another way. The full files that no page asks for are then left out of the published site (`site/scripts/unpublish.js`); those that a page of release 1.1 may still ask for stay until two weeks after 2.0 is live ([#175](https://github.com/BetaNYC/SLAM/issues/175)); each deploy run keeps them, as `slam-data`, for the pull request checks.
+
 ## Visit counting (GoatCounter)
 
 SLAM counts visits with [GoatCounter](https://www.goatcounter.com/), an open-source counter that sets no cookies, on BetaNYC's shared account (`betanyc.goatcounter.com`). The About page ("What we measure about visits") says the same in plain language.

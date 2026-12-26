@@ -46,7 +46,10 @@ jobs:
         run: |
           mkdir -p site/static
           run=$(gh run list --workflow v2-deploy.yml --branch v2 --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          if gh run download "$run" --name github-pages --dir "$RUNNER_TEMP/last"; then
+          if gh run download "$run" --name slam-data --dir "$RUNNER_TEMP/last"; then
+            tar -xzf "$RUNNER_TEMP/last/data.tar.gz" -C site/static
+          # A run from before #170 has no slam-data: its site still holds all of the data.
+          elif gh run download "$run" --name github-pages --dir "$RUNNER_TEMP/last"; then
             tar -xf "$RUNNER_TEMP/last/artifact.tar" -C site/static ./data
           else
             echo "::warning::No published site from the past week to download; using the gh-pages branch"

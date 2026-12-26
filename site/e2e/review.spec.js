@@ -7,6 +7,8 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+/** The test server's (playwright.config.js). */
+const PORT = process.env.PORT ?? 4173;
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const BLOCKING = ['serious', 'critical'];
 const batches = JSON.parse(readFileSync(resolve('build/review/batches.json'), 'utf8'));
@@ -26,7 +28,7 @@ function sameOriginOnly(/** @type {import('@playwright/test').Page} */ page) {
 	const foreign = [];
 	page.on('request', (req) => {
 		const u = new URL(req.url());
-		if (!['127.0.0.1:4173'].includes(u.host) && !['data:', 'blob:'].includes(u.protocol)) foreign.push(req.url());
+		if (![`127.0.0.1:${PORT}`].includes(u.host) && !['data:', 'blob:'].includes(u.protocol)) foreign.push(req.url());
 	});
 	return foreign;
 }
@@ -128,7 +130,7 @@ test('answers survive a reload; an unknown batch falls back to a real one', asyn
 const MOCK_ENDPOINT = 'https://www.beta.nyc/wp-json/betanyc-data/v1/report';
 // The endpoint must expose Retry-After to the page (Access-Control-Expose-Headers), or a
 // cross-origin fetch cannot read it and the page falls back to "about an hour".
-const CORS = { 'Access-Control-Allow-Origin': 'http://127.0.0.1:4173', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Expose-Headers': 'Retry-After' };
+const CORS = { 'Access-Control-Allow-Origin': `http://127.0.0.1:${PORT}`, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Expose-Headers': 'Retry-After' };
 
 /**
  * @param {import('@playwright/test').Page} page
@@ -224,8 +226,8 @@ test('framed by another site: nothing to click, a plain message instead', async 
 	// The guard reacts to any framing (window.top !== window.self), whatever the origin.
 	// Chromium's local network access checks block a test page on another origin from framing
 	// 127.0.0.1, so the framing page is mocked on the same server.
-	await page.route('http://127.0.0.1:4173/framer.html', (route) =>
-		route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title><iframe title="framed" src="http://127.0.0.1:4173/review/?batch=b01" width="800" height="600"></iframe>' })
+	await page.route(`http://127.0.0.1:${PORT}/framer.html`, (route) =>
+		route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><title>x</title><iframe title="framed" src="http://127.0.0.1:${PORT}/review/?batch=b01" width="800" height="600"></iframe>` })
 	);
 	await page.goto('/framer.html');
 	const frame = page.frameLocator('iframe');

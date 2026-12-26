@@ -30,7 +30,9 @@
 	/** @type {HTMLElement | undefined} */
 	let heading = $state();
 
+	let attempt = $state(0);
 	$effect(() => {
+		void attempt;
 		const aid = sel?.aid;
 		a = null;
 		error = '';
@@ -94,6 +96,7 @@
 			{:else if error}
 				<h2 id="panel-h" tabindex="-1" bind:this={heading}>Address</h2>
 				<p>{error}</p>
+				<p><button class="btn" type="button" onclick={() => attempt++}>Try again</button></p>
 			{:else if a}
 				<h2 id="panel-h" tabindex="-1" bind:this={heading}>{a.street}</h2>
 				<p class="muted">{a.city ?? ''} {a.zip ?? ''}{#if a.bin}{` · BIN ${a.bin}`}{/if}</p>

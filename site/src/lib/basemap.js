@@ -164,9 +164,18 @@ export function cityResourceProbes(style) {
 	return out;
 }
 
+/** What the City's service is asked before a map starts: its style, one tile, the sprite's index and the street
+ * names' letters. All at the same time (#170): the last two are where the style says they are, checked below. */
+export const CITY_PROBES = [
+	CITY_STYLE_URL,
+	`${CITY_SERVICE_URL}/${CITY_PROBE_TILE}`,
+	`${CITY_SERVICE_URL}/resources/sprites/sprite.json`,
+	`${CITY_SERVICE_URL}/resources/fonts/NimbusSanL Regular/0-255.pbf`
+];
+
 /**
- * Pick the basemap. Fetches the City style and one City tile in parallel, then the style's sprite
- * index and one glyph range (street-name font, codepoints 0-255). If any fails, times out or the
+ * Pick the basemap. Asks for everything in CITY_PROBES at once, and for any sprite index or glyph range the
+ * style names that was not in that list. If any fails, times out or the
  * style is not a usable v8 style, returns the OpenFreeMap style URL instead. On timeout or failure
  * the pending City requests are aborted.
  * @param {{ fetch?: typeof fetch, timeoutMs?: number }} [opts]
@@ -179,13 +188,16 @@ export async function chooseBasemap({ fetch: f = globalThis.fetch, timeoutMs = D
 			return r;
 		};
 		const style = await withDeadline(async (signal) => {
-			const [raw] = await Promise.all([
-				f(CITY_STYLE_URL, { signal }).then(ok).then((r) => r.json()),
-				f(`${CITY_SERVICE_URL}/${CITY_PROBE_TILE}`, { signal }).then(ok)
-			]);
+			const [styled, ...asked] = CITY_PROBES.map((u) => f(u, { signal }).then(ok));
+			// Settled now or later: a style that has moved its files is the one to believe.
+			for (const p of asked) p.catch(() => {});
+			const [raw] = await Promise.all([styled.then((r) => r.json()), asked[0]]);
 			if (!isUsableStyle(raw)) throw new Error('the City style is not a usable MapLibre style');
 			const abs = absolutizeCityStyle(raw);
-			await Promise.all(cityResourceProbes(abs).map((u) => f(u, { signal }).then(ok)));
+			await Promise.all(cityResourceProbes(abs).map((u) => {
+				const i = CITY_PROBES.indexOf(u);
+				return i < 0 ? f(u, { signal }).then(ok) : asked[i - 1];
+			}));
 			return abs;
 		}, timeoutMs);
 		return { kind: 'city', style: quietCityStyle(style) };

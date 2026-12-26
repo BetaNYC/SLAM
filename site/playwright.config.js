@@ -3,7 +3,9 @@
 // Docs: https://playwright.dev/docs/test-configuration and https://playwright.dev/docs/test-webserver
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+const PORT = Number(process.env.PORT ?? 4173);
+/** To try another browser: BROWSER=webkit npm run test:a11y -- --project=desktop */
+const browserName = /** @type {'chromium' | 'firefox' | 'webkit'} */ (process.env.BROWSER ?? 'chromium');
 
 export default defineConfig({
 	testDir: 'e2e',
@@ -12,7 +14,7 @@ export default defineConfig({
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [['list'], ['github']] : 'list',
 	timeout: 60_000, // the maps are drawn without a graphics card here, which is slow
-	use: { baseURL: `http://127.0.0.1:${PORT}` },
+	use: { baseURL: `http://127.0.0.1:${PORT}`, browserName },
 	// A desktop and the two phone sizes from #53 (360 x 800 and 390 x 844), all in Chromium.
 	projects: [
 		{ name: 'desktop', use: { ...devices['Desktop Chrome'] } },

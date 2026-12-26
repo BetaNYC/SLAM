@@ -124,7 +124,7 @@ test('chooseBasemap aborts the pending City requests when it times out', async (
 		fetch: /** @type {any} */ ((/** @type {string} */ _u, /** @type {any} */ o) => (signals.push(o.signal), new Promise(() => {})))
 	});
 	assert.equal(b.kind, 'fallback');
-	assert.equal(signals.length, 2);
+	assert.equal(signals.length, 4); // the style, a tile, the sprite's index and the letters, all at once (#170)
 	assert.ok(signals.every((s) => s.aborted), 'every City fetch was aborted');
 });
 

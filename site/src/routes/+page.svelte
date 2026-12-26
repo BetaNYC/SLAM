@@ -15,8 +15,9 @@
 	import { AIM, FINDING, NOT_KEPT, drawYou, roughWords, whereAmI } from '#lib/nearMe.js';
 	import { fmtStamp } from '#lib/format.js';
 	import { scrollRegion } from '#lib/scrollRegion.js';
-	import { chooseBasemap, grayCityStyle, basemapSwitcher, carryOverlays, basemapNote, FALLBACK_STYLE_URL, LABEL_FONT } from '#lib/basemap.js';
-	import { MEASURES, RAMP, PARK, PIN, shade, keyWords, areas, inBorough, middle, bounds } from '#lib/cityMap.js';
+	import MapHead from '#lib/MapHead.svelte';
+	import { drawn, streetFiles, streetMap } from '#lib/streetMap.js';
+	import { MEASURES, RAMP, PARK, PIN, shade, keyWords, areas, inBorough, middle, bounds, unpackShapes } from '#lib/cityMap.js';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import '#lib/fullmap.css';
 
@@ -103,43 +104,28 @@
 
 	/** @param {() => boolean} cancelled */
 	async function draw(cancelled) {
-		const [ml, { default: workerUrl }, geo, basemap] = await Promise.all([
-			import('maplibre-gl'),
-			import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
-			fetch(asset(/** @type {any} */ ('city-shapes.json'))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status} for the district shapes`)))),
-			chooseBasemap()
-		]);
+		const [files, geo] = await Promise.all([streetFiles(), load('shapes.json').then(unpackShapes)]);
 		if (cancelled()) return;
-		ml.setWorkerUrl(workerUrl);
-		Marker = ml.Marker;
+		Marker = files.ml.Marker;
 		shapes = Object.fromEntries(geo.features.map((/** @type {any} */ f) => [f.properties.slug, f.geometry]));
-		basemapLine = basemapNote(basemap.kind);
-		map = new ml.Map({ container, style: basemap.kind === 'city' ? grayCityStyle(basemap.style) : basemap.style, bounds: bounds(Object.values(shapes)), fitBoundsOptions: { padding: room() }, minZoom: 8, maxPitch: 0, dragRotate: false, attributionControl: false });
+		const street = streetMap(files, { container, bounds: bounds(Object.values(shapes)), fitBoundsOptions: { padding: room() }, minZoom: 8, maxPitch: 0, dragRotate: false }, {
+			note: (line) => (basemapLine = line),
+			swapped: (m) => m.once('styledata', hideNames)
+		});
+		map = street.map;
 		map.touchZoomRotate.disableRotation();
-		map.addControl(new ml.AttributionControl({ customAttribution: [], compact: false }), 'bottom-left');
-		// The City basemap can fail after start-up: swap once to OpenFreeMap, keeping our layers (#lib/basemap.js).
-		/** @type {string[]} */
-		let base = typeof basemap.style === 'object' ? Object.keys(basemap.style.sources) : [];
-		const switcher = basemapSwitcher(basemap.kind, () => {
-			map.setStyle(FALLBACK_STYLE_URL, { diff: false, transformStyle: carryOverlays(base, LABEL_FONT.fallback) });
-			map.once('styledata', hideNames);
-			basemapLine = basemapNote('fallback');
-		});
-		map.on('error', (/** @type {any} */ e) => {
-			console.warn('SLAM map error:', e?.error?.message ?? e);
-			switcher.handle(e);
-		});
-		map.on('load', () => {
-			if (!base.length) base = Object.keys(map.getStyle().sources);
-			addLayers(geo, LABEL_FONT[basemap.kind]);
-			ready = true;
-			paint();
-			outline();
-			mark();
-			if (picked) show(picked);
-			failed = false;
-			status = 'Map loaded.';
-		});
+		await street.styled;
+		if (cancelled()) return;
+		addLayers(geo, street.font());
+		ready = true;
+		paint();
+		outline();
+		mark();
+		if (picked) show(picked);
+		await drawn(map, ['cd', 'cd-at']);
+		if (cancelled()) return;
+		failed = false;
+		status = 'Map loaded.';
 	}
 
 	/** The street map's own names wait until you zoom in, so the district numbers can be read. */
@@ -306,6 +292,7 @@
 	<!-- With no JavaScript there is no map: show the list, whose links are the districts' own pages. -->
 	<noscript><style>#map, #tab-map, #tab-list { display: none !important } #list { display: block !important }</style></noscript>
 </svelte:head>
+<MapHead files={[asset(/** @type {any} */ ('shapes.json'))]} />
 <svelte:window {onhashchange} {onkeydown} />
 
 {#snippet icon(/** @type {string} */ d)}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path {d} /></svg>{/snippet}
@@ -376,7 +363,7 @@
 		<section id="map" aria-label="Map of the city">
 			<div class="stage">
 				<div class="map" bind:this={container} role="region" aria-label="Map of New York City's community districts. The List tab has the same numbers as text."></div>
-				<p class="status" class:shown={failed} role="status">{status}</p>
+				<p class="status" class:shown={failed} role="status">{status}{#if failed} <button class="btn" type="button" onclick={() => location.reload()}>Try again</button>{/if}</p>
 				<div class="tools" role="group" aria-label="Zoom and find">
 					<button type="button" aria-label="Zoom in" onclick={() => map?.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
 					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>

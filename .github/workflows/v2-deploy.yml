@@ -81,9 +81,19 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:a11y
 
+      # Everything the pipeline made, working files too: the published site leaves those out
+      # (site/scripts/unpublish.js), and pull request checks build from this (v2-site-a11y.yml).
+      - name: Pack the data
+        run: tar -czf "$RUNNER_TEMP/data.tar.gz" -C site/static data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slam-data
+          path: ${{ runner.temp }}/data.tar.gz
+          retention-days: 7
+          compression-level: 0
+
       # GitHub Pages takes the site straight from this run (#89), so no night's copy is kept in the
-      # repository. The file stays a week: pull request checks build from its data
-      # (v2-site-a11y.yml), and re-running its "publish" job alone puts that day's site back.
+      # repository. The file stays a week: re-running its "publish" job alone puts that day's site back.
       - name: Pack the site
         uses: actions/upload-pages-artifact@v5
         with:
