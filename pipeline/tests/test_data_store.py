@@ -96,5 +96,5 @@ def test_only_the_workflow_that_put_back_turns_off_publishes_a_build():
     assert re.search(r"if: steps\.on\.outputs\.state == 'active'\n\s+uses: actions/deploy-pages", publish)
     assert 'if [ "$state" = active ]' in flows["v2-data.yml"]
     # Every test comes before it.
-    assert "needs: site\n" in publish and "npm run test:a11y" in flows["site-build.yml"]
+    assert "needs: site\n" in publish and "scripts/test-part.sh ${{ matrix.part }} ${{ strategy.job-total }}" in flows["site-build.yml"]
     assert 'cron: "17 10 * * *"' in flows["v2-data.yml"]
