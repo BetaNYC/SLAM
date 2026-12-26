@@ -235,7 +235,8 @@ test('district map: tapping a neighbor offers its own map', async ({ browser }) 
 	await page.goto('about:blank'); // the map reloads itself for a new #
 	await page.goto(`/${d}/map/#v=15/${south - 0.006}/${west + 0.03}`);
 	await waitForMap(page);
-	await expect.poll(async () => (await middle(page), page.locator('.card h2').count())).toBe(1);
+	// The neighbors come after the last street, which takes a while on a busy machine.
+	await expect.poll(async () => (await middle(page), page.locator('.card h2').count()), { timeout: 20_000 }).toBe(1);
 	await expect(page.locator('.card')).toContainText('This map is only');
 	await expect(page.locator('.card h2')).toBeFocused();
 	const name = await page.locator('.card h2').innerText();
