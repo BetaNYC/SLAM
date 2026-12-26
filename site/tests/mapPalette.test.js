@@ -259,9 +259,8 @@ test('311 dots (#116): the regression, and dense blocks stay dots, not a blob', 
 });
 
 test('311 columns on a tilted map (#142): the sides of every disk >= 3:1 on land', () => {
-	// #lib/columns.js multiplies a kind's color by 0.72 to 1 around the side, 0.86 on average; the lid, a thin
-	// ellipse on top, is 12% lighter.
+	// The shared core draws a side at 0.86 of its kind's color on average; what is really drawn is checked in
+	// e2e/district-map.spec.js.
 	const dim = (/** @type {string} */ hex, /** @type {number} */ k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-	assert.match(readFileSync('src/lib/core/columns.js', 'utf8'), /v_light = 0\.86 \+ 0\.14/);
 	for (const g of C311_GROUPS) for (const s of DOT_LAND) assert.ok(contrast(dim(g.color, 0.86), DOT_SURFACES[/** @type {keyof typeof DOT_SURFACES} */ (s)]) >= 3, `${g.key} on ${s}`);
 });
