@@ -11,7 +11,7 @@ import { dayName, monthName, monthsBetween } from '../src/lib/months.js';
 const M = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
 const d = districts().includes('bk-cd9') ? 'bk-cd9' : districts()[0];
 const ENDPOINT = 'https://www.beta.nyc/wp-json/betanyc-data/v1/report';
-const SIZES = [[377, 580], [466, 678], [669, 820], [820, 1180], [951, 537], [390, 844], [1440, 900]];
+const SIZES = [[377, 580], [466, 678], [669, 820], [820, 1180], [951, 537], [844, 390], [390, 844], [1440, 900]];
 const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'sets its own sizes'));
@@ -501,9 +501,22 @@ for (const size of SIZES)
 			expect(await over(), says).toEqual([]);
 			await page.locator('#tower').click();
 		}
-		// In its corner: at the left, above the source line.
+		// In its corner: at the left, above the source line. On a phone on its side, to the right of the two columns of buttons.
 		const tower = /** @type {any} */ (await page.locator('#tower').boundingBox());
-		expect([tower.x - map.x, tower.height]).toEqual([10, 44]);
+		expect([tower.x - map.x, tower.height]).toEqual([size[1] < 480 ? 114 : 10, 44]);
+		// Beside the open options, in 3D: the key is wide and short, under the totals, and the map keeps half of the screen.
+		if ([820, 844].includes(size[0])) {
+			if (small) await page.getByRole('button', { name: 'Map options' }).tap();
+			await expect(page.locator('aside')).toBeVisible();
+			await expect(page.locator('.strip li').last()).toContainText('One disk is one complaint.');
+			const [stage, strip, total, key] = await Promise.all(['.stage', '.strip', '.strip > p', '.strip ul'].map(async (s) => /** @type {any} */ (await page.locator(s).boundingBox())));
+			expect(stage.height).toBeGreaterThanOrEqual(size[1] / 2);
+			expect(key.y).toBeGreaterThanOrEqual(total.y + total.height);
+			expect(key.width).toBeGreaterThan(strip.width * 0.9);
+			expect(key.height).toBeLessThan(100);
+			expect(await page.locator('.strip ul').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0); // all of it shows
+			expect(await bad()).toEqual([]);
+		}
 		await page.goto('about:blank'); // the map reloads itself for a new #
 		await page.goto(`/${d}/map/#sel=${busiestAddress()}`);
 		await waitForMap(page);

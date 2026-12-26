@@ -38,5 +38,15 @@
 	.strip strong { color: var(--blue); }
 	/* With the options open beside a small map, the key needs the room more than the bars do. */
 	@media (min-width: 768px) and (max-width: 1150px) { :global(.app:has(aside)) .strip :global(.months) { display: none; } }
+	/* There, on an upright tablet or a phone on its side, the key goes under the totals: beside them it is one thin, tall column. */
+	@media (min-width: 768px) and (max-width: 960px) and (orientation: portrait), (min-width: 768px) and (max-height: 479px) {
+		:global(.app:has(aside)) .strip { flex-direction: column; align-items: stretch; }
+		:global(.app:has(aside)) .strip ul { margin-right: -62px; } /* under the Hide button too */
+	}
+	/* A phone on its side: the map keeps half of the screen, and a long key scrolls. */
+	@media (min-width: 768px) and (max-height: 479px) {
+		:global(.app:has(aside)) .strip { gap: 2px; max-height: calc(100% - 50dvh); padding-block: 5px; }
+		:global(.app:has(aside)) .strip ul { min-height: 0; overflow-y: auto; }
+	}
 	@media (max-width: 767px) { .strip p { min-height: 0; } }
 </style>
