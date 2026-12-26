@@ -105,9 +105,21 @@ Data and site are apart ([#170](https://github.com/BetaNYC/SLAM/issues/170)). Ch
 
 They need no secrets; every source is open and keyless. `v2` is the default branch, so the nightly run is on (#90).
 
-**Where the data is kept:** as files on the [`data` release](https://github.com/BetaNYC/SLAM/releases/tag/data), which does not expire. The last five are there. Each name says when it was made and by which version of `pipeline/` (`scripts/data_store.py`). When a push changes `pipeline/`, the site waits for the data that code makes. If a data build fails, nothing is kept and the site stays as it is. The same when a source comes back empty, or with less than half the rows it had in the last data kept: the run stops and names it. If the numbers are right, run "SLAM v2 data" by hand and tick "Keep it even if". A new file never replaces one that is there, and an old one goes only when the new one has arrived whole. If the newest data turns out to be bad, run "SLAM v2 build and deploy" by hand and type the name of an older file: it is used even if older pipeline code made it. The next push or nightly run goes back to the newest.
+**Where the data is kept:** as files on the [`data` release](https://github.com/BetaNYC/SLAM/releases/tag/data), which does not expire. The last five are there. Each name says when it was made, by which version of `pipeline/`, and the start of its SHA-256; a file that does not match its name did not arrive whole and is never used (`scripts/data_store.py`). When a push changes `pipeline/`, the site waits for the data that code makes. If a data build fails, nothing is kept and the site stays as it is. The same when a source comes back empty, or with less than half the rows it had in the last data kept: the run stops and names it (see "When a source is empty"). A new file never replaces one that is there, and an old one goes only when the new one has arrived whole. If the newest data turns out to be bad, run "SLAM v2 build and deploy" by hand and type the name of an older file: it is used even if older pipeline code made it. The next push or nightly run goes back to the newest.
 
-**To put an earlier site back,** the quick way: Actions tab, "Put back a saved version", Run workflow, and type the version, such as `release-1.0`. It gets the saved site and checks that it is whole; if not, nothing changes. Then it turns `v2-deploy.yml` off, so no push and no nightly data can replace the old site. The nightly data is still made and kept. To go back to normal: fix or undo the code with a pull request, then Enable "SLAM v2 build and deploy" and run it.
+**When a source is empty, or far smaller than last time:** the run fails and names the source. The site stays up, on the last good data, and does not refresh until someone acts.
+
+1. Look at the dataset on its own page (the links are in About). If it has rows there, this was a fault: run "SLAM v2 data" again later, with nothing ticked.
+2. If it really has no rows, or that few, run it once with the override, which lets **every** source through, so read the run's warnings after:
+
+   ```bash
+   gh workflow run v2-data.yml -R BetaNYC/SLAM --ref v2 -f anyway=true
+   ```
+
+   Or: Actions tab, "SLAM v2 data", Run workflow, tick "Keep it even if".
+3. The nightly run never uses the override. So while a source is empty it stops every night, and each refresh needs that command. If the source is gone for good, take it out of `pipeline/` with a pull request.
+
+**To put an earlier site back,** the quick way: Actions tab, "Put back a saved version", Run workflow, and type the version, such as `release-1.0`. It gets the saved site and checks that it is whole (every district's pages and data, every address, and every file that a page names: `scripts/whole_site.py`); if not, nothing changes. Then it turns `v2-deploy.yml` off, so no push and no nightly data can replace the old site. The nightly data is still made and kept. To go back to normal: fix or undo the code with a pull request, then Enable "SLAM v2 build and deploy" and run it.
 
 To put back only the last few days: each run's site is kept for a week.
 

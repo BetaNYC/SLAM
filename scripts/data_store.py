@@ -6,9 +6,11 @@
     data_store.py pick [--tree TREE] [--want X]   print GitHub step outputs: file=<name or empty>, ready=true|false
     data_store.py get NAME DIR                    download one and unpack it into DIR (it makes DIR/data)
 
-A file's name says when it was made and by which version of `pipeline/`:
-slam-data-20261226T103107Z-0123456789ab.tar.gz. A site build uses the newest only when that version is the one on v2:
-new code that needs new data waits for it (.github/workflows/v2-data.yml starts the site build when it is ready).
+A file's name says when it was made, by which version of `pipeline/`, and the start of its own SHA-256:
+slam-data-20261226T103107Z-0123456789ab-ba9876543210.tar.gz. GitHub says the SHA-256 of what it got, so an upload that
+broke off never counts, whatever stopped after it: it is not picked and not compared with, and the next save drops it.
+A site build uses the newest only when its pipeline version is the one on v2: new code that needs new data waits for
+it (.github/workflows/v2-data.yml starts the site build when it is ready).
 """
 import argparse
 import hashlib
@@ -26,7 +28,7 @@ KEEP = 5
 #: A source with less than this share of the rows it had last time is taken for a fault. A guess, on the safe side:
 #: raise it when a few months of nights show how little the sources move.
 FAR_BELOW = 0.5
-NAME = re.compile(r"slam-data-(\d{8}T\d{6}Z)-([0-9a-f]{12})\.tar\.gz")
+NAME = re.compile(r"slam-data-(\d{8}T\d{6}Z)-([0-9a-f]{12})-([0-9a-f]{12})\.tar\.gz")
 
 
 def newest_first(names: list[str]) -> list[str]:
@@ -60,8 +62,13 @@ def assets() -> list[dict]:
 
 
 def names(of: list[dict] | None = None) -> list[str]:
-    """The files that arrived whole."""
-    return [a["name"] for a in (assets() if of is None else of) if a.get("state", "uploaded") == "uploaded"]
+    """The files that arrived whole: GitHub's SHA-256 of what it has is the one in the name."""
+    return [a["name"] for a in (assets() if of is None else of)
+            if (m := NAME.fullmatch(a["name"])) and (a.get("digest") or "").startswith(f"sha256:{m[3]}")]
+
+
+def sha(file: Path) -> str:
+    return hashlib.sha256(file.read_bytes()).hexdigest()[:12]
 
 
 def counts(file: Path) -> dict[str, int]:
@@ -78,7 +85,7 @@ def too_thin(new: dict[str, int], last: dict[str, int]) -> list[str]:
 def save(file: Path, tree: str, anyway: bool = False) -> str:
     """Keep a file under a name of its own. Nothing that is there is written over, and an old file goes only when the
     new one has arrived whole."""
-    name = f"slam-data-{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{tree[:12]}.tar.gz"
+    name = f"slam-data-{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{tree[:12]}-{sha(file)}.tar.gz"
     if not NAME.fullmatch(name):
         raise SystemExit(f"not a git tree: {tree}")
     have = newest_first(names())
@@ -99,12 +106,9 @@ def save(file: Path, tree: str, anyway: bool = False) -> str:
         shutil.copy(file, Path(tmp) / name)
         up = subprocess.run(["gh", "release", "upload", TAG, str(Path(tmp) / name)], stdout=subprocess.DEVNULL)
     all_ = assets()
-    new = next((a for a in all_ if a["name"] == name), {})
-    whole = new.get("state") == "uploaded" and new.get("size") == file.stat().st_size \
-        and new.get("digest") in (None, "", f"sha256:{hashlib.sha256(file.read_bytes()).hexdigest()}")
-    if up.returncode or not whole:
-        if new:
-            gh("release", "delete-asset", TAG, name, "--yes")  # or it would be the newest
+    if up.returncode or name not in names(all_):
+        if any(a["name"] == name for a in all_):
+            gh("release", "delete-asset", TAG, name, "--yes")
         raise SystemExit(f"{name} did not arrive whole. The earlier files are as they were.")
     keep = newest_first(names(all_))[:KEEP]
     for a in all_:  # the oldest, and what is left of an upload that broke off
@@ -119,6 +123,8 @@ def get(name: str, into: Path) -> None:
     into.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         gh("release", "download", TAG, "--pattern", name, "--dir", tmp)
+        if sha(Path(tmp) / name) != NAME.fullmatch(name)[3]:
+            raise SystemExit(f"{name} did not arrive whole")
         subprocess.run(["tar", "-xzf", str(Path(tmp) / name), "-C", str(into)], check=True)
     if not (into / "data" / "manifest.json").is_file():
         raise SystemExit(f"{name} holds no data/manifest.json")

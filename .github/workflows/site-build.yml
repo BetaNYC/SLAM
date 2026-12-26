@@ -52,6 +52,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          python3 ../scripts/whole_site.py build
       # The name and format GitHub Pages takes (#89), whether or not this run publishes.
       - name: Pack the site
         uses: actions/upload-pages-artifact@v5

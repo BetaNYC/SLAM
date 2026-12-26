@@ -4,7 +4,7 @@
 # No secrets: every source SLAM v2 reads is open and keyless.
 # The data comes through data.beta.nyc, which refreshes at 11:15 pm in New York; a dataset that cannot
 # be read there comes from the City or the State, with a warning on the run's page (#160).
-# If a build fails, or a source comes back empty or far smaller than last time, nothing is kept and nothing is published: the site stays on the last good data.
+# If a build fails, or a source comes back empty or far smaller than last time, nothing is kept and nothing is published: the site stays on the last good data. What to do then: README, "When a source is empty".
 name: SLAM v2 data
 
 on:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       anyway:
-        description: "Keep it even if a source has far fewer rows than last time (only when you know why)"
+        description: "Keep it even if a source has no rows, or far fewer than last time (only when you know why)"
         type: boolean
         default: false
   schedule:
@@ -82,7 +82,9 @@ jobs:
 
       - name: Build data (live)
         working-directory: pipeline
-        run: uv run python build.py
+        env:
+          ANYWAY: ${{ inputs.anyway && 'yes' || '' }}
+        run: uv run python build.py ${ANYWAY:+--anyway}
 
       # Data that the site cannot be built from is not good data.
       - name: The site's tests and build, on the new data

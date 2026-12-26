@@ -537,6 +537,8 @@ def main(argv=None) -> int:
     ap.add_argument("--offline", action="store_true", help="reuse .cache/raw, no network")
     ap.add_argument("--direct", action="store_true",
                     help="read every dataset from the City and the State, not from data.beta.nyc")
+    ap.add_argument("--anyway", action="store_true",
+                    help="go on when a source has no rows: only when you know that it really has none")
     args = ap.parse_args(argv)
     started = datetime.now(UTC)
     log("start", offline=args.offline, out=str(OUT))
@@ -623,7 +625,9 @@ def main(argv=None) -> int:
             check=lambda got: check_rows(s.key, got, REQUIRED_IN_ROWS[s.key])))
         if s.key == "complaints_311" and not args.offline and s.key not in pooled and rows:
             rows = top_up_311(s, where, rows)
-        check_rows(s.key, rows, REQUIRED_IN_ROWS[s.key])
+        check_rows(s.key, rows, REQUIRED_IN_ROWS[s.key], args.anyway)
+        if not rows:
+            warn(f"{s.key} has no rows, and is used like that")
         log("fetched", source=s.key, rows=len(rows))
         if s.key.startswith(("liquor_", "cannabis_")):  # `order` is the license ID in all five
             n, rows = len(rows), drop_repeats(rows, s.order)
@@ -654,7 +658,7 @@ def main(argv=None) -> int:
                               order=lsrc.order, page_size=lsrc.page_size),
         check=lambda got: check_rows("liquor_active_extra_counties", got, REQUIRED_IN_ROWS["liquor_active"]),
         only_part=True))
-    check_rows("liquor_active_extra_counties", extra_liq, REQUIRED_IN_ROWS["liquor_active"])
+    check_rows("liquor_active_extra_counties", extra_liq, REQUIRED_IN_ROWS["liquor_active"], args.anyway)
     in_city = {r["licensepermitid"] for r in raw["liquor_active"]}  # filed under Nassau, with a city ZIP
     extra_liq = [r for r in extra_liq if r["licensepermitid"] not in in_city]
     log("fetched", source="liquor_active_extra_counties", rows=len(extra_liq))
