@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { busiestAddress, districts, waitForMap } from './pages.js';
+import { CALLS, pack, unpack } from '../src/lib/dotFile.js';
 import { C311_GROUPS } from '../src/lib/format.js';
+import { dayName, monthName, monthsBetween } from '../src/lib/months.js';
 
 const M = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
 const d = districts().includes('bk-cd9') ? 'bk-cd9' : districts()[0];
@@ -90,6 +92,47 @@ test('district map: dates change 311 only, by menu and by dragging the bars', as
 	await expect(page.locator('.strip b').first()).toHaveText(fmt(calls.length));
 	await context.close();
 });
+
+// Around New Year (#170): the City has not posted the new year yet, its first day, and some weeks of it.
+for (const [through, calls] of /** @type {[string, number][]} */ ([['2026-12-31', 0], ['2027-01-01', 3], ['2027-02-09', 40]]))
+	test(`district map and address: 311 through ${through}`, async ({ browser }) => {
+		const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+		const page = await context.newPage();
+		/** Every page and file says the data goes through that day. @param {string} t */
+		const then = (t) => t.replaceAll(M.complaints_311.through, through).replaceAll(dayName(M.complaints_311.through), dayName(through));
+		await page.route((u) => /\/(map\/|address\/)$/.test(u.pathname), async (r) => r.fulfill({ contentType: 'text/html', body: then(await (await r.fetch()).text()) }));
+		const old = unpack(JSON.parse(readFileSync(`build/${d}/c311.json`, 'utf8')), CALLS).filter((f) => f.properties.d < '2027');
+		const now = [...old, ...old.slice(0, calls).map((f, i) => ({ ...f, properties: { ...f.properties, d: i % 2 ? through : '2027-01-01' } }))];
+		await page.route(`**/${d}/c311.json`, async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), ...pack(now, CALLS) } }));
+		await page.goto(`/${d}/map/`);
+		await waitForMap(page);
+		const months = monthsBetween(M.complaints_311.start, through).map(monthName);
+		for (const id of ['#from', '#to']) expect(await page.locator(`${id} option`).allInnerTexts()).toEqual(months);
+		expect(await page.locator('#from, #to').evaluateAll((l) => l.map((e) => /** @type {HTMLSelectElement} */ (e).selectedOptions[0].text))).toEqual([months[0], months.at(-1)]);
+		await expect(page.locator('.bars i')).toHaveCount(months.length);
+		await expect(page.locator('.strip b').first()).toHaveText(fmt(now.length));
+		// The newest year's name is wider than its first bars, and the key is right beside it.
+		const name = /** @type {any} */ (await page.locator('.years span').last().boundingBox());
+		const key = /** @type {any} */ (await page.locator('.strip ul').boundingBox());
+		expect(name.x + name.width).toBeLessThan(key.x);
+		if (calls) {
+			await page.locator('#from').selectOption({ label: 'Jan 2027' });
+			await expect(page.locator('.strip b').first()).toHaveText(fmt(calls));
+		}
+		await expect(page.locator('body')).not.toContainText(/NaN|undefined|Invalid/);
+
+		const id = busiestAddress();
+		const a = JSON.parse(readFileSync(`static/data/address/${id}.json`, 'utf8'));
+		const years = [...new Set(months.map((m) => Number(m.slice(-4))))];
+		const row = { type: 'Noise - Commercial', by_year: Object.fromEntries(years.map((y) => [y, y === 2027 ? calls : 1])), total: 5 + calls };
+		await page.route(`**/address/${id}.json`, async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), c311: { ...a.c311, years, through, by_type_year: [row] } } }));
+		await page.goto(`/address/?id=${id}`);
+		const table = page.locator('table', { hasText: 'by type and year' });
+		await table.waitFor();
+		expect((await table.locator('thead th').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))).toEqual(['Complaint type', ...years.slice(0, -1).map(String), `${years.at(-1)} to date (through ${through})`, 'Total']);
+		expect(await table.locator('tbody td').allInnerTexts()).toEqual([...years.map((y) => String(row.by_year[y])), String(row.total)]);
+		await context.close();
+	});
 
 test('district map: an old link opens the same place, layers and address', async ({ browser }) => {
 	const id = busiestAddress();
