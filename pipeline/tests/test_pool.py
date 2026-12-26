@@ -17,6 +17,7 @@ from slam_pipeline import fetch, net, padmatch, pool  # noqa: E402
 from slam_pipeline.sources import SOURCES, SOURCES_BY_KEY  # noqa: E402
 
 ACTIVE = "9s3h-dpkz"
+NOW = datetime(2026, 12, 25, 10, 17, tzinfo=UTC)  # a build's own time, so no test changes with the year
 FIELDS = ["licensepermitid", "premisescounty", "zipcode", "dba", "georeference"]
 
 
@@ -35,6 +36,14 @@ def server(tmp_path, monkeypatch):
     """The three lists and a few files, served from file:// addresses."""
     monkeypatch.setattr(pool.time, "sleep", lambda s: None)
     root = tmp_path / "server"
+
+    class Clock(datetime):
+        today = NOW
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.today
+    monkeypatch.setattr(pool, "datetime", Clock)
     lic = put(root, "slam/active.parquet", """SELECT * FROM (VALUES
         ('0340-2', 'KINGS', '11201', NULL, 'POINT (-73.99 40.69)'),
         ('0340-1', 'New York', '10001', 'BAR', 'POINT (-74 40.75)'),
@@ -48,9 +57,8 @@ def server(tmp_path, monkeypatch):
     c = {y: put(root, f"311/{y}/a.parquet", f"""SELECT {y}0 + i AS unique_key, 50.5 AS latitude,
         TIMESTAMP '{y}-03-04 05:06:07' AS created_date, 'Restaurant' AS location_type FROM range(3) t(i)""")
          for y in range(2021, 2027)}
-    now = datetime.now(UTC)
     docs = {
-        "refresh.json": {"started": now.isoformat(), "finished": now.isoformat(), "problems": [], "to_do": []},
+        "refresh.json": {"started": NOW.isoformat(), "finished": NOW.isoformat(), "problems": [], "to_do": []},
         "slam/built.json": {"sets": [
             {"id": ACTIVE, "slug": "active", "publisher_name": "Current Licenses", "rows": lic["rows"],
              "updated": "2026-12-25T01:35:11+00:00", "copied": "2026-12-25T04:15:41+00:00", "files": [lic]},
@@ -75,6 +83,11 @@ def server(tmp_path, monkeypatch):
 
         def pool(self):
             return pool.Pool(self.cache, self.base)
+
+        def on(self, day):
+            """The build of that morning, after the refresh of that night."""
+            Clock.today = datetime.fromisoformat(f"{day}T10:17:00+00:00")
+            self.edit("refresh.json", lambda d: d.update(started=f"{day}T05:00:11+00:00", finished=f"{day}T05:28:00+00:00"))
 
     s = Server()
     s.root, s.docs = root, docs
@@ -189,12 +202,31 @@ def test_part_of_311_is_not_311(server, change):
         server.pool().open(pool.ID_311, since=2022)
 
 
-def test_311_before_the_city_posts_the_new_year(server):
+@pytest.mark.parametrize(("day", "listed", "dated", "fine"), [
+    ("2027-01-03", False, "2027-01-03", True),  # the City may not have posted the new year yet
+    ("2027-01-02", True, "2027-01-02", True),  # one day of it, and no file for a park where nobody called
+    ("2027-02-10", True, "2027-02-10", True),
+    ("2027-01-05", False, "2027-01-05", False),  # by now it has: ask the City
+    ("2027-01-05", False, "2027-01-02", False),  # the same when our list stands still and keeps its old date
+])
+def test_311_around_new_year(server, day, listed, dated, fine):
     def new_year(d):
+        if listed:
+            f = put(server.root, "311/2027/a.parquet", """SELECT '20270' AS unique_key, 50.5 AS latitude,
+                TIMESTAMP '2027-01-01 00:06:07' AS created_date, 'Restaurant' AS location_type""")
+            d["years"].append({**d["years"][-1], "year": 2027, "total": 1, "files": [f]})
         for y in d["years"]:
-            y["source_last_updated"] = "2027-01-02T02:32:31Z"
+            y["source_last_updated"] = f"{dated}T02:32:31Z"
     server.edit("311/files.json", new_year)
-    assert server.pool().open(pool.ID_311, since=2022)["via"]
+    server.on(day)
+    p = server.pool()
+    if not fine:
+        with pytest.raises(pool.PoolError, match=r"no files for \[2027\]"):
+            p.open(pool.ID_311, since=2022)
+        return
+    assert p.open(pool.ID_311, since=2022)["via"]
+    rows = p.rows(pool.ID_311, select=["unique_key", "created_date"], where="created_date >= '2022-01-01'", order="unique_key")
+    assert [r["unique_key"] for r in rows if r["created_date"] > "2027"] == ["20270"] * listed
 
 
 def test_a_failure_that_shows_up_when_the_lists_are_read_again(server):
@@ -279,7 +311,7 @@ def test_other_datasets_problems_do_not_matter(server):
 
 
 @pytest.mark.parametrize("change", [
-    lambda d: d.update(finished=(datetime.now(UTC) - timedelta(hours=37)).isoformat()),
+    lambda d: d.update(finished=(NOW - timedelta(hours=37)).isoformat()),
     lambda d: d.pop("finished"),
     lambda d: d.pop("started"),
     lambda d: d.update(started="last night"),
