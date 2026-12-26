@@ -108,3 +108,45 @@ test('each tab of the List loads its own file only, shows every row, and can be 
 	await page.getByRole('checkbox', { name: 'Show inactive licenses' }).check();
 	await expect(rows).toHaveCount(L.liquor_pending.length + L.liquor_active.length + L.liquor_inactive.length);
 });
+
+test('a CSV has every row, or is not made at all', async ({ page }) => {
+	/** Press the button and count the file's rows. @param {() => Promise<void>} press */
+	const rowsOf = async (press) => {
+		const [file] = await Promise.all([page.waitForEvent('download'), press()]);
+		const text = readFileSync(/** @type {string} */ (await file.path()), 'utf8');
+		return { name: file.suggestedFilename(), ids: new Set(text.trim().split(/\r?\n/).slice(1).map((line) => line.split(',').slice(0, 2).join())).size };
+	};
+	const button = page.getByRole('button', { name: 'Download CSV of this tab' });
+	const alert = page.getByRole('alert').filter({ hasText: 'No file was made' });
+	/** @type {string[]} */
+	const files = [];
+	page.on('download', (f) => files.push(f.suggestedFilename()));
+	await page.goto(`/${d}/`);
+
+	let fix = await broken(page, '**/list-health.json');
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await button.click();
+	await expect(alert).toContainText('its rows did not load: HTTP 503');
+	expect(files).toEqual([]);
+	await fix();
+	expect(await rowsOf(() => alert.getByRole('button', { name: 'Try again' }).click())).toEqual({ name: `slam-${d}-health.csv`, ids: L.restaurants.rows.length });
+	await expect(alert).toHaveCount(0);
+
+	// Past licenses are asked for, but not here: not a file without them.
+	const has = (/** @type {any[]} */ list) => new Set(list.map((r) => r.source + r.rid)).size;
+	const all = [...L.liquor_pending, ...L.liquor_active, ...L.liquor_inactive];
+	files.length = 0;
+	fix = await broken(page, '**/list-past.json');
+	await page.getByRole('tab', { name: 'Liquor' }).click();
+	await page.getByRole('checkbox', { name: 'Show inactive licenses' }).check();
+	await button.click();
+	await expect(alert).toBeVisible();
+	expect(files).toEqual([]);
+	await fix();
+	expect(await rowsOf(() => alert.getByRole('button', { name: 'Try again' }).click())).toEqual({ name: `slam-${d}-liquor.csv`, ids: has(all) });
+
+	// A file that is only slow is waited for, also when another tab is opened meanwhile.
+	await page.route('**/list-dining.json', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+	await page.getByRole('tab', { name: 'Dining Out' }).click();
+	expect(await rowsOf(async () => { await button.click(); await page.getByRole('tab', { name: 'Liquor' }).click(); })).toEqual({ name: `slam-${d}-dining.csv`, ids: has(L.dining_out) });
+});

@@ -107,3 +107,35 @@ test('city map: a found address shows its district and its own page', async ({ p
 	await expect(page.locator('.card')).toContainText('185 GREENWICH STREET');
 	await expect(page.getByRole('link', { name: 'What is at this address' })).toHaveAttribute('href', /address\/\?id=/);
 });
+
+test('a slow file cannot bring an older address back', async ({ page }) => {
+	const spot = (/** @type {string} */ label, /** @type {string} */ bin, /** @type {number[]} */ coordinates) => ({ type: 'Feature', geometry: { type: 'Point', coordinates }, properties: { label, addendum: { pad: { bin } } } });
+	const slow = spot('185 GREENWICH STREET, New York, NY, USA', '1089309', [-74.011421, 40.711541]);
+	const quick = spot('1 TEST STREET, Brooklyn, NY, USA', '3999999', [-73.9507, 40.66391]);
+	await page.route('https://geosearch.planninglabs.nyc/**', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [slow, quick] } }));
+	/** @param {RegExp} name */
+	const pick = async (name) => {
+		await page.locator('#addr-search-input').fill('test street');
+		await page.getByRole('option', { name }).click();
+	};
+	for (const path of ['/', '/about/']) {
+		let let_go = () => {};
+		const held = new Promise((ok) => (let_go = () => ok(null)));
+		await page.route('**/lookup/bins-1.json', async (r) => { await held; await r.continue(); });
+		await page.goto(path);
+		await pick(/185 GREENWICH/);
+		await pick(/1 TEST STREET/);
+		if (path === '/') await expect(page.locator('.card')).toContainText('1 TEST STREET');
+		else {
+			await expect.poll(async () => page.url() + (await page.locator('.addr-search .result').innerText())).toMatch(/1.TEST.STREET/);
+		}
+		const url = page.url();
+		const came = page.waitForResponse('**/lookup/bins-1.json');
+		let_go();
+		await came;
+		await page.waitForTimeout(500);
+		if (path === '/') await expect(page.locator('.card')).toContainText('1 TEST STREET');
+		expect(page.url()).toBe(url);
+		await page.unroute('**/lookup/bins-1.json');
+	}
+});

@@ -5,6 +5,7 @@
 	// opens the address page for its BIN, else the nearest page within the pipeline's
 	// radius, else says nothing is on file and offers the map at that spot.
 	// Nothing typed or picked is stored: no localStorage, no cookies, fetches use no-store.
+	import { onDestroy } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
@@ -58,9 +59,14 @@
 		options = [];
 		live = '';
 		close();
+		picks.next();
 	});
 
 	const seq = makeSequencer();
+	/** Only the newest choice may answer: a slow file must not bring an older one back. Typing on, or closing the box,
+	 * drops a choice that is still on its way. */
+	const picks = makeSequencer();
+	onDestroy(picks.next);
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let timer;
 	/** @type {AbortController | undefined} */
@@ -112,12 +118,14 @@
 
 	function oninput() {
 		result = null;
+		picks.next();
 		clearTimeout(timer);
 		timer = setTimeout(() => suggest(text), DEBOUNCE_MS);
 	}
 
 	/** @param {Option} s */
 	async function pick(s) {
+		const mine = picks.next();
 		clearTimeout(timer);
 		seq.next(); // a late suggestion response must not reopen the list
 		inflight?.abort();
@@ -125,6 +133,7 @@
 		close();
 		options = [];
 		live = '';
+		result = null;
 		if (s.slug) return onarea?.(s.slug);
 		let where, slug = null;
 		try {
@@ -132,17 +141,16 @@
 			// Only "nothing on file" needs to know the district, and loads only its outline (#104).
 			if (onarea || where.kind === 'none') slug = await districtFor(s.lon, s.lat, load);
 		} catch {
-			result = { text: 'Could not load the address list. Try again.' };
+			if (picks.isCurrent(mine)) result = { text: 'Could not load the address list. Try again.' };
 			return;
 		}
+		if (!picks.isCurrent(mine)) return;
 		if (onarea && slug) {
 			const href = where.kind === 'page' ? addressHref(where.id) : where.kind === 'near' ? addressHref(where.id, { q: s.label, m: String(where.m) }) : undefined;
 			onarea(slug, { label: s.label, lon: s.lon, lat: s.lat, href });
 		} else if (where.kind === 'page') {
-			result = null;
 			goto(addressHref(where.id));
 		} else if (where.kind === 'near') {
-			result = null;
 			goto(addressHref(where.id, { q: s.label, m: String(where.m) }));
 		} else {
 			result = slug
@@ -160,16 +168,18 @@
 		if (!shouldQuery(text)) return;
 		const [named] = byName(text);
 		if (named) return pick(named);
+		const mine = picks.next();
 		clearTimeout(timer);
 		seq.next(); // drop any pending suggestion response
 		inflight?.abort();
 		try {
 			const res = await fetch(searchUrl(text), FETCH_OPTS);
 			const [s] = toSuggestions(await res.json());
+			if (!picks.isCurrent(mine)) return;
 			if (s) await pick(s);
 			else result = { text: `No NYC address found for "${text.trim()}".` };
 		} catch {
-			result = { text: 'Address search is not available right now.' };
+			if (picks.isCurrent(mine)) result = { text: 'Address search is not available right now.' };
 		}
 	}
 
