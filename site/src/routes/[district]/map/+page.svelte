@@ -25,11 +25,11 @@
 	import { asSpot, cardOf, matesOf, summary } from '#lib/cards.js';
 	import { areas, unpackShapes } from '#lib/cityMap.js';
 	import { DistrictData, MISSED } from '#lib/districtData.svelte.js';
-	import { layersOn, mapLink, otherLink, searched } from '#lib/districtLink.js';
+	import { handOver, layersOn, mapLink, otherLink, searched, takeOver, typed } from '#lib/districtLink.js';
 	import { calm, districtView } from '#lib/districtView.js';
 	import { clearPrefs, loadPrefs, parseHash, prefsGate, storePrefs } from '#lib/mapState.js';
 	import { FINDING, canCount, countHere, drawYou, nearBox, whereAmI } from '#lib/nearMe.js';
-	import { load } from '#lib/siteData.js';
+	import { OLD, load, sayWhy } from '#lib/siteData.js';
 	import { streetFiles } from '#lib/streetMap.js';
 	import '#lib/fullmap.css';
 
@@ -88,11 +88,18 @@
 	/** What to focus again when the card closes. @type {Element | null} */ let cameFrom = null;
 	/** The layers are on the map. */
 	let ready = false;
+	/** What was asked for before that: 3D, and the place of a found address. */
+	const early = $state({ tilt: false, at: /** @type {[number, number] | null} */ (null) });
+	/** Say what a tap did, but never over the news that the map has not loaded. @param {string} words */
+	const say = (words) => void (failed || (status = words));
 
 	onMount(() => {
 		let gone = false;
 		const small = matchMedia('(max-width: 767px)');
-		const resized = () => (sheet = small.matches);
+		const resized = () => {
+			sheet = small.matches;
+			if (sheet && (sel || near)) panelOpen = false; // the card and the options do not fit together on a phone
+		};
 		resized();
 		small.addEventListener('change', resized);
 		panelOpen = matchMedia('(min-width: 768px) and (min-height: 600px)').matches;
@@ -103,11 +110,13 @@
 		const failing = (/** @type {any} */ err) => {
 			console.warn('SLAM map error:', err);
 			failed = true;
-			status = 'The map has not loaded. The List tab has the same places as text.';
+			status = sayWhy(err, 'The map has not loaded. The List tab has the same places as text.');
 		};
 		const slow = setTimeout(() => !ready && failing('slow'), 20_000);
 		d.first.catch(failing); // said at once, not after the map library is here
 		draw(link, () => gone).catch(failing);
+		const at = takeOver(data.slug);
+		if (at) found(data.slug, at);
 		return () => {
 			gone = true;
 			ask++;
@@ -140,7 +149,10 @@
 		whole = link.whole;
 		const drawn = view.start(data.ring_ft, now(), link, searched(location.search));
 		ready = true;
-		const open = cardOf(link, d.records, d.places, d.calls);
+		if (early.at) view.map.jumpTo({ center: early.at, zoom: 17 });
+		if (early.tilt) view.tilt();
+		early.tilt = false;
+		const open = !sel && cardOf(link, d.records, d.places, d.calls);
 		if (open) select(open, false);
 		view.map.on('moveend', writeState);
 		view.map.on('click', tapped);
@@ -190,7 +202,7 @@
 	}
 	/** @param {string} k */
 	async function flip(k) {
-		await d.flip(k, (words) => (status = words));
+		await d.flip(k, say);
 		changed();
 	}
 	/** @param {number} a @param {number} b */
@@ -203,13 +215,14 @@
 		d.reset();
 		await changed();
 		clearPrefs(localStorage);
-		status = '';
+		say('');
 		await tick();
-		status = 'Map options are back to how the map first opens.';
+		say('Map options are back to how the map first opens.');
 	}
 
 	function setTilt() {
-		if (ready) status = view?.tilt() ? '3D: 311 complaints stand up in columns, one disk for each complaint.' : 'The map is flat: 311 complaints are circles.';
+		if (ready) say(view?.tilt() ? '3D: 311 complaints stand up in columns, one disk for each complaint.' : 'The map is flat: 311 complaints are circles.');
+		else early.tilt = !early.tilt;
 	}
 	function setWhole() {
 		whole = !whole;
@@ -287,7 +300,7 @@
 			if (n !== ask) return;
 			writeState(); // they may have been found, just not in the city
 			await box();
-			nearSay = /** @type {Error} */ (err).message;
+			nearSay = sayWhy(err, /** @type {Error} */ (err).message);
 		}
 	}
 
@@ -342,22 +355,33 @@
 	/** A found address or district: here, its card and place; elsewhere, that district's own map.
 	 * @param {string} slug @param {{label: string, lon: number, lat: number, href?: string}} [at] */
 	function found(slug, at) {
-		if (slug !== data.slug) return go(slug, at);
+		if (slug !== data.slug) {
+			if (at) handOver(slug, at);
+			return go(slug);
+		}
 		if (!at) return;
+		typed.add(at.lon, at.lat);
 		// A page nearby stands in for an address with none of its own: `m` is how far away it is (#59).
 		const { id: aid, m } = Object.fromEntries(at.href ? new URL(at.href, location.href).searchParams : []);
 		const here = /** @type {[number, number]} */ ([at.lon, at.lat]);
 		if (ready) view?.map.jumpTo({ center: here, zoom: 17 });
-		select({ kind: 'address', aid, props: aid && !m ? undefined : { label: at.label, m: +m || null }, at: here });
+		else early.at = here;
+		select({ kind: 'address', typed: true, aid, props: aid && !m ? undefined : { label: at.label, m: +m || null }, at: here });
 	}
 
 	/** Another district's map, with the same layers and dates. A full page load: the map starts over.
-	 * @param {string | null} slug @param {{lon: number, lat: number}} [at] */
-	function go(slug, at) {
+	 * @param {string | null} slug */
+	function go(slug) {
 		if (!slug) return location.assign(resolve('/', {}));
 		if (slug === data.slug) return;
-		location.assign(`${resolve('/[district]/map', { district: slug }).replace(/\/$/, '')}/${otherLink(d, gate.open, at)}`);
+		location.assign(`${resolve('/[district]/map', { district: slug }).replace(/\/$/, '')}/${otherLink(d, gate.open)}`);
 	}
+
+	/** The link to a typed address: only when someone asks for it. */
+	const copyLink = () => {
+		const { hash } = mapLink(ready ? view?.map : null, d, sel, up && whole, '', true);
+		return navigator.clipboard.writeText(`${location.origin}${location.pathname}#${hash}`);
+	};
 
 	/** @param {KeyboardEvent} e */
 	function onkeydown(e) {
@@ -393,8 +417,8 @@
 				{#each tags as t (t.c)}
 					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(asSpot(d.shown, [t.c.lon, t.c.lat]))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
 				{/each}
-				<MapStatus {status} {failed} shown={failed || status === MISSED} />
-				<MapTools bind:findButton map={() => view?.map} tilt={{ up, onclick: setTilt }} find={mounted && !searchIn && !panelOpen} onfind={() => setSearch(true)} onnear={findMe} />
+				<MapStatus {status} failed={failed || status === OLD} shown={failed || status === MISSED || status === OLD} />
+				<MapTools bind:findButton map={() => view?.map} tilt={{ up: up || early.tilt, onclick: setTilt }} find={mounted && !searchIn && !panelOpen} onfind={() => setSearch(true)} onnear={findMe} />
 				{#if searchIn === 'map'}
 					<section class="float" aria-label="Find">
 						<button type="button" class="x" aria-label="Close search" onclick={() => setSearch(false)}><Icon d={CLOSE} /></button>
@@ -409,7 +433,7 @@
 						{#if sel.kind === 'area'}
 							<AreaCard area={by[sel.props.slug]} here={me.name} onopen={() => go(sel?.props.slug)} onclose={closeCard} />
 						{:else}
-							<MapPanel {sel} spot={spotNow} {mates} ringFt={data.ring_ft} onpick={select} onclose={closeCard} />
+							<MapPanel {sel} spot={spotNow} {mates} ringFt={data.ring_ft} onpick={select} oncopy={sel.typed ? copyLink : null} onclose={closeCard} />
 						{/if}
 					</div>
 				{:else if near}

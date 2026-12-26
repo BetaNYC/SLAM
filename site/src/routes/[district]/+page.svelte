@@ -7,7 +7,7 @@
 	import CountTable311 from '#lib/CountTable311.svelte';
 	import Complaints311Table from '#lib/Complaints311Table.svelte';
 	import SlaLicenseNote from '#lib/SlaLicenseNote.svelte';
-	import { load, why } from '#lib/siteData.js';
+	import { OLD, load, sayWhy, why } from '#lib/siteData.js';
 	import { LIST_PARTS } from '#lib/records.js';
 	import { toCsv, downloadText, fmtStamp, SW_KIND, swName, splitCannabisInProcess } from '#lib/format.js';
 
@@ -40,6 +40,8 @@
 		missed = {};
 		tab = 'liquor';
 		showInactive = false;
+		q = '';
+		gradeFilter = '';
 	});
 
 	/** Load one tab's own rows, once. @param {string} part a key of LIST_PARTS */
@@ -51,7 +53,7 @@
 			const got = await load(`${slug}/list-${part}.json`);
 			if (data.slug === slug) L = { ...L, ...got };
 		} catch (err) {
-			if (data.slug === slug) missed = { ...missed, [part]: why(err) };
+			if (data.slug === slug) missed = { ...missed, [part]: sayWhy(err, why(err)) };
 		}
 	}
 
@@ -98,6 +100,8 @@
 	const C311_COLS = ['rid', 'date', 'type', 'descriptor', 'street', 'zip', 'agency', 'status'];
 	const EV_COLS = ['rid', 'name', 'start', 'end', 'agency', 'type', 'location', 'street_side', 'closure', 'boards'];
 
+	/** Every row of this tab's file is here. Until then there is no file to download (#170). */
+	const allHere = $derived(tab === 'liquor' ? !showInactive || !!L.liquor_inactive : LIST_PARTS[/** @type {keyof typeof LIST_PARTS} */ (tab)][0] in L);
 	function downloadCsv() {
 		const name = `slam-${data.slug}-${tab}.csv`;
 		if (tab === 'liquor') downloadText(name, toCsv([...pending, ...active, ...(showInactive ? inactive : [])], REC_COLS));
@@ -121,9 +125,15 @@
 
 <svelte:head><title>{data.district.label} — SLAM</title></svelte:head>
 
+{#snippet reload()}
+	<p role="alert">{OLD}</p>
+	<p><button class="btn" type="button" onclick={() => location.reload()}>Reload the page</button></p>
+{/snippet}
 {#snippet sorry(/** @type {string} */ part)}
-	<p role="alert">Could not load this tab: {missed[part]}.</p>
-	<p><button class="btn" type="button" onclick={() => ensure(part)}>Try again</button></p>
+	{#if missed[part] === OLD}{@render reload()}{:else}
+		<p role="alert">Could not load this tab: {missed[part]}.</p>
+		<p><button class="btn" type="button" onclick={() => ensure(part)}>Try again</button></p>
+	{/if}
 {/snippet}
 
 <h1>{me.name}</h1>
@@ -155,7 +165,7 @@
 		Filter this tab
 		<input type="search" bind:value={q} placeholder="name, address, type…" />
 	</label>
-	<button class="btn" type="button" onclick={downloadCsv}>Download CSV of this tab</button>
+	<button class="btn" type="button" disabled={!allHere} onclick={downloadCsv}>Download CSV of this tab</button>
 </div>
 
 <div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">

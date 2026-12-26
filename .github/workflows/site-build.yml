@@ -21,6 +21,12 @@ permissions:
   contents: read
   actions: read
 
+# With its name written out, bash also stops when a step before a | fails, not only the last one:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+defaults:
+  run:
+    shell: bash
+
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}

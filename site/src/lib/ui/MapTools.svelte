@@ -23,7 +23,7 @@
 	/* The rest is in #lib/fullmap.css. */
 	.tilt { font-weight: 700; }
 	.tools .tilt[aria-pressed='true'] { background: var(--blue); color: #fff; }
-	@media (max-width: 767px) and (max-height: 699px) {
+	@media (max-width: 767px) and (max-height: 699px), (min-width: 768px) and (max-height: 599px) {
 		/* Three buttons beside find and Near me: two rows, so an open card has room. */
 		.tools.four button:nth-child(1) { grid-area: 1 / 2; }
 		.tools.four button:nth-child(2) { grid-area: 2 / 2; }

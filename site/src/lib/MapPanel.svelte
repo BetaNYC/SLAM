@@ -1,7 +1,8 @@
 <script>
 	// Side panel for the map (#75): what was selected, without leaving the map. An address shows a
 	// summary of its page (fetched from the same static file the page uses) and a link to the page.
-	import { resolve, asset } from '$app/paths';
+	import { resolve } from '$app/paths';
+	import { OLD, load, sayWhy, why } from '#lib/siteData.js';
 	import { addressHref } from '#lib/addressLink.js';
 	import { SOURCE_SHORT, SOURCE_COLOR, GRADE_LABEL, SW_KIND, swName, c311Group, boundariesUrl, statusLabel } from '#lib/format.js';
 	import DistanceNote from '#lib/DistanceNote.svelte';
@@ -16,12 +17,13 @@
 	 *   spot?: any,
 	 *   mates?: any[],
 	 *   onpick?: (sel: any) => void,
+	 *   oncopy?: (() => Promise<void>) | null,
 	 *   ringFt: import('#lib/rings.js').RingFt,
 	 *   onclose: () => void
 	 * }}
 	 */
 	// `spot`: the 311 complaints at the open spot, for the dates and kinds on now. `mates`: what else is drawn there.
-	let { sel, spot = null, mates = [], onpick = () => {}, ringFt, onclose } = $props();
+	let { sel, spot = null, mates = [], onpick = () => {}, oncopy = null, ringFt, onclose } = $props();
 
 	/** @type {any} */
 	let a = $state(null);
@@ -39,10 +41,9 @@
 		if (!aid) return;
 		let stale = false;
 		loading = true;
-		fetch(asset(/** @type {any} */ (`data/address/${aid}.json`)))
-			.then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+		load(`data/address/${aid}.json`)
 			.then((j) => { if (!stale) a = j; })
-			.catch((e) => { if (!stale) error = `Could not load this address: ${e.message}.`; })
+			.catch((e) => { if (!stale) error = sayWhy(e, `Could not load this address: ${why(e)}.`); })
 			.finally(() => { if (!stale) loading = false; });
 		return () => (stale = true);
 	});
@@ -63,6 +64,18 @@
 		if (h && (document.activeElement === document.body || document.activeElement === null)) h.focus();
 	});
 
+	/** What became of the link to a typed address. */
+	let copied = $state('');
+	$effect(() => {
+		void sel;
+		copied = '';
+	});
+	const copy = () =>
+		oncopy?.().then(
+			() => (copied = 'Link copied. Anyone with it can see this address.'),
+			() => (copied = 'Your browser did not let SLAM copy the link.')
+		);
+
 	const many = (/** @type {number} */ n) => `${n.toLocaleString('en-US')} 311 complaint${n === 1 ? '' : 's'}`;
 	/** Top 311 complaint types at the address, all years. */
 	const top311 = $derived((a?.c311?.by_type_year ?? []).slice(0, 4));
@@ -76,6 +89,13 @@
 		{#if p.date}<p>{p.date_label}: {dayName(p.date)}</p>{/if}
 		{#if p.rid}<p>ID: {p.rid}</p>{/if}
 	</div>
+{/snippet}
+
+{#snippet copyButton()}
+	{#if oncopy}
+		<p><button class="btn" type="button" onclick={copy}>Copy a link to this address</button></p>
+		<p class="small" role="status">{copied || 'What you looked up stays out of the link until you press this.'}</p>
+	{/if}
 {/snippet}
 
 {#snippet shared()}
@@ -96,13 +116,14 @@
 			{:else if error}
 				<h2 id="panel-h" tabindex="-1" bind:this={heading}>Address</h2>
 				<p>{error}</p>
-				<p><button class="btn" type="button" onclick={() => attempt++}>Try again</button></p>
+				<p><button class="btn" type="button" onclick={() => (error === OLD ? location.reload() : attempt++)}>Try again</button></p>
 			{:else if a}
 				<h2 id="panel-h" tabindex="-1" bind:this={heading}>{a.street}</h2>
 				<p class="muted">{a.city ?? ''} {a.zip ?? ''}{#if a.bin}{` · BIN ${a.bin}`}{/if}</p>
 				{#if sel.kind === 'record'}{@render record(sel.props)}{@render shared()}{/if}
 				{#if sel.props?.m}<p class="sel-note">You searched for {sel.props.label}. There is no page for that building, so this is the nearest address page on file, about {toFt(sel.props.m)} ft away.</p>{/if}
 				<p><a class="btn" href={addressHref(a.id, sel.props?.m ? { q: sel.props.label, m: String(sel.props.m) } : undefined)}>Open the full address page</a></p>
+				{@render copyButton()}
 				{#if boundariesUrl(a.lon, a.lat)}<p><a class="tap" href={boundariesUrl(a.lon, a.lat)}>Districts for this address on Boundaries Map</a></p>{/if}
 
 				{#if sel.kind === 'c311point'}<p class="sel-note">You selected {many(spot?.n ?? 0)} at this point, for the dates and kinds on the map now.{#if spot}{` ${spot.types}.`}{/if}</p>{/if}
@@ -156,6 +177,7 @@
 		{:else if sel.kind === 'address'}
 			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{sel.props?.label ?? 'This address'}</h2>
 			<p>Nothing on file here yet. The map shows what is around it.</p>
+			{@render copyButton()}
 		{:else if sel.kind === 'sw' && sel.props}
 			<h2 id="panel-h" tabindex="-1" bind:this={heading}>{swName({ name: sel.props.n, kind: sel.props.k, street: sel.props.s })}</h2>
 			<p>{SW_KIND[sel.props.k] ?? ''}{#if sel.props.t}: {sel.props.t}{/if}</p>

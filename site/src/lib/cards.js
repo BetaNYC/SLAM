@@ -2,7 +2,7 @@
 // Plain functions, tested in tests/cards.test.js.
 import { pointSummaries } from './c311Display.js';
 
-/** @typedef {{kind: 'record' | 'address' | 'c311point' | 'sw' | 'area', aid?: string, props?: any, at?: [number, number]}} Sel */
+/** @typedef {{kind: 'record' | 'address' | 'c311point' | 'sw' | 'area', aid?: string, props?: any, at?: [number, number], typed?: boolean}} Sel `typed`: an address someone typed here. */
 
 /** Same coordinates, to the 6 decimals the files and links have. @param {number[]} a @param {number[]} b */
 export const same = (a, b) => Math.abs(a[0] - b[0]) < 6e-7 && Math.abs(a[1] - b[1]) < 6e-7;

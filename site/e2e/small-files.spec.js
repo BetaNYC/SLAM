@@ -108,3 +108,162 @@ test('each tab of the List loads its own file only, shows every row, and can be 
 	await page.getByRole('checkbox', { name: 'Show inactive licenses' }).check();
 	await expect(rows).toHaveCount(L.liquor_pending.length + L.liquor_active.length + L.liquor_inactive.length);
 });
+
+test('a CSV has every row, or cannot be had yet', async ({ page }) => {
+	const button = page.getByRole('button', { name: 'Download CSV of this tab' });
+	const again = page.getByRole('button', { name: 'Try again' });
+	/** The file's name, and how many different records are in it. */
+	const file = async () => {
+		const [f] = await Promise.all([page.waitForEvent('download'), button.click()]);
+		const text = readFileSync(/** @type {string} */ (await f.path()), 'utf8');
+		return [f.suggestedFilename(), new Set(text.trim().split(/\r?\n/).slice(1).map((line) => line.split(',').slice(0, 2).join())).size];
+	};
+	const has = (/** @type {any[]} */ list) => new Set(list.map((r) => r.source + r.rid)).size;
+	await page.goto(`/${d}/`);
+	expect(await file()).toEqual([`slam-${d}-liquor.csv`, has([...L.liquor_pending, ...L.liquor_active])]);
+
+	let fix = await broken(page, '**/list-health.json');
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await expect(again).toBeVisible();
+	await expect(button).toBeDisabled();
+	await fix();
+	await again.click();
+	expect(await file()).toEqual([`slam-${d}-health.csv`, L.restaurants.rows.length]);
+
+	// Past licenses are asked for, but not here: not a file without them.
+	fix = await broken(page, '**/list-past.json');
+	await page.getByRole('tab', { name: 'Liquor' }).click();
+	await page.getByRole('checkbox', { name: 'Show inactive licenses' }).check();
+	await expect(again).toBeVisible();
+	await expect(button).toBeDisabled();
+	await fix();
+	await again.click();
+	expect(await file()).toEqual([`slam-${d}-liquor.csv`, has([...L.liquor_pending, ...L.liquor_active, ...L.liquor_inactive])]);
+
+	// And while a file is only slow.
+	let let_go = () => {};
+	const held = new Promise((ok) => (let_go = () => ok(null)));
+	await page.route('**/list-dining.json', async (r) => { await held; await r.continue(); });
+	await page.getByRole('tab', { name: 'Dining Out' }).click();
+	await expect(button).toBeDisabled();
+	let_go();
+	expect(await file()).toEqual([`slam-${d}-dining.csv`, has(L.dining_out)]);
+});
+
+test('another district\'s list starts with no filter', async ({ page }) => {
+	const other = districts().find((s) => s !== d && !M.districts[s].jia) ?? '';
+	await page.goto(`/${d}/`);
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await page.getByLabel('Show grade').selectOption({ index: 1 });
+	await page.getByLabel('Filter this tab').fill('zzz');
+	await page.locator('#area').selectOption(other);
+	await page.waitForURL(`**/${other}/`);
+	await expect(page.getByLabel('Filter this tab')).toHaveValue('');
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await expect(page.getByLabel('Show grade')).toHaveValue('');
+	await expect(page.locator('#panel table').nth(1).locator('tbody tr')).toHaveCount(M.districts[other].counts.restaurant_inspections);
+});
+
+const OLD = 'SLAM updated its data after this page opened. Reload the page to see the new data.';
+/** Answer with this file as another night's build would have it, `times` times. @param {import('@playwright/test').Page} page @param {string} file */
+async function newer(page, file, times = Infinity) {
+	let n = 0;
+	await page.route(file, async (r) => {
+		if (n++ >= times) return r.continue();
+		const response = await r.fetch(), text = await response.text();
+		expect(text).toMatch(/^\{"build":"\w+",/); // every data file says which build it is from
+		await r.fulfill({ response, body: text.replace(/^\{"build":"\w+"/, '{"build":"tomorrow"') });
+	});
+}
+
+test('a page left open past an update joins nothing of the new build, and says so', async ({ page }) => {
+	const aid = L.liquor_active.find((/** @type {any} */ r) => r.aid && r.lon != null).aid;
+	// The List: a tab, the past licenses, and the CSV.
+	await page.goto(`/${d}/`);
+	for (const part of ['health', 'past']) await newer(page, `**/list-${part}.json`);
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await expect(page.getByRole('alert')).toHaveText(OLD);
+	await page.getByRole('tab', { name: 'Liquor' }).click();
+	const rows = await page.locator('#panel tbody tr').count();
+	await page.getByRole('checkbox', { name: 'Show inactive licenses' }).check();
+	await expect(page.getByRole('alert')).toHaveText(OLD);
+	await expect(page.getByRole('button', { name: 'Download CSV of this tab' })).toBeDisabled();
+	expect(await page.locator('#panel tbody tr').count()).toBe(rows);
+	await page.unroute('**/list-past.json');
+	await page.getByRole('button', { name: 'Reload the page' }).click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	// The map: a switch, an address card, and the first files.
+	await page.goto(`/${d}/map/`);
+	await waitForMap(page);
+	for (const file of ['**/past.json', '**/schools-worship.geojson']) await newer(page, file);
+	for (const name of ['Past licenses', 'Schools']) {
+		const box = page.locator('aside').getByRole('checkbox', { name }).first();
+		await box.click();
+		await expect(page.locator('.status')).toContainText(OLD);
+		await expect(box).not.toBeChecked();
+	}
+	for (const file of ['**/past.json', '**/schools-worship.geojson']) await page.unroute(file);
+	await newer(page, `**/address/${aid}.json`);
+	await page.goto('about:blank');
+	await page.goto(`/${d}/map/#sel=${aid}`);
+	await expect(page.locator('.panel')).toContainText(OLD);
+	await page.goto(`/address/?id=${aid}`);
+	await expect(page.getByRole('alert')).toContainText(OLD);
+	for (const [path, file] of [['/', '**/shapes.json'], [`/${d}/map/`, '**/c311.json']]) {
+		await newer(page, file);
+		await page.goto('about:blank');
+		await page.goto(path);
+		await expect(page.locator('.status')).toContainText(OLD);
+		await page.unroute(file);
+		await page.getByRole('button', { name: 'Try again' }).click();
+		await waitForMap(page);
+	}
+});
+
+test('an old copy in the browser is asked for again, and nobody notices', async ({ page }) => {
+	await newer(page, '**/dots.json', 1);
+	await page.goto(`/${d}/map/`);
+	await waitForMap(page);
+	await newer(page, '**/list-health.json', 1);
+	await page.goto(`/${d}/`);
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await expect(page.locator('#panel tbody tr')).toHaveCount(L.restaurants.rows.length + L.restaurants.buckets.length);
+});
+
+test('a district opened from a page of an older build has nothing of that page\'s data', async ({ page }) => {
+	await page.goto('/about/');
+	await page.waitForLoadState('networkidle');
+	const when = page.locator(`time[datetime="${M.data_fetched}"]`);
+	await expect(when.first()).toBeAttached();
+	await page.route(`**/${d}/__data.json*`, async (r) => {
+		const response = await r.fetch();
+		await r.fulfill({ response, body: (await response.text()).replaceAll(M.data_fetched, '2031-01-02T05:00:11+00:00') });
+	});
+	await page.evaluate((path) => document.querySelector('main')?.prepend(Object.assign(document.createElement('a'), { href: path, textContent: 'go', id: 'go' })), `/${d}/`);
+	await page.locator('#go').click();
+	await expect(page.getByRole('tab', { name: 'Liquor' })).toBeVisible();
+	await expect(page.locator('time[datetime^="2031"]').first()).toBeAttached();
+	await expect(when).toHaveCount(0);
+});
+
+test('one map file that does not load turns off its own switches only', async ({ page }) => {
+	await page.goto(`/${d}/map/`);
+	await waitForMap(page);
+	const box = (/** @type {string} */ name) => page.locator('aside').getByRole('checkbox', { name }).first();
+	const fix = await broken(page, '**/schools-worship.geojson');
+	let let_go = () => {};
+	const held = new Promise((ok) => (let_go = () => ok(null)));
+	await page.route('**/past.json', async (r) => { await held; await r.continue(); });
+	await box('Past licenses').click();
+	await box('Schools').click();
+	await expect(page.locator('.status')).toContainText('did not load');
+	await expect(box('Schools')).not.toBeChecked();
+	await expect(box('Past licenses')).toBeChecked();
+	let_go();
+	await expect.poll(() => page.evaluate(() => location.hash)).toContain('liquor_inactive');
+	await fix();
+	await box('Schools').click();
+	await expect(box('Schools')).toBeChecked();
+	await expect(box('Past licenses')).toBeChecked();
+});

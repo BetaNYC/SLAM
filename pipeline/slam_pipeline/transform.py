@@ -28,11 +28,12 @@ def check_columns(source_key: str, expected: list[str], view_meta: dict) -> None
 
 
 def check_rows(source_key: str, rows: list[dict], required: list[str]) -> None:
-    """Fail loudly if required fields never appear in the returned rows.
+    """Fail loudly if there are no rows, or if required fields never appear in them. None of SLAM's
+    sources is ever empty: an empty answer is a fault, not news (#170).
     (Socrata omits null fields from each JSON row, so a field is checked across
     all rows, not per row.)"""
     if not rows:
-        return
+        raise SchemaError(f"{source_key}: no rows came back")
     seen: set[str] = set()
     for r in rows:
         seen.update(r.keys())

@@ -10,8 +10,8 @@ To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](
 ## 2026-12-25: Maps and lists open faster, most of all on a phone
 
 - **Tags:** Site
-- **What changed:** SLAM was rebuilt inside so that it loads less. On a slow phone, a busy district's map is ready in about 6 seconds, down from about 10, and its totals show in under 3 seconds, down from about 6. Each tab of a district's list now loads by itself. If something does not load, the page says so and has a "Try again" button.
-- **If you used the old numbers:** No count changed. Old links and downloads work as before.
+- **What changed:** SLAM was rebuilt inside so that it loads less. On a slow phone, a busy district's map is ready in about 6 seconds, down from about 10, and its totals show in under 3 seconds, down from about 6. Each tab of a district's list now loads by itself. If something does not load, the page says so and has a "Try again" button. An address you type on a map now stays out of the page's link. To share it, press "Copy a link to this address" on its card.
+- **If you used the old numbers:** No count changed. Old links and downloads work as before. A list's CSV button waits until all of its rows are here.
 - **More detail:** [Issue 170](https://github.com/BetaNYC/SLAM/issues/170)
 
 ## 2026-12-25: Full-screen district maps, and one look for every page

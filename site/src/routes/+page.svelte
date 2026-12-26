@@ -21,7 +21,7 @@
 	import { CLOSE } from '#lib/ui/icons.js';
 	import MapHead from '#lib/MapHead.svelte';
 	import { cityAreas } from '#lib/layers/cityAreas.js';
-	import { load } from '#lib/siteData.js';
+	import { load, sayWhy } from '#lib/siteData.js';
 	import { drawn, streetFiles, streetMap } from '#lib/streetMap.js';
 	import { MEASURES, RAMP, PARK, PIN, keyWords, areas, bounds, unpackShapes } from '#lib/cityMap.js';
 	import '#lib/fullmap.css';
@@ -75,7 +75,10 @@
 		let cancelled = false;
 		const small = matchMedia('(max-width: 767px)');
 		const roomy = matchMedia('(min-width: 768px) and (min-height: 600px)');
-		const resized = () => (sheet = small.matches);
+		const resized = () => {
+			sheet = small.matches;
+			if (sheet && picked) panelOpen = false; // the card and the options do not fit together on a phone
+		};
 		resized();
 		small.addEventListener('change', resized);
 		panelOpen = roomy.matches;
@@ -84,14 +87,14 @@
 		mounted = true;
 		onList = location.hash === '#list';
 		k = Math.max(0, MEASURES.findIndex((x) => x.key === new URLSearchParams(location.search).get('show')));
-		const noMap = () => {
+		const noMap = (/** @type {any} */ err) => {
 			failed = true;
-			status = 'The map has not loaded. The List tab has the same numbers.';
+			status = sayWhy(err, 'The map has not loaded. The List tab has the same numbers.');
 		};
-		const slow = setTimeout(() => !ready && noMap(), 20_000);
+		const slow = setTimeout(() => !ready && noMap(null), 20_000);
 		draw(() => cancelled).catch((err) => {
 			console.warn('SLAM map error:', err);
-			noMap();
+			noMap(err);
 		});
 		return () => {
 			cancelled = true;
@@ -230,7 +233,7 @@
 		} catch (err) {
 			if (n !== ask) return;
 			await box();
-			nearSay = /** @type {Error} */ (err).message;
+			nearSay = sayWhy(err, /** @type {Error} */ (err).message);
 		}
 	}
 

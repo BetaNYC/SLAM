@@ -51,8 +51,8 @@ export async function whereAmI(load, geo) {
 	try {
 		slug = await districtFor(o.lon, o.lat, load);
 		outline = slug && (await load(outlineFile(slug)));
-	} catch {
-		throw new Error(NOT_LOADED);
+	} catch (cause) {
+		throw new Error(NOT_LOADED, { cause });
 	}
 	if (!slug) throw new Error(OUTSIDE);
 	return { ...o, slug, maybe: isRough(o) && crosses(o, o.m / FT_TO_M, outline), edge: crosses(o, NEAR_FT, outline) };
@@ -107,8 +107,8 @@ export function countNear(o, points, calls) {
 
 /** Load the district's own files and count. Fails with words to show. @param {Here} o @param {(path: string) => Promise<any>} load */
 export async function countHere(o, load) {
-	const [dots, calls] = await Promise.all([load(`${o.slug}/dots.json`), load(`${o.slug}/c311.json`)]).catch(() => {
-		throw new Error(NOT_LOADED);
+	const [dots, calls] = await Promise.all([load(`${o.slug}/dots.json`), load(`${o.slug}/c311.json`)]).catch((cause) => {
+		throw new Error(NOT_LOADED, { cause });
 	});
 	return countNear(o, unpack(dots, RECORDS), unpack(calls, CALLS));
 }
