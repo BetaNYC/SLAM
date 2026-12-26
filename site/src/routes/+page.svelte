@@ -18,7 +18,6 @@
 	import { load } from '#lib/siteData.js';
 	import { drawn, streetFiles, streetMap } from '#lib/streetMap.js';
 	import { MEASURES, RAMP, PARK, PIN, shade, keyWords, areas, inBorough, middle, bounds, unpackShapes } from '#lib/cityMap.js';
-	import 'maplibre-gl/dist/maplibre-gl.css';
 	import '#lib/fullmap.css';
 
 	/** @type {{data: any}} */
@@ -291,7 +290,7 @@
 	<!-- With no JavaScript there is no map: show the list, whose links are the districts' own pages. -->
 	<noscript><style>#map, #tab-map, #tab-list { display: none !important } #list { display: block !important }</style></noscript>
 </svelte:head>
-<MapHead files={[asset(/** @type {any} */ ('shapes.json'))]} />
+<MapHead files={[asset(/** @type {any} */ ('shapes.json'))]} later />
 <svelte:window {onhashchange} {onkeydown} />
 
 {#snippet icon(/** @type {string} */ d)}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path {d} /></svg>{/snippet}

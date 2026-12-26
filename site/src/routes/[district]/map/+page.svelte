@@ -27,7 +27,6 @@
 	import { LICENSE_GROUPS, RING_COLOR, RING_COLOR_NOTE, RING_LAYER_NAME, RING_LIST_NOTE, RING_NOTE, RING_NO_LIQUOR_500, RING_SHARED_LINE, groupRingSpecs, ringLegendText, ringSharedNote, ringSpecs } from '#lib/rings.js';
 	import { load } from '#lib/siteData.js';
 	import { streetFiles } from '#lib/streetMap.js';
-	import 'maplibre-gl/dist/maplibre-gl.css';
 	import '#lib/fullmap.css';
 
 	/** @typedef {import('#lib/cards.js').Sel} Sel */

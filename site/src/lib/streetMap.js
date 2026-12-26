@@ -4,17 +4,17 @@
 // style.load, load, render and error (https://maplibre.org/maplibre-gl-js/docs/API/).
 import libUrl from 'maplibre-gl/dist/maplibre-gl.mjs?url';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { CITY_PROBES, FALLBACK_STYLE_URL, LABEL_FONT, basemapNote, basemapSwitcher, carryOverlays, chooseBasemap, grayCityStyle } from './basemap.js';
+import { FALLBACK_STYLE_URL, LABEL_FONT, basemapNote, basemapSwitcher, carryOverlays, chooseBasemap, grayCityStyle } from './basemap.js';
 
 /** The library by its own address, so a page can ask for it in its first lines (MapHead.svelte). */
 export const LIB_URL = libUrl;
-export const CITY_FIRST = CITY_PROBES;
 
 /** The library and a basemap that answers. */
 export async function streetFiles() {
 	// The library starts this program itself, but only once a map is made: have it here by then.
 	fetch(workerUrl).then((r) => r.blob()).catch(() => {});
-	const [ml, basemap] = await Promise.all([import(/* @vite-ignore */ libUrl), chooseBasemap()]);
+	// Its styles too: only the map needs them, and in the page's own they would hold up its first words.
+	const [ml, basemap] = await Promise.all([import(/* @vite-ignore */ libUrl), chooseBasemap(), import('maplibre-gl/dist/maplibre-gl.css')]);
 	ml.setWorkerUrl(workerUrl);
 	return { ml, basemap };
 }
