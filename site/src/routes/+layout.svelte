@@ -40,7 +40,7 @@
 	// slam-count.js itself, so only later client-side navigations are counted here. A change of the
 	// #hash alone (the map's view, an in-page link) is not a new page.
 	afterNavigate((nav) => {
-		if (!nav.from || !nav.to) return;
+		if (!nav.from || !nav.to || mixed) return; // a page that loads again is counted then
 		if (nav.from.url.pathname === nav.to.url.pathname && nav.from.url.search === nav.to.url.search) return;
 		/** @type {any} */ (window).slamCount?.();
 	});
