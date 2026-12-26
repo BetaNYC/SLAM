@@ -27,11 +27,13 @@ def main(argv=None) -> int:
     ap.add_argument("--offline", action="store_true", help="reuse .cache/raw, no network")
     ap.add_argument("--direct", action="store_true",
                     help="read every dataset from the City and the State, not from data.beta.nyc")
+    ap.add_argument("--anyway", action="store_true",
+                    help="go on when a source has no rows: only when you know that it really has none")
     args = ap.parse_args(argv)
     started = datetime.now(UTC)
     log("start", offline=args.offline, out=str(OUT))
 
-    got = fetch.read_all(args.offline, args.direct, started)
+    got = fetch.read_all(args.offline, args.direct, started, args.anyway)
     pad = fetch.address_file(got.pool, args.offline)
     con = place.open_map(got.dgeo_all)
     placed = place.place_records(con, got.raw, pad, args.offline)

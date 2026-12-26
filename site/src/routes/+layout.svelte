@@ -1,5 +1,6 @@
 <script>
 	import favicon from '#lib/assets/favicon.svg';
+	import { version } from '$app/env';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -13,6 +14,12 @@
 	/** @type {{children: import('svelte').Snippet, data: any}} */
 	let { children, data } = $props();
 	const m = $derived(data.manifest);
+	// A page opened from another one gets only its data, and that can be from a newer build than this code and the files
+	// it would load (#170). Then nothing of it is shown and the whole page loads: that is all from one build.
+	const mixed = $derived(data.build !== version);
+	$effect(() => {
+		if (mixed) location.reload();
+	});
 	// The What's changed page ships with no SvelteKit client (csr = false in its +page.js), so the
 	// address search, which needs the client, would be a dead control there. Leave it out.
 	const noClient = $derived(page.route.id === '/whats-changed');
@@ -43,7 +50,9 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-{#if bare}
+{#if mixed}
+	<main></main>
+{:else if bare}
 	{@render children()}
 {:else}
 <a class="skip" href="#main">Skip to content</a>

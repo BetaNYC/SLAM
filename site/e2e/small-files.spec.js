@@ -164,12 +164,14 @@ test('another district\'s list starts with no filter', async ({ page }) => {
 	await expect(page.locator('#panel table').nth(1).locator('tbody tr')).toHaveCount(M.districts[other].counts.restaurant_inspections);
 });
 
-const OLD = 'SLAM updated its data after this page opened. Reload the page to see the new data.';
-/** Answer with this file as another night's build would have it, `times` times. @param {import('@playwright/test').Page} page @param {string} file */
-async function newer(page, file, times = Infinity) {
-	let n = 0;
-	await page.route(file, async (r) => {
-		if (n++ >= times) return r.continue();
+const OLD = 'SLAM has new data, and not all of it has reached this page yet. Reload the page, or try again in a few minutes.';
+/** The end of a file's address, however it is spelled (fresh() in siteData.js). @param {string} file like "/dots.json" */
+const named = (file) => (/** @type {URL} */ url) => decodeURIComponent(url.pathname).endsWith(file);
+/** Answer with this file as another night's build would have it. `copy`: only a server on the way has the old one, and
+ * hands it out for its plain address, whatever the ?query. @param {import('@playwright/test').Page} page @param {string} file */
+async function newer(page, file, copy = false) {
+	await page.route(named(file), async (r) => {
+		if (copy && !new URL(r.request().url()).pathname.endsWith(file)) return r.continue();
 		const response = await r.fetch(), text = await response.text();
 		expect(text).toMatch(/^\{"build":"\w+",/); // every data file says which build it is from
 		await r.fulfill({ response, body: text.replace(/^\{"build":"\w+"/, '{"build":"tomorrow"') });
@@ -180,7 +182,7 @@ test('a page left open past an update joins nothing of the new build, and says s
 	const aid = L.liquor_active.find((/** @type {any} */ r) => r.aid && r.lon != null).aid;
 	// The List: a tab, the past licenses, and the CSV.
 	await page.goto(`/${d}/`);
-	for (const part of ['health', 'past']) await newer(page, `**/list-${part}.json`);
+	for (const part of ['health', 'past']) await newer(page, `/list-${part}.json`);
 	await page.getByRole('tab', { name: 'Health grades' }).click();
 	await expect(page.getByRole('alert')).toHaveText(OLD);
 	await page.getByRole('tab', { name: 'Liquor' }).click();
@@ -189,46 +191,84 @@ test('a page left open past an update joins nothing of the new build, and says s
 	await expect(page.getByRole('alert')).toHaveText(OLD);
 	await expect(page.getByRole('button', { name: 'Download CSV of this tab' })).toBeDisabled();
 	expect(await page.locator('#panel tbody tr').count()).toBe(rows);
-	await page.unroute('**/list-past.json');
+	await page.unrouteAll();
 	await page.getByRole('button', { name: 'Reload the page' }).click();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 
 	// The map: a switch, an address card, and the first files.
 	await page.goto(`/${d}/map/`);
 	await waitForMap(page);
-	for (const file of ['**/past.json', '**/schools-worship.geojson']) await newer(page, file);
+	for (const file of ['/past.json', '/schools-worship.geojson']) await newer(page, file);
 	for (const name of ['Past licenses', 'Schools']) {
 		const box = page.locator('aside').getByRole('checkbox', { name }).first();
 		await box.click();
 		await expect(page.locator('.status')).toContainText(OLD);
 		await expect(box).not.toBeChecked();
 	}
-	for (const file of ['**/past.json', '**/schools-worship.geojson']) await page.unroute(file);
-	await newer(page, `**/address/${aid}.json`);
+	await page.unrouteAll();
+	await newer(page, `/address/${aid}.json`);
 	await page.goto('about:blank');
 	await page.goto(`/${d}/map/#sel=${aid}`);
 	await expect(page.locator('.panel')).toContainText(OLD);
 	await page.goto(`/address/?id=${aid}`);
 	await expect(page.getByRole('alert')).toContainText(OLD);
-	for (const [path, file] of [['/', '**/shapes.json'], [`/${d}/map/`, '**/c311.json']]) {
+	for (const [path, file] of [['/', '/shapes.json'], [`/${d}/map/`, '/c311.json']]) {
 		await newer(page, file);
 		await page.goto('about:blank');
 		await page.goto(path);
 		await expect(page.locator('.status')).toContainText(OLD);
-		await page.unroute(file);
+		await page.unrouteAll();
 		await page.getByRole('button', { name: 'Try again' }).click();
 		await waitForMap(page);
 	}
 });
 
-test('an old copy in the browser is asked for again, and nobody notices', async ({ page }) => {
-	await newer(page, '**/dots.json', 1);
+test('an old copy on the way is asked for again, past it, and nobody notices', async ({ page }) => {
+	const aid = L.liquor_active.find((/** @type {any} */ r) => r.aid && r.lon != null).aid;
+	for (const file of ['/dots.json', '/shapes.json', '/list-health.json', `/address/${aid}.json`]) await newer(page, file, true);
 	await page.goto(`/${d}/map/`);
 	await waitForMap(page);
-	await newer(page, '**/list-health.json', 1);
 	await page.goto(`/${d}/`);
 	await page.getByRole('tab', { name: 'Health grades' }).click();
 	await expect(page.locator('#panel tbody tr')).toHaveCount(L.restaurants.rows.length + L.restaurants.buckets.length);
+	await page.goto(`/address/?id=${aid}`);
+	await expect(page.locator('main h1')).not.toHaveText('Address');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a file that does not say its build, as in release 1.1, is not used', async ({ page }) => {
+	const aid = L.liquor_active.find((/** @type {any} */ r) => r.aid && r.lon != null).aid;
+	await page.route(named(`/address/${aid}.json`), async (r) => {
+		const response = await r.fetch();
+		await r.fulfill({ response, body: (await response.text()).replace(/^\{"build":"\w+",/, '{') });
+	});
+	await page.goto(`/address/?id=${aid}`);
+	await expect(page.getByRole('alert')).toContainText(OLD);
+	await page.goto(`/${d}/map/#sel=${aid}`);
+	await expect(page.locator('.panel')).toContainText(OLD);
+});
+
+test('a page whose own data is of another build loads again, whole', async ({ page }) => {
+	const { version } = JSON.parse(readFileSync('build/_app/version.json', 'utf8'));
+	const gone = L.liquor_active.find((/** @type {any} */ r) => r.name.length > 9 && /^[A-Z ]+$/.test(r.name)).name;
+	for (const [path, there] of [[`/${d}/`, page.getByRole('cell', { name: gone }).first()], [`/${d}/map/`, page.locator('.status', { hasText: 'Map loaded' })]]) {
+		await page.goto('/about/');
+		await page.waitForLoadState('networkidle');
+		await page.route(`**${path}__data.json*`, async (r) => {
+			const response = await r.fetch(), text = await response.text();
+			expect(text).toContain(`"${version}"`);
+			await r.fulfill({ response, body: text.replaceAll(`"${version}"`, '"tomorrow"').replaceAll(gone, 'ANOTHER NIGHT') });
+		});
+		await page.evaluate((to) => {
+			/** @type {any} */ (window).before = true;
+			new MutationObserver(() => document.body.textContent?.includes('ANOTHER NIGHT') && sessionStorage.setItem('mixed', 'yes')).observe(document.body, { subtree: true, childList: true });
+			document.querySelector('main')?.prepend(Object.assign(document.createElement('a'), { href: to, textContent: 'go', id: 'go' }));
+		}, /** @type {string} */ (path));
+		await page.locator('#go').click();
+		await expect(/** @type {import('@playwright/test').Locator} */ (there)).toBeVisible({ timeout: 20_000 });
+		expect(new URL(page.url()).pathname).toBe(path);
+		expect(await page.evaluate(() => [/** @type {any} */ (window).before, sessionStorage.getItem('mixed')])).toEqual([undefined, null]);
+	}
 });
 
 test('a district opened from a page of an older build has nothing of that page\'s data', async ({ page }) => {

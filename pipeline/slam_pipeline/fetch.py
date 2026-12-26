@@ -118,8 +118,8 @@ def load_or_fetch(key: str, offline: bool, fetch):
 
 
 
-def read_all(offline: bool, direct: bool, started: datetime) -> SimpleNamespace:
-    """Every dataset, checked: its columns, that it has rows, and that every district has an outline.
+def read_all(offline: bool, direct: bool, started: datetime, anyway: bool = False) -> SimpleNamespace:
+    """Every dataset, checked: its columns, that it has rows (or `anyway`), and that every district has an outline.
     `dgeo_all`: all 71 outlines; `dgeo`: the ones SLAM builds. `dx`, `dy`: every corner of those."""
     # ---- metadata + schema checks (fail loud before fetching rows)
     metas = {}
@@ -199,7 +199,9 @@ def read_all(offline: bool, direct: bool, started: datetime) -> SimpleNamespace:
             check=lambda got: check_rows(s.key, got, REQUIRED_IN_ROWS[s.key])))
         if s.key == "complaints_311" and not offline and s.key not in pooled and rows:
             rows = top_up_311(s, where, rows)
-        check_rows(s.key, rows, REQUIRED_IN_ROWS[s.key])
+        check_rows(s.key, rows, REQUIRED_IN_ROWS[s.key], anyway)
+        if not rows:
+            warn(f"{s.key} has no rows, and is used like that")
         log("fetched", source=s.key, rows=len(rows))
         if s.key.startswith(("liquor_", "cannabis_")):  # `order` is the license ID in all five
             n, rows = len(rows), drop_repeats(rows, s.order)
@@ -230,7 +232,7 @@ def read_all(offline: bool, direct: bool, started: datetime) -> SimpleNamespace:
                               order=lsrc.order, page_size=lsrc.page_size),
         check=lambda got: check_rows("liquor_active_extra_counties", got, REQUIRED_IN_ROWS["liquor_active"]),
         only_part=True))
-    check_rows("liquor_active_extra_counties", extra_liq, REQUIRED_IN_ROWS["liquor_active"])
+    check_rows("liquor_active_extra_counties", extra_liq, REQUIRED_IN_ROWS["liquor_active"], anyway)
     in_city = {r["licensepermitid"] for r in raw["liquor_active"]}  # filed under Nassau, with a city ZIP
     extra_liq = [r for r in extra_liq if r["licensepermitid"] not in in_city]
     log("fetched", source="liquor_active_extra_counties", rows=len(extra_liq))
