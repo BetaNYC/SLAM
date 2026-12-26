@@ -11,13 +11,19 @@
 	import TopBar from '#lib/TopBar.svelte';
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import NearMe from '#lib/NearMe.svelte';
-	import { AIM, FINDING, NOT_KEPT, drawYou, roughWords, whereAmI } from '#lib/nearMe.js';
-	import { fmtStamp } from '#lib/format.js';
-	import { scrollRegion } from '#lib/scrollRegion.js';
+	import { FINDING, drawYou, whereAmI } from '#lib/nearMe.js';
+	import CityCard from '#lib/city/CityCard.svelte';
+	import CityList from '#lib/city/CityList.svelte';
+	import CityOptions from '#lib/city/CityOptions.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import MapStatus from '#lib/ui/MapStatus.svelte';
+	import MapTools from '#lib/ui/MapTools.svelte';
+	import { CLOSE } from '#lib/ui/icons.js';
 	import MapHead from '#lib/MapHead.svelte';
+	import { cityAreas } from '#lib/layers/cityAreas.js';
 	import { load } from '#lib/siteData.js';
 	import { drawn, streetFiles, streetMap } from '#lib/streetMap.js';
-	import { MEASURES, RAMP, PARK, PIN, shade, keyWords, areas, inBorough, middle, bounds, unpackShapes } from '#lib/cityMap.js';
+	import { MEASURES, RAMP, PARK, PIN, keyWords, areas, bounds, unpackShapes } from '#lib/cityMap.js';
 	import '#lib/fullmap.css';
 
 	/** @type {{data: any}} */
@@ -25,9 +31,6 @@
 	const m = $derived(data.manifest);
 	const all = $derived(areas(m.districts));
 	const by = $derived(Object.fromEntries(all.map((a) => [a.slug, a])));
-	const boroughs = $derived([...new Set(all.map((a) => a.borough))]);
-	const nDistricts = $derived(all.filter((a) => a.cb).length);
-	const inBoro = (/** @type {string} */ b) => inBorough(all, b);
 	const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 
 	/** Which count shades the map: an index into MEASURES. */
@@ -40,9 +43,6 @@
 	/** @type {Spot | undefined} */
 	let at = $state();
 	const area = $derived(picked ? by[picked] : null);
-	/** @type {number | null} */
-	let sortBy = $state(null);
-	const rows = $derived(sortBy === null ? boroughs.flatMap(inBoro) : all.toSorted((x, y) => y.n[/** @type {number} */ (sortBy)] - x.n[/** @type {number} */ (sortBy)]));
 
 	let mounted = $state(false);
 	let onList = $state(false);
@@ -63,6 +63,7 @@
 	/** @type {HTMLElement | undefined} */ let panel = $state();
 	/** @type {HTMLElement | undefined} */ let openButton = $state();
 	/** @type {any} */ let map;
+	/** @type {ReturnType<typeof cityAreas> | undefined} */ let layers;
 	/** @type {any} */ let Marker;
 	/** @type {any} */ let pin;
 	/** @type {Record<string, any>} */ let shapes = {};
@@ -109,16 +110,25 @@
 		shapes = Object.fromEntries(geo.features.map((/** @type {any} */ f) => [f.properties.slug, f.geometry]));
 		const street = streetMap(files, { container, bounds: bounds(Object.values(shapes)), fitBoundsOptions: { padding: room() }, minZoom: 8, maxPitch: 0, dragRotate: false }, {
 			note: (line) => (basemapLine = line),
-			swapped: (m) => m.once('styledata', hideNames)
+			swapped: (m) => m.once('styledata', () => layers?.hideNames())
 		});
 		map = street.map;
 		map.touchZoomRotate.disableRotation();
 		await street.styled;
 		if (cancelled()) return;
-		addLayers(geo, street.font());
+		layers = cityAreas(map, geo, all);
+		layers.add(street.font());
 		ready = true;
 		paint();
-		outline();
+		map.on('click', (/** @type {any} */ e) => {
+			const slug = layers?.at(e.point);
+			if (slug) choose(slug);
+		});
+		map.on('mousemove', (/** @type {any} */ e) => {
+			const a = by[layers?.at(e.point) ?? ''];
+			map.getCanvas().style.cursor = a ? 'pointer' : '';
+			map.getCanvas().title = a ? `${a.name}, ${a.hood}: ${fmt(a.n[k])} ${measure.words}` : '';
+		});
 		mark();
 		if (picked) show(picked);
 		await drawn(map, ['cd', 'cd-at']);
@@ -127,42 +137,8 @@
 		status = 'Map loaded.';
 	}
 
-	/** The street map's own names wait until you zoom in, so the district numbers can be read. */
-	function hideNames() {
-		for (const l of map.getStyle().layers) if (l.type === 'symbol' && l.source !== 'cd-at') map.setLayerZoomRange(l.id, Math.max(l.minzoom ?? 0, 12), Math.max(l.maxzoom ?? 24, 12));
-	}
-
-	/** @param {any} geo @param {string[]} font */
-	function addLayers(geo, font) {
-		hideNames();
-		const under = map.getStyle().layers.find((/** @type {any} */ l) => l.type === 'symbol')?.id;
-		map.addSource('cd', { type: 'geojson', data: geo });
-		map.addLayer({ id: 'cd', type: 'fill', source: 'cd', paint: { 'fill-color': PARK, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 1, 14, 0.25] } }, under);
-		map.addLayer({ id: 'cd-line', type: 'line', source: 'cd', paint: { 'line-color': '#fff', 'line-width': 1.6 } }, under);
-		map.addLayer({ id: 'cd-picked', type: 'line', source: 'cd', paint: { 'line-color': PIN, 'line-width': 4 } });
-		const features = all.filter((a) => a.cb && shapes[a.slug]).map((a) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: middle(shapes[a.slug]) }, properties: { n: `${a.cb}`, long: `${a.name}\n${a.hood}` } }));
-		map.addSource('cd-at', { type: 'geojson', data: { type: 'FeatureCollection', features } });
-		const ink = { 'text-color': '#14305e', 'text-halo-color': '#fff', 'text-halo-width': 1.8 };
-		map.addLayer({ id: 'cd-number', type: 'symbol', source: 'cd-at', maxzoom: 11.6, layout: { 'text-field': ['get', 'n'], 'text-font': font, 'text-size': ['interpolate', ['linear'], ['zoom'], 8.5, 10, 10, 14, 11.5, 17], 'text-padding': 0 }, paint: ink });
-		map.addLayer({ id: 'cd-name', type: 'symbol', source: 'cd-at', minzoom: 11.6, layout: { 'text-field': ['get', 'long'], 'text-font': font, 'text-size': 13, 'text-max-width': 11 }, paint: ink });
-		const under1 = (/** @type {any} */ e) => by[map.queryRenderedFeatures(e.point, { layers: ['cd'] })[0]?.properties.slug];
-		map.on('click', (/** @type {any} */ e) => {
-			const a = under1(e);
-			if (a) choose(a.slug);
-		});
-		map.on('mousemove', (/** @type {any} */ e) => {
-			const a = under1(e);
-			map.getCanvas().style.cursor = a ? 'pointer' : '';
-			map.getCanvas().title = a ? `${a.name}, ${a.hood}: ${fmt(a.n[k])} ${measure.words}` : '';
-		});
-	}
-
-	function paint() {
-		if (ready) map.setPaintProperty('cd', 'fill-color', ['match', ['get', 'slug'], ...all.flatMap((a) => [a.slug, a.cb ? shade(a.n[k], measure.cuts) : PARK]), PARK]);
-	}
-	function outline() {
-		if (ready) map.setFilter('cd-picked', ['==', ['get', 'slug'], picked ?? '']);
-	}
+	/** Show the count and the district that are picked now. */
+	const paint = () => ready && layers?.update(k, picked);
 
 	/** Room around what the map shows, for whatever floats over it now. */
 	function room() {
@@ -198,7 +174,7 @@
 		if (sheet) panelOpen = false;
 		if (onList) location.hash = '#map';
 		mark();
-		outline();
+		paint();
 		await show(slug);
 		card?.focus({ preventScroll: true });
 	}
@@ -207,7 +183,7 @@
 		picked = null;
 		at = undefined;
 		mark();
-		outline();
+		paint();
 		await show(null);
 		const back = /** @type {HTMLElement | null} */ (cameFrom);
 		(back?.isConnected && back !== document.body && back.offsetParent ? back : (findButton ?? openButton ?? container.querySelector('canvas')))?.focus({ preventScroll: true });
@@ -220,7 +196,7 @@
 			picked = null;
 			at = undefined;
 			mark();
-			outline();
+			paint();
 		}
 		await tick();
 		map?.resize();
@@ -282,7 +258,6 @@
 		else if (searchOpen) setSearch(false);
 	}
 
-	const X = 'M5 5l14 14M19 5L5 19';
 </script>
 
 <svelte:head>
@@ -293,34 +268,9 @@
 <MapHead files={[asset(/** @type {any} */ ('shapes.json'))]} later />
 <svelte:window {onhashchange} {onkeydown} />
 
-{#snippet icon(/** @type {string} */ d)}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path {d} /></svg>{/snippet}
-
 {#snippet search()}
 	<AddressSearch label="Find an address or neighborhood" placeholder="Like 1650 Bedford Ave" areas={all} onarea={choose} />
 	<NearMe say={nearSay} onclick={near} />
-{/snippet}
-
-{#snippet sources()}
-	<p>
-		SLAM shows liquor licenses, cannabis licenses, outdoor dining and street events from City and State
-		open data, updated <time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>.
-	</p>
-	<p>
-		Liquor: State Liquor Authority (<a href={m.sources.liquor_pending.url}>pending</a>,
-		<a href={m.sources.liquor_active.url}>active</a>). Cannabis: Office of Cannabis Management
-		(<a href={m.sources.cannabis_retail.url}>dealers</a>, <a href={m.sources.cannabis_license.url}>licenses</a>).
-		<a href={m.sources.dining_out.url}>Dining Out NYC</a> and <a href={m.sources.street_events.url}>permitted events</a>:
-		NYC Open Data. Neighborhood names: Department of City Planning's
-		<a href="https://data.cityofnewyork.us/d/xn3r-zk6y">Community District Tabulation Areas</a>, which are
-		close to, but not always the same as, each district.
-	</p>
-	<p>
-		BetaNYC modified this data: records are sorted into districts and counted. An address near a
-		district line counts in both districts, so do not add districts together. Facts only. SLAM does not
-		make legal determinations, and it is not an official City or State record. Made by
-		<a href="https://beta.nyc/">BetaNYC</a>.
-	</p>
-	<p>{basemapLine} Address search: the City's <a href="https://geosearch.planninglabs.nyc/">GeoSearch</a>; what you type is sent there.</p>
 {/snippet}
 
 <div class="app fullmap" class:mounted>
@@ -330,70 +280,23 @@
 	<div class="under">
 	<main>
 		<section id="list" aria-labelledby="list-h">
-			<div class="page">
-				<h2 id="list-h">All {nDistricts} community districts, and the big parks and airports</h2>
-				<p>Pick a heading to sort by it. Pick a name to open that district.</p>
-				<div class="table-scroll" use:scrollRegion>
-					<table>
-						<caption class="sr-only">Counts for each community district, park and airport</caption>
-						<thead>
-							<tr>
-								<th scope="col" aria-sort={sortBy === null ? 'ascending' : undefined}><button type="button" onclick={() => (sortBy = null)}>District</button></th>
-								{#each MEASURES as x, i (x.key)}
-									<th scope="col" class="n" aria-sort={sortBy === i ? 'descending' : undefined}><button type="button" onclick={() => (sortBy = i)}>{x.short}</button></th>
-								{/each}
-							</tr>
-						</thead>
-						<tbody>
-							{#each rows as a (a.slug)}
-								<tr>
-									<th scope="row"><a href={resolve('/[district]', { district: a.slug })}>{a.name}</a><span>{a.hood}</span></th>
-									{#each a.n as n, i (i)}<td class="n">{fmt(n)}</td>{/each}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-				<div class="src">{@render sources()}</div>
-			</div>
+			<CityList {all} manifest={m} {basemapLine} />
 		</section>
 
 		<section id="map" aria-label="Map of the city">
 			<div class="stage">
 				<div class="map" bind:this={container} role="region" aria-label="Map of New York City's community districts. The List tab has the same numbers as text."></div>
-				<p class="status" class:shown={failed} role="status">{status}{#if failed} <button class="btn" type="button" onclick={() => location.reload()}>Try again</button>{/if}</p>
-				<div class="tools" role="group" aria-label="Zoom and find">
-					<button type="button" aria-label="Zoom in" onclick={() => map?.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
-					<button type="button" aria-label="Zoom out" onclick={() => map?.zoomOut()}>{@render icon('M5 12h14')}</button>
-					{#if mounted && !searchIn && !panelOpen}
-						<button type="button" class="find" bind:this={findButton} aria-label="Find an address or neighborhood" title="Find an address or neighborhood" onclick={() => setSearch(true)}>{@render icon('M16.5 10a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0M15 15l6 6')}</button>
-						<button type="button" class="aim" aria-label="Near me" title="Near me" onclick={near}>{@render icon(AIM)}</button>
-					{/if}
-				</div>
+				<MapStatus {status} {failed} />
+				<MapTools bind:findButton map={() => map} find={mounted && !searchIn && !panelOpen} onfind={() => setSearch(true)} onnear={near} />
 				{#if searchIn === 'map'}
 					<section class="float" aria-label="Find" bind:this={floating}>
-						<button type="button" class="x" aria-label="Close search" onclick={() => setSearch(false)}>{@render icon(X)}</button>
+						<button type="button" class="x" aria-label="Close search" onclick={() => setSearch(false)}><Icon d={CLOSE} /></button>
 						{@render search()}
 						<p>Or tap a district on the map.</p>
 					</section>
 				{/if}
 				{#if area}
-					<section class="card" aria-labelledby="card-h" tabindex="-1" bind:this={card}>
-						<button type="button" class="x" aria-label="Close" onclick={closeCard}>{@render icon(X)}</button>
-						{#if at?.label}<p><b>{at.label}</b> is in:</p>{/if}
-						<h2 id="card-h">{at?.m === undefined ? '' : `You are ${at.maybe ? 'probably ' : ''}in `}{area.name}</h2>
-						<p>{area.hood}{#if !area.cb}. Not in any community district.{/if}</p>
-						{#if at?.m !== undefined}<p>{roughWords({ m: at.m })} In the whole {area.cb ? 'district' : 'area'}:</p>{/if}
-						<dl>
-							{#each MEASURES as x, i (x.key)}<div><dt>{x.words}</dt><dd>{fmt(area.n[i])}</dd></div>{/each}
-						</dl>
-						<a class="go" href={resolve('/[district]/map', { district: area.slug })}>Open this district's map</a>
-						<p class="more">
-							<a href={resolve('/[district]', { district: area.slug })}>See it as a list</a>
-							{#if at?.href}<a href={at.href}>What is at this address</a>{/if}
-						</p>
-						{#if at?.m !== undefined}<p class="kept">{NOT_KEPT}</p>{/if}
-					</section>
+					<CityCard bind:card {area} {at} onclose={closeCard} />
 				{/if}
 				{#if !panelOpen}
 					<button type="button" class="open" bind:this={openButton} aria-expanded="false" onclick={() => setPanel(true)}>Map options</button>
@@ -411,35 +314,7 @@
 	</main>
 
 	{#if panelOpen}
-		<aside aria-label="Map options" tabindex="-1" bind:this={panel}>
-			<div class="top">
-				<h2>Map options</h2>
-				<button type="button" class="x" aria-label="Close map options" onclick={() => setPanel(false)}>{@render icon(X)}</button>
-			</div>
-			{#if searchIn === 'panel'}<div class="part">{@render search()}</div>{/if}
-			<div class="part">
-				<label for="by">Shade the map by</label>
-				<select id="by" value={k} onchange={(e) => shadeBy(+e.currentTarget.value)}>
-					{#each MEASURES as x, i (x.key)}<option value={i}>{x.title}</option>{/each}
-				</select>
-			</div>
-			<h3>Pick a district</h3>
-			{#each boroughs as b (b)}
-				<details>
-					<summary>{b}<small>{all.filter((a) => a.borough === b && a.cb).length} districts</small></summary>
-					<ul>
-						{#each inBoro(b) as a (a.slug)}
-							<li>
-								<button type="button" aria-current={a.slug === picked ? 'true' : undefined} onclick={() => choose(a.slug)}>
-									{#if a.cb}<b>CD {a.cb}</b><span>{a.hood}</span>{:else}<span class="wide">{a.name}</span>{/if}<b class="n">{fmt(a.n[k])}</b>
-								</button>
-							</li>
-						{/each}
-					</ul>
-				</details>
-			{/each}
-			<details class="about"><summary>About this map</summary>{@render sources()}</details>
-		</aside>
+		<CityOptions bind:panel {all} {k} {picked} manifest={m} {basemapLine} search={searchIn === 'panel' ? search : null} onshade={shadeBy} onpick={(slug) => choose(slug)} onclose={() => setPanel(false)} />
 	{/if}
 	</div>
 </div>
@@ -449,47 +324,11 @@
 	   shows the list and anything else the map. */
 	#list { display: none; flex: 1; min-height: 0; overflow-y: auto; background: #fff; }
 	#list:target { display: block; }
-	#list:target ~ :global(#map), .app:has(#list:target) aside { display: none; }
-
-	.card > h2, .card > p { margin: 0 36px 4px 0; }
-	.card h2 { font-size: 16px; }
-	dl { margin: 8px 0 10px; }
-	dl div { display: grid; grid-template-columns: 46px 1fr; gap: 10px; padding: 1px 0; }
-	dt { grid-area: 1 / 2; }
-	dd { grid-area: 1 / 1; margin: 0; text-align: right; font-weight: 700; color: var(--blue); font-variant-numeric: tabular-nums; }
-	.card > .more { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 4px 0 -8px; }
-	.more a { display: flex; align-items: center; min-height: 44px; }
-	.card > .kept { margin: 10px 0 0; font-size: 13px; }
+	#list:target ~ :global(#map), .app:has(#list:target) :global(aside) { display: none; }
 	.strip i { width: 26px; height: 14px; border: 1px solid #767676; }
-
-	summary small { margin-left: auto; font-weight: 400; font-size: 13px; }
-	details ul { margin: 0 0 10px; padding: 0; list-style: none; }
-	details li button { display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 44px; padding: 5px 6px; border: 0; border-top: 1px solid #7f9fd0; background: none; text-align: left; font-size: 14px; line-height: 1.25; }
-	.wide { grid-column: 1 / 3; }
-	details li button:hover, details li button[aria-current] { background: #fff; color: #14305e; }
-
-	.page { max-width: 900px; margin: 0 auto; padding: 20px 28px 40px; }
-	.page h2 { font-size: 21px; }
-	.page > p { margin: 6px 0 10px; }
-	thead th { background: none; border-bottom: 2px solid var(--line); vertical-align: bottom; }
-	tbody th { background: none; font-weight: 400; }
-	tbody th a { display: inline-flex; align-items: center; min-height: var(--h); font-weight: 600; }
-	tbody th span { display: block; font-size: 13px; }
-	tbody th, tbody td { vertical-align: baseline; }
-	.page tbody td, .page th.n { min-width: 4rem; }
-	.n { text-align: right; font-variant-numeric: tabular-nums; }
-	th button { min-width: 44px; min-height: max(28px, var(--h)); padding: 4px 0; border: 0; background: none; font-weight: 700; text-align: inherit; }
-	th button::after { content: ' \2195'; font-weight: 400; }
-	th[aria-sort] button { color: var(--blue); }
-	th[aria-sort='ascending'] button::after { content: ' \25B2'; }
-	th[aria-sort='descending'] button::after { content: ' \25BC'; }
-	.src { margin-top: 22px; font-size: 13px; }
-	.src :global(p) { margin: 0 0 8px; }
-	@media (max-width: 767px) { .page { padding: 16px calc(12px + var(--r)) 40px 12px; } }
 	@media print {
 		.app { position: static; height: auto; display: block; overflow: visible; }
-		.app :global(#map), aside { display: none !important; }
+		.app :global(#map), .app :global(aside) { display: none !important; }
 		#list { display: block !important; overflow: visible; }
-		.page { padding: 0; }
 	}
 </style>

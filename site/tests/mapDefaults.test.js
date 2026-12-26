@@ -32,7 +32,8 @@ test('the first load and the reset button both read MAP_DEFAULTS', () => {
 	assert.match(src, /\ton = \$state\(toggles\(MAP_DEFAULTS\.on\)\);/);
 	const reset = src.slice(src.indexOf('\treset() {'), src.indexOf('\n}', src.indexOf('\treset() {')));
 	assert.match(reset, /this\.on = toggles\(MAP_DEFAULTS\.on\);\s+this\.dots = MAP_DEFAULTS\.c311;/);
-	assert.match(src, /<button type="button" class="plain" onclick=\{reset\}>Reset to default<\/button>/);
+	assert.match(src, /<button type="button" class="plain" onclick=\{onreset\}>Reset to default<\/button>/);
+	assert.match(src, /onreset=\{reset\}/);
 	assert.doesNotMatch(src, /localStorage\.clear\(\)|\bsavePrefs\(/);
 });
 

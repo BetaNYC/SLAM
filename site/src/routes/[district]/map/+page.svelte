@@ -11,20 +11,24 @@
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import MapHead from '#lib/MapHead.svelte';
 	import MapPanel from '#lib/MapPanel.svelte';
-	import MonthBars from '#lib/MonthBars.svelte';
+	import AreaCard from '#lib/district/AreaCard.svelte';
+	import MapOptions from '#lib/district/MapOptions.svelte';
+	import Totals from '#lib/district/Totals.svelte';
 	import NearMe from '#lib/NearMe.svelte';
 	import NearCard from '#lib/NearCard.svelte';
 	import ReportProblem from '#lib/ReportProblem.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import MapStatus from '#lib/ui/MapStatus.svelte';
+	import MapTools from '#lib/ui/MapTools.svelte';
+	import { CLOSE } from '#lib/ui/icons.js';
 	import { outlineFile } from '#lib/addressSearch.js';
-	import { asSpot, cardLink, cardOf, matesOf, summary } from '#lib/cards.js';
+	import { asSpot, cardOf, matesOf, summary } from '#lib/cards.js';
 	import { areas, unpackShapes } from '#lib/cityMap.js';
 	import { DistrictData, MISSED } from '#lib/districtData.svelte.js';
+	import { layersOn, mapLink, otherLink, searched } from '#lib/districtLink.js';
 	import { calm, districtView } from '#lib/districtView.js';
-	import { C311_GROUPS, SOURCE_COLOR, SOURCE_HOLLOW, SW_COLOR, fmtStamp } from '#lib/format.js';
-	import { KEYS, buildHash, clearPrefs, loadPrefs, parseHash, prefsGate, storePrefs } from '#lib/mapState.js';
-	import { dayName, monthName } from '#lib/months.js';
-	import { AIM, FINDING, canCount, countHere, drawYou, nearBox, nearSomeone, whereAmI } from '#lib/nearMe.js';
-	import { LICENSE_GROUPS, RING_COLOR, RING_COLOR_NOTE, RING_LAYER_NAME, RING_LIST_NOTE, RING_NOTE, RING_NO_LIQUOR_500, RING_SHARED_LINE, groupRingSpecs, ringLegendText, ringSharedNote, ringSpecs } from '#lib/rings.js';
+	import { clearPrefs, loadPrefs, parseHash, prefsGate, storePrefs } from '#lib/mapState.js';
+	import { FINDING, canCount, countHere, drawYou, nearBox, whereAmI } from '#lib/nearMe.js';
 	import { load } from '#lib/siteData.js';
 	import { streetFiles } from '#lib/streetMap.js';
 	import '#lib/fullmap.css';
@@ -39,26 +43,13 @@
 	const me = $derived(by[data.slug]);
 	const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 
-	/** The record layers: key, words in Map options, words in the key. */
-	const RECORDS = [
-		{ h: 'Liquor', rows: [['liquor_active', 'Active licenses', 'Liquor'], ['liquor_pending', 'Pending applications', 'Liquor, pending'], ['liquor_inactive', 'Past licenses', 'Liquor, past']] },
-		{ h: 'Cannabis', rows: [['cannabis_retail', 'Registered retail dealers', 'Cannabis shop'], ['cannabis_license', 'Licenses, issued or in process', 'Cannabis license']] },
-		{ h: 'Outdoor dining', rows: [['dining_out', 'Outdoor dining permits', 'Outdoor dining']] }
-	];
-	const RECORD_ROWS = RECORDS.flatMap((g) => g.rows);
-	const PLACES = [['school', 'Schools (K-12)', 'School', 'schools'], ['worship', 'Houses of worship', 'House of worship', 'worship'], ['religious', 'Other religious property', 'Other religious', 'religious']];
-
 	/** The records, the switches and the counts. Another district is another page load. */
 	const d = untrack(() => new DistrictData(data.slug, data.manifest));
-	/** Records the State lists here with no usable spot. */
-	const unmapped = $derived(d.loaded ? c.liquor_active - d.mapped.liquor_active + c.liquor_pending - d.mapped.liquor_pending : 0);
-	const sharedNote = $derived(ringSharedNote(ringSpecs(data.ring_ft, { liquor: d.on.rings_liquor, cannabis: d.on.rings_cannabis })));
 
 	let mounted = $state(false);
 	let panelOpen = $state(true);
 	let searchOpen = $state(false);
 	let sheet = $state(false);
-	let keyOpen = $state(true);
 	let status = $state('Loading map…');
 	let failed = $state(false);
 	let basemapLine = $state('');
@@ -146,7 +137,7 @@
 		await tick();
 		if (gone()) return;
 		whole = link.whole;
-		const drawn = view.start(data.ring_ft, now(), link, searched());
+		const drawn = view.start(data.ring_ft, now(), link, searched(location.search));
 		ready = true;
 		const open = cardOf(link, d.records, d.places, d.calls);
 		if (open) select(open, false);
@@ -163,13 +154,6 @@
 		if (gone() || !shapes) return;
 		others = { shapes: shapes.features.filter((f) => f.properties.slug !== data.slug), name: (slug) => by[slug]?.name ?? '' };
 		view.update(now());
-	}
-
-	/** ?lon=&lat=, from an address search on another page (#59). @returns {[number, number] | null} */
-	function searched() {
-		const q = new URLSearchParams(location.search);
-		const at = /** @type {[number, number]} */ ([Number(q.get('lon')), Number(q.get('lat'))]);
-		return q.has('lon') && q.has('lat') && at.every(Number.isFinite) && Math.abs(at[0] + 74) < 1 && Math.abs(at[1] - 40.7) < 1 ? at : null;
 	}
 
 	/** Boxes over the map that no number may be under. */
@@ -191,24 +175,9 @@
 	/** Put the view, layers, dates and open card in the link, and save the layer choices (#75). */
 	function writeState() {
 		if (!ready || !view) return;
-		const { map } = view;
-		const { lng, lat } = map.getCenter();
-		const list = KEYS.filter((k) => d.on[k]);
-		const hash = buildHash({
-			// After Near me, a link never says the map is close to that person (#156).
-			view: nearSomeone(lng, lat) ? null : { z: map.getZoom(), lat, lon: lng, pitch: map.getPitch(), bearing: map.getBearing() },
-			whole: up && whole,
-			on: list,
-			c311: d.dots,
-			from: d.from ? d.months[d.from] : null,
-			to: d.end < d.months.length - 1 ? d.months[d.end] : null,
-			...cardLink(sel, d.records, d.places, nearSomeone)
-		});
-		// Nor does the ?lon=&lat= of an address searched near them.
-		const looked = searched();
-		const search = looked && nearSomeone(...looked) ? '' : location.search;
+		const { search, hash } = mapLink(view.map, d, sel, up && whole, location.search);
 		if (location.hash.slice(1) !== hash || search !== location.search) replaceState(`${location.pathname}${search}#${hash}`, {});
-		if (gate.open) storePrefs(localStorage, { on: list, c311: d.dots });
+		if (gate.open) storePrefs(localStorage, { on: layersOn(d), c311: d.dots });
 	}
 
 	/** Something in Map options changed. */
@@ -386,9 +355,7 @@
 	function go(slug, at) {
 		if (!slug) return location.assign(resolve('/', {}));
 		if (slug === data.slug) return;
-		const q = at ? `?${new URLSearchParams({ lon: at.lon.toFixed(6), lat: at.lat.toFixed(6) })}` : '';
-		const hash = buildHash({ view: null, on: gate.open ? null : KEYS.filter((k) => d.on[k]), c311: gate.open ? null : d.dots, from: d.from ? d.months[d.from] : null, to: d.end < d.months.length - 1 ? d.months[d.end] : null });
-		location.assign(`${resolve('/[district]/map', { district: slug }).replace(/\/$/, '')}/${q}${hash ? `#${hash}` : ''}`);
+		location.assign(`${resolve('/[district]/map', { district: slug }).replace(/\/$/, '')}/${otherLink(d, gate.open, at)}`);
 	}
 
 	/** @param {KeyboardEvent} e */
@@ -400,7 +367,6 @@
 		else if (searchOpen) setSearch(false);
 	}
 
-	const X = 'M5 5l14 14M19 5L5 19';
 </script>
 
 <svelte:head><title>Map: {data.district.label} — SLAM</title></svelte:head>
@@ -408,20 +374,9 @@
 <!-- A link to another view of this same map, opened in this tab: the page reads its link once, so start over. -->
 <svelte:window {onkeydown} onhashchange={(e) => e.oldURL.split('#')[0] === e.newURL.split('#')[0] && location.reload()} />
 
-{#snippet icon(/** @type {string} */ d)}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path {d} /></svg>{/snippet}
-
 {#snippet search()}
 	<AddressSearch label="Find an address or neighborhood" placeholder="Like 1650 Bedford Ave" areas={all} onarea={found} />
 	<NearMe say={nearSay} onclick={findMe} />
-{/snippet}
-
-{#snippet row(/** @type {string} */ k, /** @type {string} */ words, /** @type {string} */ color, /** @type {string} */ shape, /** @type {string | number} */ n)}
-	<label class="k">
-		<input type="checkbox" bind:checked={d.on[k]} onchange={() => flip(k)} />
-		<i class="sw {shape}" style="--c:{color}"></i>
-		<span>{words}</span>
-		{#if n !== ''}<b>{typeof n === 'number' ? fmt(n) : n}</b>{/if}
-	</label>
 {/snippet}
 
 <div class="app fullmap" class:mounted>
@@ -437,19 +392,11 @@
 				{#each tags as t (t.c)}
 					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(asSpot(d.shown, [t.c.lon, t.c.lat]))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
 				{/each}
-				<p class="status" class:shown={failed || status === MISSED} role="status">{status}{#if failed} <button class="btn" type="button" onclick={() => location.reload()}>Try again</button>{/if}</p>
-				<div class="tools" class:four={mounted && !searchIn && !panelOpen} role="group" aria-label="Zoom, 3D and find">
-					<button type="button" aria-label="Zoom in" onclick={() => view?.map.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
-					<button type="button" aria-label="Zoom out" onclick={() => view?.map.zoomOut()}>{@render icon('M5 12h14')}</button>
-					<button type="button" class="tilt" aria-pressed={up} title="Stand the 311 complaints up in columns" onclick={setTilt}>3D</button>
-					{#if mounted && !searchIn && !panelOpen}
-						<button type="button" class="find" bind:this={findButton} aria-label="Find an address or neighborhood" title="Find an address or neighborhood" onclick={() => setSearch(true)}>{@render icon('M16.5 10a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0M15 15l6 6')}</button>
-						<button type="button" class="aim" aria-label="Near me" title="Near me" onclick={findMe}>{@render icon(AIM)}</button>
-					{/if}
-				</div>
+				<MapStatus {status} {failed} shown={failed || status === MISSED} />
+				<MapTools bind:findButton map={() => view?.map} tilt={{ up, onclick: setTilt }} find={mounted && !searchIn && !panelOpen} onfind={() => setSearch(true)} onnear={findMe} />
 				{#if searchIn === 'map'}
 					<section class="float" aria-label="Find">
-						<button type="button" class="x" aria-label="Close search" onclick={() => setSearch(false)}>{@render icon(X)}</button>
+						<button type="button" class="x" aria-label="Close search" onclick={() => setSearch(false)}><Icon d={CLOSE} /></button>
 						{@render search()}
 					</section>
 				{/if}
@@ -459,14 +406,7 @@
 				{#if sel}
 					<div class="card" bind:this={card}>
 						{#if sel.kind === 'area'}
-							{@const o = by[sel.props.slug]}
-							<section class="panel" aria-labelledby="panel-h">
-								<button class="close" type="button" onclick={closeCard} aria-label="Close details">×</button>
-								<h2 id="panel-h" tabindex="-1">{o.name}</h2>
-								<p>{o.hood}{#if !o.cb}. Not in any community district.{/if}</p>
-								<p>This map is only {me.name}.</p>
-								<button type="button" class="go" onclick={() => go(o.slug)}>Open {o.name}'s map</button>
-							</section>
+							<AreaCard area={by[sel.props.slug]} here={me.name} onopen={() => go(sel?.props.slug)} onclose={closeCard} />
 						{:else}
 							<MapPanel {sel} spot={spotNow} {mates} ringFt={data.ring_ft} onpick={select} onclose={closeCard} />
 						{/if}
@@ -491,109 +431,13 @@
 					<button type="button" class="open" bind:this={openButton} aria-expanded="false" onclick={() => setPanel(true)}>Map options</button>
 				{/if}
 			</div>
-			<section class="strip" class:shut={!keyOpen} aria-label="Totals and key">
-				<p>
-					<b>{d.loaded ? fmt(d.shown.length) : '…'}</b> 311 complaints<br />
-					<span>{d.span}.{#if d.part && d.end === d.months.length - 1}{` ${monthName(d.months[d.end])} is not finished.`}{/if}<br /></span>
-					<strong>{fmt(c.liquor_active)}</strong> active liquor licenses, <strong>{fmt(c.liquor_pending)}</strong> pending{#if unmapped}<span>{`. ${fmt(unmapped)} of them have no spot on the map`}</span>{/if}
-				</p>
-				{#if !sheet && keyOpen}<MonthBars months={d.months} n={d.bars} a={d.from} b={d.end} part={d.part} onpick={pickMonths} />{/if}
-				<ul>
-					{#each RECORD_ROWS.filter((r) => d.on[r[0]]) as [k, , words] (k)}<li><i class="sw" class:hollow={SOURCE_HOLLOW.includes(k)} style="--c:{SOURCE_COLOR[k]}"></i>{words}</li>{/each}
-					{#each PLACES.filter((r) => d.on[r[0]]) as [k, , words] (k)}<li><i class="sw" style="--c:{SW_COLOR[k]}"></i>{words}</li>{/each}
-					{#each C311_GROUPS.filter((g) => d.on[g.key]) as g (g.key)}<li><i class="sw" style="--c:{g.color}"></i>311 {g.key}</li>{/each}
-					{#each LICENSE_GROUPS.filter((g) => d.on[g.ringKey]) as g (g.key)}<li><i class="sw ring" class:dashed={g.key === 'cannabis'} style="--c:{RING_COLOR[g.key]}"></i>{g.short} ring</li>{/each}
-					{#if up}<li>One disk is one complaint.{#if tall}{whole ? ' Disks are squeezed so the tallest column fits.' : ' ↑ means the column goes on past the screen.'}{/if}</li>{/if}
-				</ul>
-				<button type="button" class="shut-key" aria-expanded={keyOpen} aria-label={keyOpen ? 'Hide the totals and key' : 'Show the totals and key'} onclick={async () => { keyOpen = !keyOpen; await tick(); view?.map.resize(); }}>{keyOpen ? 'Hide' : 'Show'}</button>
-			</section>
+			<Totals {d} {c} {sheet} {up} {tall} {whole} onmonths={pickMonths} onresize={() => view?.map.resize()} />
 		</section>
 	</main>
 
 	{#if panelOpen}
-		<aside aria-label="Map options" tabindex="-1" bind:this={panel}>
-			<div class="top">
-				<h2>Map options</h2>
-				<button type="button" class="x" aria-label="Close map options" onclick={() => setPanel(false)}>{@render icon(X)}</button>
-			</div>
-			{#if searchIn === 'panel'}<div class="part">{@render search()}</div>{/if}
-			<fieldset class="part dates">
-				<legend>Dates of 311 complaints</legend>
-				<label for="from">From</label>
-				<select id="from" value={d.from} onchange={(e) => pickMonths(+e.currentTarget.value, d.end)}>{#each d.months as k, i (k)}<option value={i}>{monthName(k)}</option>{/each}</select>
-				<label for="to">To</label>
-				<select id="to" value={d.end} onchange={(e) => pickMonths(d.from, +e.currentTarget.value)}>{#each d.months as k, i (k)}<option value={i}>{monthName(k)}</option>{/each}</select>
-				<p>Dates change 311 complaints only. The data goes through {dayName(m.complaints_311.through)}.</p>
-			</fieldset>
-			<div class="part">
-				<h2>What the map shows</h2>
-				{#each RECORDS as g (g.h)}
-					<fieldset data-group={g.h}>
-						<legend>{g.h}</legend>
-						{#each g.rows as [k, words] (k)}{@render row(k, words, SOURCE_COLOR[k], SOURCE_HOLLOW.includes(k) ? 'hollow' : '', c[k])}{/each}
-						{#if g.h === 'Liquor' && d.expiring}<p>{fmt(d.expiring)} active license{d.expiring === 1 ? ' comes' : 's come'} up for renewal in the next six months.</p>{/if}
-					</fieldset>
-				{/each}
-				<fieldset data-group="311">
-					<legend>311 complaints</legend>
-					{#each C311_GROUPS as g (g.key)}{@render row(g.key, g.label, g.color, '', d.loaded ? d.kinds[g.key] : '')}{/each}
-					<label for="dots">On a flat map, show</label>
-					<select id="dots" bind:value={d.dots} onchange={changed}>
-						<option value="sized">A circle for each spot, bigger for more</option>
-						<option value="dots">A dot for each complaint</option>
-					</select>
-				</fieldset>
-				<fieldset data-group="places">
-					<legend>Schools and worship</legend>
-					{#each PLACES as [k, words, , count] (k)}{@render row(k, words, SW_COLOR[k], '', c[count])}{/each}
-				</fieldset>
-				<fieldset data-group="rings">
-					<legend>{RING_LAYER_NAME}</legend>
-					{#each LICENSE_GROUPS as g (g.key)}
-						{@render row(g.ringKey, `${g.short} rings`, RING_COLOR[g.key], g.key === 'cannabis' ? 'ring dashed' : 'ring', '')}
-						<ul class="rules">{#each groupRingSpecs(data.ring_ft, g.key) as r (r.key)}<li>{ringLegendText(r)}</li>{/each}</ul>
-					{/each}
-					<p>{sharedNote} {RING_NOTE} Tap one school or house of worship to see only its rings.</p>
-				</fieldset>
-				<button type="button" class="plain" onclick={reset}>Reset to default</button>
-			</div>
-			<div class="part"><button type="button" class="plain" onclick={(e) => report?.open(e.currentTarget)}>Report a data problem</button></div>
-			<details class="about">
-				<summary>About this map</summary>
-				<p>
-					Tap anything on the map to see its details, with a link to its address page. The web address keeps
-					your view, layers, dates and open card, so Back returns you here and you can share it. Your layer
-					choices are also remembered in this browser. "Reset to default" forgets them.
-				</p>
-				<p>
-					In 3D, each spot's 311 complaints stand up in a column, one disk for each complaint, with no limit.
-					The disks are sorted by kind. A 311 complaint is a report made to 311, not a finding.
-				</p>
-				<p>
-					Liquor layers are blue, violet and gray (pending applications are open circles), cannabis layers are
-					green, outdoor dining is raspberry, and 311 complaints are orange, red, brown and gray-green. Schools
-					are dark gray, houses of worship light purple and other religious property tan. {RING_COLOR_NOTE} A ring
-					both laws share is {RING_SHARED_LINE}.
-				</p>
-				<p>
-					Schools come from the City's Facilities Database. Houses of worship are PLUTO tax lots in building
-					class M1; other religious property is class M2, M3, M4 or M9, and has no ring. The map also shows those
-					just outside the line, within about {data.sw_buffer_ft} feet; the counts are for inside it.
-					{RING_NO_LIQUOR_500} {RING_LIST_NOTE}
-				</p>
-				<p>
-					Street events have no spot in the City's data, so they are only on the List. An address near a
-					district line is in both districts, so do not add districts together.
-				</p>
-				<p>
-					SLAM's files for this district, updated <time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>, from:
-					{#each ['liquor_active', 'liquor_pending', 'liquor_inactive', 'cannabis_retail', 'cannabis_license', 'dining_out', 'complaints_311', 'schools', 'worship'] as k, i (k)}{i ? '; ' : ''}<a href={m.sources[k].url}>{m.sources[k].name}</a>{/each}.
-					BetaNYC modified this data: records are placed on the map, sorted into districts and grouped. Facts
-					only: SLAM does not make legal determinations, and it is not an official City or State record.
-				</p>
-				<p>{basemapLine} Address search: the City's <a href="https://geosearch.planninglabs.nyc/">GeoSearch</a>; what you type is sent there.</p>
-			</details>
-		</aside>
+		<MapOptions bind:panel {d} {c} manifest={m} ringFt={data.ring_ft} bufferFt={data.sw_buffer_ft} {basemapLine} search={searchIn === 'panel' ? search : null}
+			onflip={flip} onmonths={pickMonths} onchanged={changed} onreset={reset} onreport={(button) => report?.open(button)} onclose={() => setPanel(false)} />
 	{/if}
 	</div>
 	<ReportProblem bind:this={report} slug={data.slug} />
@@ -601,43 +445,11 @@
 
 <style>
 	/* The full-screen map's own styles are in #lib/fullmap.css. */
-	.tilt { font-weight: 700; }
-	.tools .tilt[aria-pressed='true'] { background: var(--blue); color: #fff; }
 	.card :global(:is(.near-card, .panel)) { max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; }
 	.card :global(:is(.near-card, .panel):focus-visible) { outline-offset: 2px; }
 	.card { max-height: min(70%, 460px); }
-	.panel { position: relative; }
-	.panel h2 { margin: 0 44px 4px 0; font-size: 1.15rem; }
-	.panel p { margin: 4px 0; }
-	.panel h2 + p { margin-right: 44px; }
-	.close { position: absolute; top: -6px; right: -8px; width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 1.4rem; line-height: 1; }
-	.panel .go { margin-top: 8px; border: 0; }
 	.tag { position: absolute; z-index: 2; min-width: 44px; height: 44px; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; color: #1f2937; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; white-space: nowrap; }
 	#tower { position: absolute; z-index: 3; top: 10px; left: 64px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); font-weight: 700; }
-
-	.strip strong { color: var(--blue); }
-	/* With the options open beside a small map, the key needs the room more than the bars do. */
-	@media (min-width: 768px) and (max-width: 1150px) { .app:has(aside) .strip :global(.months) { display: none; } }
-	.sw { flex: none; width: 14px; height: 14px; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #767676; background: var(--c); }
-	.sw.hollow, .sw.ring { border: 3px solid var(--c); background: #fff; }
-	.sw.ring { border-width: 2px; }
-	.sw.dashed { border-style: dashed; }
-
-	fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-	fieldset.part { padding: 12px 0; border-bottom: 1px solid #7f9fd0; }
-	legend { padding: 8px 0 2px; font: 700 14px var(--font-head); }
-	.part > h2, .dates legend { font-size: 15px; }
-	.dates { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 6px; }
-	.dates label { margin: 0; font: inherit; font-weight: 600; }
-	.dates p { grid-column: 1 / -1; font-size: 13px; }
-	.k { display: flex; align-items: center; gap: 9px; min-height: max(32px, var(--h)); cursor: pointer; }
-	.k input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #14305e; }
-	.k b { margin-left: auto; font-variant-numeric: tabular-nums; }
-	fieldset > label[for] { display: block; margin: 6px 0 4px; font-weight: 600; }
-	.rules { margin: 0 0 6px; padding: 0 0 0 48px; font-size: 13px; }
-	fieldset > p { margin: 6px 0; font-size: 13px; }
-	.plain { width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid #fff; border-radius: 4px; background: transparent; color: #fff; font-weight: 700; }
-	.plain:hover { background: #fff; color: var(--blue); }
 
 	@media (min-width: 768px) and (max-height: 599px) {
 		.card { max-height: calc(100% - 74px); }
@@ -646,17 +458,10 @@
 		/* Never as tall as the five buttons beside it. */
 		.card { max-height: max(180px, min(58%, 100% - 330px)); }
 		#tower { left: 10px; }
-		.strip p { min-height: 0; }
 	}
 	@media (max-width: 767px) and (max-height: 699px) {
-		/* Three buttons beside find and Near me: two rows, so an open card has room. */
-		.tools.four button:nth-child(1) { grid-area: 1 / 2; }
-		.tools.four button:nth-child(2) { grid-area: 2 / 2; }
-		.tools.four .tilt { grid-area: 1 / 3; }
-		.tools.four .find { grid-area: 1 / 1; }
-		.tools.four .aim { grid-area: 2 / 1; }
 		.card { max-height: max(180px, min(64%, 100% - 186px)); }
 	}
 	@media (max-width: 767px) and (max-height: 599px) { .card { max-height: calc(100% - 186px); } }
-	@media print { .app { position: static; height: auto; } .app :global(aside), .tools, .open { display: none; } }
+	@media print { .app { position: static; height: auto; } .app :global(aside), .app :global(.tools), .open { display: none; } }
 </style>

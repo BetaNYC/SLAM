@@ -66,6 +66,12 @@
 .fullmap aside [open] > summary::after { content: '−'; }
 .fullmap .about p { margin: 0 0 10px; font-size: 13px; }
 
+/* A layer's swatch, in Map options and in the key. */
+.fullmap .sw { flex: none; width: 14px; height: 14px; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #767676; background: var(--c); }
+.fullmap :is(.sw.hollow, .sw.ring) { border: 3px solid var(--c); background: #fff; }
+.fullmap .sw.ring { border-width: 2px; }
+.fullmap .sw.dashed { border-style: dashed; }
+
 /* A wide, short screen (a phone on its side): the card on the right. */
 @media (min-width: 768px) and (max-height: 599px) {
 	.fullmap .card { left: auto; right: 10px; bottom: 64px; max-height: calc(100% - 74px); }
