@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mapSource } from './helpers/mapSource.js';
 import { KEYS, MAP_DEFAULTS, PREFS_KEY, clearPrefs, isDefaultPrefs, loadPrefs, savePrefs, storePrefs, toggles } from '../src/lib/mapState.js';
 
-const src = readFileSync('src/routes/[district]/map/+page.svelte', 'utf8');
+const src = mapSource();
 const verdict = /\b(violat\w*|meets?|eligib\w*|allowed|complian\w*|prohibit\w*|illegal|legal to)\b/i;
 
 /** A localStorage stand-in that also holds another site's key. */
@@ -28,9 +29,9 @@ test('a district opens with only liquor and 311 on (Noel, 2026-12-23)', () => {
 });
 
 test('the first load and the reset button both read MAP_DEFAULTS', () => {
-	assert.match(src, /let on = \$state\(toggles\(MAP_DEFAULTS\.on\)\);/);
-	const reset = src.slice(src.indexOf('async function reset()'), src.indexOf('function setTilt()'));
-	assert.match(reset, /on = toggles\(MAP_DEFAULTS\.on\);\s+dots = MAP_DEFAULTS\.c311;/);
+	assert.match(src, /\ton = \$state\(toggles\(MAP_DEFAULTS\.on\)\);/);
+	const reset = src.slice(src.indexOf('\treset() {'), src.indexOf('\n}', src.indexOf('\treset() {')));
+	assert.match(reset, /this\.on = toggles\(MAP_DEFAULTS\.on\);\s+this\.dots = MAP_DEFAULTS\.c311;/);
 	assert.match(src, /<button type="button" class="plain" onclick=\{reset\}>Reset to default<\/button>/);
 	assert.doesNotMatch(src, /localStorage\.clear\(\)|\bsavePrefs\(/);
 });

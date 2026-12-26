@@ -114,19 +114,3 @@ export function groupColorExpr() {
 export function sizedRadiusExpr() {
 	return ['interpolate', ['linear'], ['sqrt', ['get', 'n']], 1, 4, 4, 9, 10, 18, 20, 28, 30, 36];
 }
-
-/** Tilt (degrees) at or above which complaints stand up in columns, and at or below which they lie flat
- * again. Two numbers, so a map held near the line does not flicker between the two. */
-export const TILT_ON = 10;
-export const TILT_OFF = 5;
-
-/**
- * '3d' or 'flat' for a pitch, given what is shown now.
- * @param {number} pitch  degrees @param {'3d' | 'flat'} [now]
- * @returns {'3d' | 'flat'}
- */
-export function chipView(pitch, now = 'flat') {
-	if (pitch >= TILT_ON) return '3d';
-	if (pitch <= TILT_OFF) return 'flat';
-	return now;
-}

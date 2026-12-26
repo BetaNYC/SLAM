@@ -7,10 +7,10 @@ import { readFileSync } from 'node:fs';
 import { SOURCE_COLOR, SOURCE_HOLLOW, C311_GROUPS, SW_COLOR } from '../src/lib/format.js';
 import { RING_COLOR, RING_COLOR_NOTE, LICENSE_GROUPS } from '../src/lib/rings.js';
 import { ciede2000, deltaE, contrast, simulate, hexToOklch, hexToLab, over, VISIONS, CVD_MATRICES } from './helpers/colorMetrics.js';
+import { mapSource } from './helpers/mapSource.js';
 import { C311_DOT, c311DotPaint } from '../src/lib/c311Display.js';
 
-const MAP = 'src/routes/[district]/map/+page.svelte';
-const mapSrc = readFileSync(MAP, 'utf8');
+const mapSrc = mapSource();
 
 /**
  * Every color that can be on the map at the same time, with the kind of mark it is drawn as.
@@ -262,6 +262,6 @@ test('311 columns on a tilted map (#142): the sides of every disk >= 3:1 on land
 	// #lib/columns.js multiplies a kind's color by 0.72 to 1 around the side, 0.86 on average; the lid, a thin
 	// ellipse on top, is 12% lighter.
 	const dim = (/** @type {string} */ hex, /** @type {number} */ k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-	assert.match(readFileSync('src/lib/columns.js', 'utf8'), /v_light = 0\.86 \+ 0\.14/);
+	assert.match(readFileSync('src/lib/core/columns.js', 'utf8'), /v_light = 0\.86 \+ 0\.14/);
 	for (const g of C311_GROUPS) for (const s of DOT_LAND) assert.ok(contrast(dim(g.color, 0.86), DOT_SURFACES[/** @type {keyof typeof DOT_SURFACES} */ (s)]) >= 3, `${g.key} on ${s}`);
 });

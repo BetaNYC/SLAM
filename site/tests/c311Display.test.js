@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { groupByPoint, pointSummaries } from '../src/lib/c311Display.js';
-import * as D from '../src/lib/c311Display.js';
+import * as D from '../src/lib/core/piles.js';
 import { C311_GROUPS } from '../src/lib/format.js';
 
 const pt = (x, y, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties: props });

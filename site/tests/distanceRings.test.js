@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { ringSpecs, groupRingSpecs, ringSharedNote, ringLegendText, ringLine, LICENSE_GROUPS, RING_COLOR, RING_COLOR_NOTE, RING_SHARED_LINE, ringFeatures, ringLabel, ringMapText, circle, destination, ftToM, FT_TO_M, RING_STEPS, RING_LAYER_NAME, RING_NOTE, RING_NO_LIQUOR_500, RING_LIST_NOTE } from '../src/lib/rings.js';
+import { ringSpecs, groupRingSpecs, ringSharedNote, ringLegendText, ringLine, LICENSE_GROUPS, RING_COLOR, RING_COLOR_NOTE, RING_SHARED_LINE, ringFeatures, ringLabel, ringMapText, RING_LAYER_NAME, RING_NOTE, RING_NO_LIQUOR_500, RING_LIST_NOTE } from '../src/lib/rings.js';
+import { FT_TO_M, circle } from '../src/lib/core/shapes.js';
+import { mapScript, mapSource } from './helpers/mapSource.js';
 import { haversineM } from './helpers/haversine.js';
 import { KEYS, LEGACY_KEYS, buildHash, loadPrefs, parseHash, savePrefs } from '../src/lib/mapState.js';
 import { SW_COLOR } from '../src/lib/format.js';
@@ -10,7 +12,6 @@ import { SW_COLOR } from '../src/lib/format.js';
 const manifest = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
 const SW = manifest.schools_worship;
 const FT = { list_ft: SW.list_ft, cannabis_school_ft: SW.cannabis_school_ft, cannabis_worship_ft: SW.cannabis_worship_ft };
-const MAP = 'src/routes/[district]/map/+page.svelte';
 const BOTH = { liquor: true, cannabis: true };
 const verdict = /\b(violat\w*|meets?|eligib\w*|allowed|complian\w*|prohibit\w*|illegal|legal to)\b/i;
 
@@ -99,21 +100,20 @@ test('license groups: liquor holds pending, active, inactive; cannabis holds ret
 
 test('ring radii in meters: 200 ft = 60.96 m, 500 ft = 152.4 m (international foot)', () => {
 	assert.equal(FT_TO_M, 0.3048);
-	assert.ok(Math.abs(ftToM(200) - 60.96) < 1e-9);
-	assert.ok(Math.abs(ftToM(500) - 152.4) < 1e-9);
+	assert.ok(Math.abs(200 * FT_TO_M - 60.96) < 1e-9);
+	assert.ok(Math.abs(500 * FT_TO_M - 152.4) < 1e-9);
 	const center = /** @type {[number, number]} */ ([-74.012474, 40.708984]); // A School Without Walls, mn-cd1
 	for (const r of ringSpecs(FT)) {
 		const ring = circle(center, r.ft);
-		assert.equal(ring.length, RING_STEPS + 1);
+		assert.equal(ring.length, 64 + 1);
 		assert.deepEqual(ring[0], ring[ring.length - 1], 'closed');
-		// Every vertex sits at the radius, measured by an independent haversine, within 0.2 m
-		// (coordinates are rounded to 6 decimals, about 0.1 m).
-		for (const p of ring) assert.ok(Math.abs(haversineM(center, p) - ftToM(r.ft)) < 0.2, `${r.key} ${haversineM(center, p)}`);
+		// Every vertex sits at the radius, measured by an independent haversine, within 0.2 m.
+		for (const p of ring) assert.ok(Math.abs(haversineM(center, p) - r.ft * FT_TO_M) < 0.2, `${r.key} ${haversineM(center, p)}`);
 	}
 	// North is due north, east is due east.
-	const n = destination(center, 152.4, 0);
-	const e = destination(center, 152.4, 90);
-	assert.equal(n[0], center[0]);
+	const ring = circle(center, 500);
+	const [n, e] = [ring[0], ring[16]];
+	assert.ok(Math.abs(n[0] - center[0]) < 1e-9);
 	assert.ok(n[1] > center[1]);
 	assert.ok(e[0] > center[0] && Math.abs(e[1] - center[1]) < 1e-5);
 });
@@ -154,7 +154,7 @@ test('which features get which rings (both on): schools 2, houses of worship 1, 
 		assert.equal(count('worship-200'), n('worship'), slug);
 		assert.equal(rings.features.length, 2 * n('school') + n('worship'), slug);
 		assert.ok(rings.features.every((f) => f.properties.k !== 'religious'), slug);
-		assert.ok(rings.features.every((f) => f.geometry.type === 'LineString' && f.geometry.coordinates.length === RING_STEPS + 1), slug);
+		assert.ok(rings.features.every((f) => f.geometry.type === 'LineString' && f.geometry.coordinates.length === 64 + 1), slug);
 		// Each ring is centered on its own point.
 		const first = sw.features.find((/** @type {any} */ f) => f.properties.k === 'school');
 		const ring = rings.features.find((f) => f.properties.ring === 'school-500' && f.properties.name === (first.properties.n || first.properties.s));
@@ -207,7 +207,7 @@ test('no verdict words in the ring code, labels, notes or map text', () => {
 	assert.equal(readFileSync('src/lib/rings.js', 'utf8').match(verdict), null);
 	for (const t of [RING_LAYER_NAME, RING_NOTE, RING_NO_LIQUOR_500, RING_LIST_NOTE, ...ringSpecs(FT).flatMap((r) => [r.label, ringMapText(r), ringLegendText(r)]), ...LICENSE_GROUPS.flatMap((g) => [g.label, ...groupRingSpecs(FT, g.key).map(ringLegendText)]), ringSharedNote(ringSpecs(FT))])
 		assert.equal(t.match(verdict), null, t);
-	assert.equal(readFileSync(MAP, 'utf8').match(verdict), null);
+	assert.equal(mapSource().match(verdict), null);
 	assert.equal(readFileSync('src/routes/glossary/+page.svelte', 'utf8').match(verdict), null);
 });
 
@@ -237,7 +237,7 @@ test('an old "rings" key (first preview, one toggle) turns both group toggles on
 });
 
 test('map page: dashes as well as color, line labels, About this map, radii from the data file', () => {
-	const src = readFileSync(MAP, 'utf8');
+	const src = mapSource();
 	assert.match(src, /'line-dasharray'/);
 	// Rings are colored by law, not by place: a solid liquor layer, a dashed cannabis layer drawn after it.
 	assert.match(src, /id: 'rings-liquor', type: 'line', source: 'rings', filter: \['==', \['get', 'liq'\], true\][^\n]*'line-color': RING_COLOR\.liquor, 'line-width': 2 \}/);
@@ -252,7 +252,7 @@ test('map page: dashes as well as color, line labels, About this map, radii from
 	assert.match(src, /groupRingSpecs\(data\.ring_ft, g\.key\)/);
 	/** Code only: comments and string literals removed. @param {string} js */
 	const code = (js) => js.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/'[^']*'|`[^`]*`/g, '');
-	assert.ok(!/\b(200|500)\b/.test(code(src.slice(0, src.indexOf('</script>')))), 'no typed radii in the map script');
+	assert.ok(!/\b(200|500)\b/.test(code(mapScript())), 'no typed radii in the map script');
 	assert.ok(!/\b(200|500)\b/.test(code(readFileSync('src/lib/rings.js', 'utf8'))), 'no typed radii in rings.js code');
 });
 
@@ -265,7 +265,7 @@ function lum(hex) {
 const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
 
 test('ring text and lines: AA contrast against their white halo and casing', () => {
-	const src = readFileSync(MAP, 'utf8');
+	const src = mapSource();
 	assert.match(src, /'text-color': '#1f2937', 'text-halo-color': '#fff', 'text-halo-width': 2/);
 	assert.ok(contrast('#1f2937', '#ffffff') >= 4.5); // text, AA
 	for (const c of [SW_COLOR.school, SW_COLOR.worship, RING_COLOR.liquor, RING_COLOR.cannabis]) assert.ok(contrast(c, '#ffffff') >= 3, c); // non-text graphics, 1.4.11

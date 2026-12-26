@@ -11,11 +11,11 @@
 	import TopBar from '#lib/TopBar.svelte';
 	import AddressSearch from '#lib/AddressSearch.svelte';
 	import NearMe from '#lib/NearMe.svelte';
-	import { cachedLoader } from '#lib/addressSearch.js';
 	import { AIM, FINDING, NOT_KEPT, drawYou, roughWords, whereAmI } from '#lib/nearMe.js';
 	import { fmtStamp } from '#lib/format.js';
 	import { scrollRegion } from '#lib/scrollRegion.js';
 	import MapHead from '#lib/MapHead.svelte';
+	import { load } from '#lib/siteData.js';
 	import { drawn, streetFiles, streetMap } from '#lib/streetMap.js';
 	import { MEASURES, RAMP, PARK, PIN, shade, keyWords, areas, inBorough, middle, bounds, unpackShapes } from '#lib/cityMap.js';
 	import 'maplibre-gl/dist/maplibre-gl.css';
@@ -238,7 +238,6 @@
 	/** Counts the taps on Near me: only the last one may answer. */
 	let ask = 0;
 	let nearSay = $state('');
-	const load = cachedLoader((path) => fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
 
 	/** Near me (#156): find someone once and show their district's card. */
 	async function near() {

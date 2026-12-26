@@ -6,23 +6,23 @@
 	// radius, else says nothing is on file and offers the map at that spot.
 	// Nothing typed or picked is stored: no localStorage, no cookies, fetches use no-store.
 	import { afterNavigate, goto } from '$app/navigation';
-	import { asset, resolve } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
 	import { findAreas } from '#lib/cityMap.js';
 	import {
 		DEBOUNCE_MS,
 		FETCH_OPTS,
 		autocompleteUrl,
-		cachedLoader,
 		countMessage,
 		districtFor,
-		makeSequencer,
 		nextActive,
 		locate,
 		searchUrl,
 		shouldQuery,
 		toSuggestions
 	} from './addressSearch.js';
+	import { latest } from './core/load.js';
+	import { load } from './siteData.js'; // the lookup files, only as a pick needs them (#85), kept for the visit
 
 	/**
 	 * The front page (#152) gives `areas`, so a district or neighborhood can be found by name too, and
@@ -60,15 +60,11 @@
 		close();
 	});
 
-	const seq = makeSequencer();
+	const seq = latest();
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let timer;
 	/** @type {AbortController | undefined} */
 	let inflight;
-	// The site's own static lookup files, fetched only as a pick needs them (#85) and kept for the visit.
-	const load = cachedLoader((path) =>
-		fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-	);
 
 	function close() {
 		open = false;
@@ -95,13 +91,13 @@
 		try {
 			const res = await fetch(autocompleteUrl(q), { ...FETCH_OPTS, signal: inflight.signal });
 			const list = [...near, ...toSuggestions(await res.json())];
-			if (!seq.isCurrent(id)) return; // a newer keystroke won
+			if (!seq.isLatest(id)) return; // a newer keystroke won
 			options = list;
 			if (!near.length) active = -1; // names stay first in the list, so a highlighted one stays put
 			open = list.length > 0;
 			live = countMessage(list.length);
 		} catch (err) {
-			if (/** @type {Error} */ (err).name === 'AbortError' || !seq.isCurrent(id)) return;
+			if (/** @type {Error} */ (err).name === 'AbortError' || !seq.isLatest(id)) return;
 			if (!near.length) {
 				options = [];
 				close();

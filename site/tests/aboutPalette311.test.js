@@ -2,6 +2,7 @@
 import { nearbyFt } from '../src/lib/addressGroups.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { MAP_FILES } from './helpers/mapSource.js';
 import { readFileSync, existsSync } from 'node:fs';
 import { C311_GROUPS, c311Group, c311ColorExpr, SOURCE_COLOR } from '../src/lib/format.js';
 
@@ -27,7 +28,7 @@ test('site chrome uses BetaNYC Blue #2359a8, not the old brighter blue', () => {
 	assert.match(css, /--blue:\s*#2359a8/);
 	assert.match(css, /--ink:\s*#414141/);
 	assert.equal(SOURCE_COLOR.liquor_active.toLowerCase(), '#2359a8');
-	for (const f of ['src/routes/app.css', 'src/lib/format.js', 'src/routes/[district]/map/+page.svelte'])
+	for (const f of ['src/routes/app.css', 'src/lib/format.js', ...MAP_FILES])
 		assert.doesNotMatch(readFileSync(f, 'utf8').toLowerCase(), /#1a5ccf|#0f3f94/, f);
 });
 

@@ -1,13 +1,13 @@
 <script>
 	import { scrollRegion } from '#lib/scrollRegion.js';
-	import { asset, resolve } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import { addressHref } from '#lib/addressLink.js';
 	import RecordTable from './RecordTable.svelte';
 	import { MEASURES, areas } from '#lib/cityMap.js';
 	import CountTable311 from '#lib/CountTable311.svelte';
 	import Complaints311Table from '#lib/Complaints311Table.svelte';
 	import SlaLicenseNote from '#lib/SlaLicenseNote.svelte';
-	import { cachedLoader } from '#lib/addressSearch.js';
+	import { load, why } from '#lib/siteData.js';
 	import { LIST_PARTS } from '#lib/records.js';
 	import { toCsv, downloadText, fmtStamp, SW_KIND, swName, splitCannabisInProcess } from '#lib/format.js';
 
@@ -33,7 +33,6 @@
 	let L = $state.raw({});
 	/** Why a tab's file did not load, by tab. @type {Record<string, string>} */
 	let missed = $state({});
-	const load = cachedLoader((path) => fetch(asset(/** @type {any} */ (path))).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
 
 	$effect(() => {
 		void data.slug;
@@ -52,7 +51,7 @@
 			const got = await load(`${slug}/list-${part}.json`);
 			if (data.slug === slug) L = { ...L, ...got };
 		} catch (err) {
-			if (data.slug === slug) missed = { ...missed, [part]: /** @type {Error} */ (err).message };
+			if (data.slug === slug) missed = { ...missed, [part]: why(err) };
 		}
 	}
 
