@@ -455,7 +455,6 @@ for (const how of ['with no page of its own', 'with its own page', 'found on ano
 		/** @type {string[]} */
 		const went = [];
 		page.on('framenavigated', (f) => f === page.mainFrame() && went.push(f.url()));
-		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await finds(page, at);
 		await type(page);
 		await page.waitForURL(`**/${a.district}/map/**`);
@@ -468,10 +467,11 @@ for (const how of ['with no page of its own', 'with its own page', 'found on ano
 		expect([page.url(), ...went].filter(secret)).toEqual([]);
 		expect(await page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]))).not.toMatch(/typed|lon/i);
 
+		await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (/** @type {string} */ t) => void (/** @type {any} */ (window).copied = t) } })); // not every browser lets a test read the real one
 		await page.getByRole('button', { name: 'Copy a link to this address' }).click();
 		await expect(page.locator('.panel')).toContainText('Link copied. Anyone with it can see this address.');
 		expect(secret(page.url())).toBe(false);
-		const link = await page.evaluate(() => navigator.clipboard.readText());
+		const link = await page.evaluate(() => /** @type {any} */ (window).copied);
 		expect(link).toContain(`sel=${id}`);
 		expect(link).toContain('pick=at/');
 		// Closing the card does not give it away, and the copied link opens the same card, and keeps it.
