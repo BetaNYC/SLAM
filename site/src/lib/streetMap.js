@@ -6,9 +6,6 @@ import libUrl from 'maplibre-gl/dist/maplibre-gl.mjs?url';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { FALLBACK_STYLE_URL, LABEL_FONT, basemapNote, basemapSwitcher, carryOverlays, chooseBasemap, grayCityStyle } from './basemap.js';
 
-/** The library by its own address, so a page can ask for it in its first lines (MapHead.svelte). */
-export const LIB_URL = libUrl;
-
 /** The library and a basemap that answers. */
 export async function streetFiles() {
 	// The library starts this program itself, but only once a map is made: have it here by then.

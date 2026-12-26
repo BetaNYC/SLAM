@@ -265,7 +265,7 @@
 	<!-- With no JavaScript there is no map: show the list, whose links are the districts' own pages. -->
 	<noscript><style>#map, #tab-map, #tab-list { display: none !important } #list { display: block !important }</style></noscript>
 </svelte:head>
-<MapHead files={[asset(/** @type {any} */ ('shapes.json'))]} later />
+<MapHead files={[asset(/** @type {any} */ ('shapes.json'))]} />
 <svelte:window {onhashchange} {onkeydown} />
 
 {#snippet search()}
