@@ -417,14 +417,14 @@ def test_a_blank_county_gets_its_borough_from_the_zip():
     """0343-23-107027, 215 Chrystie St 10002, has no county in SLA's list (2026-12-24)."""
     from types import SimpleNamespace
 
-    import build
+    from slam_pipeline import place
     pad = SimpleNamespace(zip_boro={"10002": "1", "11001": "4"})
-    assert build.record_boro({"county": "", "zip": "10002"}, pad) == "1"
-    assert build.record_boro({"county": "RICHMOND", "zip": "10002"}, pad) == "5"
+    assert place.record_boro({"county": "", "zip": "10002"}, pad) == "1"
+    assert place.record_boro({"county": "RICHMOND", "zip": "10002"}, pad) == "5"
     # 247 W 42nd St is filed under Westchester (0267-25-125236).
-    assert build.record_boro({"county": "Westchester", "zip": "10002"}, pad) == "1"
+    assert place.record_boro({"county": "Westchester", "zip": "10002"}, pad) == "1"
     # Floral Park's ZIP is on both sides of the city line: a Nassau license stays in Nassau.
-    assert build.record_boro({"county": "Nassau", "zip": "11001"}, pad) is None
+    assert place.record_boro({"county": "Nassau", "zip": "11001"}, pad) is None
 
 
 def test_one_row_per_violation_reduces_to_one_per_inspection(rests):
@@ -546,8 +546,8 @@ from slam_pipeline.transform import (  # noqa: E402
 
 
 def extra_county_where(box):
-    import build  # the SoQL lives in build.py next to the pull
-    return build.extra_county_where(box)
+    from slam_pipeline import fetch  # the SoQL lives next to the pull
+    return fetch.extra_county_where(box)
 
 
 @pytest.fixture(scope="module")
@@ -910,7 +910,7 @@ class _Pad:
 
 
 def test_licenses_without_a_usable_point_are_placed_or_listed_never_dropped():
-    import build
+    from slam_pipeline import place
     from slam_pipeline import districts, spatial
     con = spatial.connect()
     spatial.load_districts(con, load("districts_101_304.geojson")["features"], districts.slug)
@@ -928,7 +928,7 @@ def test_licenses_without_a_usable_point_are_placed_or_listed_never_dropped():
             rec("ELLIS ISLAND", "10004"),                           # City point in no district
             rec("2638 Delaware Ave", "14216", "Bronx", (-78.87091, 42.95517)),  # really in Buffalo
             rec("73 WARREN ST", "10007", lonlat=(-74.01011, 40.71513))]         # fine as it is
-    left, stats = build.place_without_point(con, recs, _Pad())
+    left, stats = place.place_without_point(con, recs, _Pad())
     assert recs[0]["geocoded"] and (recs[0]["lon"], recs[0]["lat"]) == (-74.01216, 40.71448)
     assert [(r["rid"], r["why"], r["borough"]) for r in left] == [
         ("PIER 83 WEST 42ND ST", "none", "Manhattan"), ("ELLIS ISLAND", "none", "Manhattan"),
@@ -937,11 +937,11 @@ def test_licenses_without_a_usable_point_are_placed_or_listed_never_dropped():
     assert stats["liquor_active"] == {"no_point": 3, "outside_city": 1, "placed_by_address_file": 1,
                                       "in_airport_zip": 0, "listed": 3}
     meadow = rec("1964 HEMPSTEAD TPKE", "111554", "Nassau", (-73.5594, 40.7256))
-    assert build.place_without_point(con, [meadow], _Pad())[0] == [] and "why" not in meadow
+    assert place.place_without_point(con, [meadow], _Pad())[0] == [] and "why" not in meadow
     jfk = rec("JFK INT'L AIRPORT TERM 4", "11430")
-    assert build.place_without_point(con, [jfk], _Pad())[0] == [] and jfk["district"] == "qn-jia483"
+    assert place.place_without_point(con, [jfk], _Pad())[0] == [] and jfk["district"] == "qn-jia483"
     # Without the address file nothing is placed, and nothing is lost.
-    left, _ = build.place_without_point(con, [rec("240 GREENWICH ST", "10286")], None)
+    left, _ = place.place_without_point(con, [rec("240 GREENWICH ST", "10286")], None)
     assert len(left) == 1
 
 
@@ -963,7 +963,7 @@ def test_a_license_the_state_lists_twice_is_kept_once():
 
 def test_the_citys_file_places_licenses_the_state_puts_nowhere_or_far_away():
     """Read 2026-12-24 (#92), with 240 Greenwich St standing in for the address (CD 1)."""
-    import build
+    from slam_pipeline import place
     from slam_pipeline import districts, spatial
     con = spatial.connect()
     spatial.load_districts(con, load("districts_101_304.geojson")["features"], districts.slug)
@@ -979,12 +979,12 @@ def test_the_citys_file_places_licenses_the_state_puts_nowhere_or_far_away():
             rec("far away, another borough and ZIP", zipcode="11217", county="Kings"),
             rec("already in a district", lonlat=(-74.01011, 40.71513)),
             rec("liquor with no point", lonlat=None)]  # place_without_point's job
-    placed = build.place_by_city_file(con, recs, lambda r: hit)
+    placed = place.place_by_city_file(con, recs, lambda r: hit)
     assert [bool(r.get("geocoded")) for r in recs] == [True, True, True, False, False, False]
     assert len(placed) == 3 and all(p.endswith(": mn-cd1") for p in placed)
     # The file does not know it, or puts it where SLAM has no district: left alone.
-    assert build.place_by_city_file(con, [rec("x")], lambda r: None) == []
-    assert build.place_by_city_file(con, [rec("x")], lambda r: hit | {"lon": -73.95, "lat": 40.78}) == []
+    assert place.place_by_city_file(con, [rec("x")], lambda r: None) == []
+    assert place.place_by_city_file(con, [rec("x")], lambda r: hit | {"lon": -73.95, "lat": 40.78}) == []
 
 
 def test_store_name_before_a_numbered_street():
@@ -997,7 +997,7 @@ def test_dining_with_a_point_outside_the_city_goes_by_the_address_file(sp):
     Massachusetts; 113 Franklin St has board 301, no borough and a point in New Jersey (#92)."""
     from types import SimpleNamespace
 
-    import build
+    from slam_pipeline import place
     from slam_pipeline import districts
     square = lambda x, y: {"type": "Polygon", "coordinates": [[[x, y], [x + .02, y], [x + .02, y + .02], [x, y + .02], [x, y]]]}  # noqa: E731
     spatial.load_districts(sp, [{"properties": {"boro_cd": 206}, "geometry": square(-73.90, 40.84)},
@@ -1011,7 +1011,7 @@ def test_dining_with_a_point_outside_the_city_goes_by_the_address_file(sp):
             # a few feet past the line, but in the city: the City's board stands
             ({"rid": "c", "street": "247-25 JERICHO TPKE", "zip": "11426", "lon": -73.8799, "lat": 40.85},
              {"borough": "Bronx", "community_board": "206"})]
-    assert build.place_dining_outside_city(sp, rows, pad) == {"a": "bx-cd6", "b": "bk-cd1"}
+    assert place.place_dining_outside_city(sp, rows, pad) == {"a": "bx-cd6", "b": "bk-cd1"}
     assert rows[0][0]["lon"] == -73.888 and rows[2][0]["lon"] == -73.8799
 
 
@@ -1020,14 +1020,14 @@ def test_a_state_point_in_the_wrong_borough():
     and the city agree and the address is not in the point's borough."""
     from types import SimpleNamespace
 
-    import build
+    from slam_pipeline import place
     known = {("1 TAVERN ON THE GREEN", "1"): "1011110001", ("29 7TH AVE S", "1"): "1005900001",
              ("666 6TH AVE", "1"): "1008000001", ("666 6TH AVE", "3"): "3008800001",
              ("210 1ST ST", "3"): "3009700001", ("405 LEXINGTON AVE", "1"): "1012970023",
              ("405 LEXINGTON AVE", "3"): "3016200001"}
     pad = SimpleNamespace(zip_boro={"10023": "1", "10468": "2", "11215": "3", "10009": "1", "10017": "1"}, lookup=lambda st, b, z: (v := known.get((st, b))) and {"bbl": v})
     row = lambda st, city, z, county: {"street": st, "city": city, "zip": z, "county": county}  # noqa: E731
-    hit = build.wrong_borough_hit
+    hit = place.wrong_borough_hit
     assert hit(row("1 TAVERN ON THE GREEN", "NEW YORK", "10023", "New York"), {"3"}, pad)["bbl"][0] == "1"
     assert hit(row("29 7TH AVE S", "NEW YORK", "10468", "New York"), {"2"}, pad)["bbl"][0] == "1"
     # The Chrysler Building: Brooklyn has a 405 Lexington Ave too, but the ZIP is Manhattan's.
@@ -1054,7 +1054,7 @@ def test_a_cannabis_shop_is_where_its_license_is():
     on Dyckman St; 8 Joyce Rd is in New Rochelle."""
     from types import SimpleNamespace
 
-    import build
+    from slam_pipeline import place
     lots = {"148 W 24TH ST": "1007990001", "151 Dyckman St": "1021740001", "9 A ST": "1", "9 A STREET": "1"}
     pad = SimpleNamespace(zip_boro={"10011": "1", "10040": "1"},
                           lookup=lambda st, b, z: st in lots and {"bbl": lots[st], "lon": -73.9, "lat": 40.8})
@@ -1067,6 +1067,6 @@ def test_a_cannabis_shop_is_where_its_license_is():
             rec("cannabis_retail", "B", "9 A ST", "10011"),
             rec("cannabis_license", "B", "9 A STREET", "10011", license_number="B"),
             rec("cannabis_license", "C", "8 Joyce Rd", "10801", license_number="C")]
-    got = build.shop_addresses(recs, pad)
+    got = place.shop_addresses(recs, pad)
     assert [(r["rid"], r["street"], r["lon"]) for r in got] == [
         ("A", "151 Dyckman St", -73.9), ("A", "151 Dyckman St", -74.0), ("B", "9 A ST", -74.0), ("B", "9 A STREET", -74.0)]
