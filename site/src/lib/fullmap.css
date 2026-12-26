@@ -75,6 +75,8 @@
 /* A wide, short screen (a phone on its side): the card on the right. */
 @media (min-width: 768px) and (max-height: 599px) {
 	.fullmap .card { left: auto; right: 10px; bottom: 64px; max-height: calc(100% - 74px); }
+}
+@media (min-width: 768px) and (max-height: 479px) {
 	/* Find and Near me beside the zoom buttons: in one column they went under the strip and over the map's source line. */
 	.fullmap .tools button { grid-column: 2; }
 	.fullmap .tools .find { grid-area: 1 / 1; }

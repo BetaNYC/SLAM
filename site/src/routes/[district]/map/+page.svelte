@@ -478,6 +478,8 @@
 
 	@media (min-width: 768px) and (max-height: 599px) {
 		.card { max-height: calc(100% - 74px); }
+	}
+	@media (min-width: 768px) and (max-height: 479px) {
 		#tower { left: 114px; } /* the buttons stand in two columns here */
 	}
 	@media (max-width: 767px) {
