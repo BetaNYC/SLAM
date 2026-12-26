@@ -219,6 +219,7 @@ def small_site(root: Path, own: list[str]):
     files = {"index.html": '<script src="./_app/a.js"></script><a href="./d3">3</a><a href="https://beta.nyc/">us</a>',
              "_app/version.json": "{}", "_app/a.js": 'import"./b.js";load("shapes.json")', "_app/b.js": "1", "shapes.json": "{}",
              "data/manifest.json": json.dumps({"districts": dict.fromkeys(slugs, {}), "addresses": 2}),
+             "404.html": "x", "data/lookup/index.json": "{}", **{f"data/lookup/bins-{b}.json": "{}" for b in range(1, 6)},
              "data/address/1.json": "{}", "data/address/2.json": "{}", "data/address/index.json": "{}"}
     for d in slugs:
         files |= {f"{d}/{f}": "x" for f in ("index.html", "__data.json", "map/index.html", "map/__data.json", *own)}
@@ -241,13 +242,14 @@ def put_back(env, release: Path, there: Path) -> list[str]:
 
 @pytest.mark.parametrize("site", ["whole", "whole, of an older release", "damaged", "half", "empty", "missing", "only the front page and the manifest",
                                   "no _app", "no d7/index.html", "no d7/map/index.html", "no d7/list-past.json", "no list-past.json anywhere", "no data/lookup/outline-d7.json",
-                                  "no d7", "no _app/b.js", "no shapes.json", "no data/address/2.json"])
+                                  "no d7", "no _app/b.js", "no shapes.json", "no data/address/2.json",
+                                  "no 404.html", "no data/lookup/bins-3.json", "no dots.json anywhere, with the old names there"])
 def test_put_back_turns_the_deploy_off_only_with_a_whole_site_in_hand(env, tmp_path, site):
     release, there, s = tmp_path / "release", tmp_path / "there", tmp_path / "s"
     for d in (release, there, s):
         d.mkdir()
     if site != "empty":
-        small_site(s, THEN if "older" in site else NOW)
+        small_site(s, THEN if "older" in site else NOW + THEN if "old names" in site else NOW)
     if site.startswith("only"):
         for x in s.iterdir():
             if x.name not in ("index.html", "data"):
@@ -255,8 +257,8 @@ def test_put_back_turns_the_deploy_off_only_with_a_whole_site_in_hand(env, tmp_p
         for x in (s / "data").iterdir():
             if x.is_dir():
                 shutil.rmtree(x)
-    elif site.endswith("anywhere"):
-        for x in s.glob("*/list-past.json"):
+    elif "anywhere" in site:
+        for x in s.glob(f"*/{site.split()[1]}"):
             x.unlink()
     elif site.startswith("no "):
         gone = s / site[3:]
