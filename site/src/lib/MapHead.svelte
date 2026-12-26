@@ -9,5 +9,6 @@
 <svelte:head>
 	{#each files as href (href)}<link rel="preload" as="fetch" crossorigin="anonymous" {href} />{/each}
 	{#each CITY_FIRST as href (href)}<link rel="preload" as="fetch" crossorigin="anonymous" {href} />{/each}
-	<link rel="modulepreload" href={LIB_URL} />
+	<!-- Big, and the totals do not need it: after the files above. -->
+	<link rel="modulepreload" href={LIB_URL} fetchpriority="low" />
 </svelte:head>
