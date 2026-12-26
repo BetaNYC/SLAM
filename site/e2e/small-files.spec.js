@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { districts, waitForMap } from './pages.js';
+import { resolvePick } from '../src/lib/addressSearch.js';
+import { liveMapRecords, recordPoints } from '../src/lib/records.js';
 
 const M = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
 const d = districts().includes('bk-cd9') ? 'bk-cd9' : districts()[0];
@@ -17,11 +19,23 @@ async function broken(page, file) {
 }
 
 test('the pipeline\'s working files are not in the published site', () => {
-	for (const f of ['districts.geojson', 'address/index.json', `${d}/list.json`, `${d}/points.geojson`, `${d}/points-311.geojson`]) {
+	for (const f of ['districts.geojson', 'address/index.json']) {
 		assert(existsSync(`static/data/${f}`), f);
 		expect(existsSync(`build/data/${f}`), f).toBe(false);
 	}
 	for (const f of ['manifest.json', 'no-location.json', `${d}/schools-worship.geojson`, `lookup/outline-${d}.json`]) expect(existsSync(`build/data/${f}`), f).toBe(true);
+});
+// A page of 1.1 that is open, or in a browser's cache, when 2.0 goes live (#175).
+test('release 1.1\'s file names are still there, with what 1.1 expects in them', () => {
+	const read = (/** @type {string} */ f) => {
+		const { build, ...file } = JSON.parse(readFileSync(`build/${f}`, 'utf8'));
+		return file;
+	};
+	for (const s of districts()) for (const f of ['list.json', 'points.geojson', 'points-311.geojson']) expect(existsSync(`build/data/${s}/${f}`), `${s}/${f}`).toBe(true);
+	expect(read(`data/${d}/list.json`)).toEqual(L);
+	expect(read(`${d}/map-records.json`)).toEqual(liveMapRecords(L));
+	expect(read(`${d}/map-inactive.json`)).toEqual(recordPoints(L, ['liquor_inactive']));
+	expect(read('city-shapes.json').features.map((/** @type {any} */ f) => f.properties.slug).sort()).toEqual(districts().sort());
 });
 /** @param {boolean} ok @param {string} what */
 function assert(ok, what) {
@@ -173,8 +187,8 @@ async function newer(page, file, copy = false) {
 	await page.route(named(file), async (r) => {
 		if (copy && !new URL(r.request().url()).pathname.endsWith(file)) return r.continue();
 		const response = await r.fetch(), text = await response.text();
-		expect(text).toMatch(/^\{"build":"\w+",/); // every data file says which build it is from
-		await r.fulfill({ response, body: text.replace(/^\{"build":"\w+"/, '{"build":"tomorrow"') });
+		expect(text.slice(0, 40)).toMatch(/^(\{"build":|\[\["build",)"\w+"/); // every data file says which build it is from
+		await r.fulfill({ response, body: text.replace(/^(\{"build":|\[\["build",)"\w+"/, '$1"tomorrow"') });
 	});
 }
 
@@ -234,6 +248,26 @@ test('an old copy on the way is asked for again, past it, and nobody notices', a
 	await page.goto(`/address/?id=${aid}`);
 	await expect(page.locator('main h1')).not.toHaveText('Address');
 	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('the list the search looks in: 1.1 can still read it, and one of another build is not used', async ({ page }) => {
+	const file = `/data/lookup/points-${d}.json`, raw = JSON.parse(readFileSync(`build${file}`, 'utf8'));
+	const [id, lon, lat] = JSON.parse(readFileSync(`static${file}`, 'utf8'))[0];
+	// The same few lines are in 1.1, and it gives them the file as it is.
+	expect(resolvePick({ label: '', lon, lat, bin: null }, { radius_m: 1, bins: {}, points: [raw].flat() })).toEqual({ kind: 'near', id, m: 0 });
+	await page.route('https://geosearch.planninglabs.nyc/**', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { label: '1 TEST ST, New York', addendum: {} } }] } }));
+	const search = async () => {
+		await page.goto('/about/');
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('combobox', { name: 'Find an address' }).fill('1 test');
+		await page.locator('#addr-search-list li').first().click();
+	};
+	await search();
+	await page.waitForURL(`**/address/?id=${id}**`);
+	await page.route(named(file), (r) => r.fulfill({ json: [['build', 'tomorrow'], ...raw.slice(1)] }));
+	await search();
+	await expect(page.getByText(OLD)).toBeVisible();
+	expect(new URL(page.url()).pathname).toBe('/about/');
 });
 
 test('a file that does not say its build, as in release 1.1, is not used', async ({ page }) => {

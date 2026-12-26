@@ -36,8 +36,9 @@ export const sayWhy = (err, words) => (isOld(err) ? OLD : words);
 /** @param {Uint8Array} bytes */
 function read(bytes) {
 	const file = JSON.parse(new TextDecoder().decode(bytes));
-	if (otherBuild(file)) throw new OtherBuild(OLD);
-	return file.rows ?? file; // a file that is a list has its stamp around it
+	const list = file[0]?.[0] === 'build'; // a list says it in its first row
+	if (otherBuild(list ? { build: file[0][1] } : file)) throw new OtherBuild(OLD);
+	return list ? file.slice(1) : file;
 }
 
 /** @param {string} path like "bk-cd9/dots.json" @returns {Promise<any>} */

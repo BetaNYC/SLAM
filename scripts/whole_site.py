@@ -15,8 +15,10 @@ from pathlib import Path
 
 #: New York's 59 community districts and its 12 Joint Interest Areas.
 DISTRICTS = 71
+#: One of each: the redirect for old address links, and the search's files, whose names a script puts together.
+ONCE = ("index.html", "404.html", "data/manifest.json", "_app/version.json", "data/lookup/index.json", *(f"data/lookup/bins-{b}.json" for b in range(1, 6)))
 PAGES = {"index.html", "__data.json", "map/index.html", "map/__data.json"}
-#: What a district's pages load: today's files, or those of release 1.0 and 1.1.
+#: What a district's pages load: today's files, or those of release 1.0 and 1.1 (2.0 starts with both, #175).
 NOW = {"dots.json", "c311.json", "past.json", *(f"list-{x}.json" for x in ("past", "cannabis", "dining", "events", "c311", "health", "sw"))}
 THEN = {"list.json", "points.geojson", "points-311.geojson"}
 BOTH = {"schools-worship.geojson", "outline", "points"}
@@ -45,7 +47,7 @@ def files_of(root: Path, d: str) -> set[str]:
 
 
 def missing(root: Path) -> list[str]:
-    for f in ("index.html", "data/manifest.json", "_app/version.json"):
+    for f in ONCE:
         if not (root / f).is_file() or not (root / f).stat().st_size:
             return [f]
     manifest = json.loads((root / "data/manifest.json").read_text())
@@ -54,7 +56,7 @@ def missing(root: Path) -> list[str]:
     has = {d: files_of(root, d) for d in districts}
     usual = {f for f, n in Counter(f for s in has.values() for f in s).items() if n > len(has) / 2}
     for d, files in has.items():
-        out += [f"{d}/{f}" for f in sorted((PAGES | BOTH | usual | (THEN if "list.json" in usual else NOW)) - files)]
+        out += [f"{d}/{f}" for f in sorted((PAGES | BOTH | usual | (NOW if NOW & usual else THEN)) - files)]
     n = sum(p.name != "index.json" for p in root.glob("data/address/*.json"))
     if not addresses or n < addresses:
         out.append(f"address files: {n:,} of {addresses:,}")
