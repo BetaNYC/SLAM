@@ -54,7 +54,7 @@
 	let failed = $state(false);
 	let basemapLine = $state('');
 	/** The map is tilted, so 311 stands in columns; `tall`: too short to show the tallest one; `whole`: all of them squeezed until it fits. */
-	let up = $state(false), tall = $state(false), whole = $state(false);
+	let up = $state(false), tall = $state(false), whole = $state(true);
 	/** @type {import('#lib/columns.js').Tag[]} */
 	let tags = $state.raw([]);
 	const searchIn = $derived(!mounted ? '' : panelOpen && !sheet ? 'panel' : searchOpen && !panelOpen ? 'map' : '');
@@ -146,6 +146,8 @@
 		await Promise.all([d.first, view.styled]);
 		await tick();
 		if (gone()) return;
+		// 3D opens with whole towers. A tilted link says so with whole=1; one without it was shared with big disks (#177).
+		link.whole ||= !link.view?.pitch;
 		whole = link.whole;
 		const drawn = view.start(data.ring_ft, now(), link, searched(location.search));
 		ready = true;
@@ -188,7 +190,7 @@
 	/** Put the view, layers, dates and open card in the link, and save the layer choices (#75). */
 	function writeState() {
 		if (!ready || !view) return;
-		const { search, hash } = mapLink(view.map, d, sel, up && whole, location.search);
+		const { search, hash } = mapLink(view.map, d, sel, whole, location.search);
 		if (location.hash.slice(1) !== hash || search !== location.search) replaceState(`${location.pathname}${search}#${hash}`, {});
 		if (gate.open) storePrefs(localStorage, { on: layersOn(d), c311: d.dots });
 	}
@@ -228,7 +230,7 @@
 		whole = !whole;
 		const top = view?.seeWhole(whole);
 		if (top) status = `The tallest column is ${fmt(top.n)} complaints at ${top.s || 'one spot'}.`;
-		else writeState();
+		writeState();
 	}
 
 	/** @param {any} e */
@@ -379,7 +381,7 @@
 
 	/** The link to a typed address: only when someone asks for it. */
 	const copyLink = () => {
-		const { hash } = mapLink(ready ? view?.map : null, d, sel, up && whole, '', true);
+		const { hash } = mapLink(ready ? view?.map : null, d, sel, whole, '', true);
 		return navigator.clipboard.writeText(`${location.origin}${location.pathname}#${hash}`);
 	};
 
@@ -425,8 +427,8 @@
 						{@render search()}
 					</section>
 				{/if}
-				{#if tall && searchIn !== 'map'}
-					<button type="button" id="tower" onclick={setWhole}>{whole ? 'Back to big disks' : 'See whole tower'}</button>
+				{#if tall}
+					<button type="button" id="tower" onclick={setWhole}>{whole ? 'See big disks' : 'See whole towers'}</button>
 				{/if}
 				{#if sel}
 					<div class="card" bind:this={card}>
@@ -473,19 +475,15 @@
 	.card :global(:is(.near-card, .panel)) { max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; }
 	.card :global(:is(.near-card, .panel):focus-visible) { outline-offset: 2px; }
 	.card { max-height: min(70%, 460px); }
-	.tag { position: absolute; z-index: 2; min-width: 44px; height: 44px; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; color: #1f2937; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; white-space: nowrap; }
-	#tower { position: absolute; z-index: 3; top: 10px; left: 64px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--blue); font-weight: 700; }
+	/* 26px of black, in 44px for a finger. */
+	.tag { position: absolute; z-index: 2; min-width: 44px; height: 44px; padding: 0 7px; border: solid transparent; border-width: 9px 0; border-radius: 4px / 13px; background: #1b1b1b padding-box; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; line-height: 1; color: #fff; white-space: nowrap; }
 
 	@media (min-width: 768px) and (max-height: 599px) {
 		.card { max-height: calc(100% - 74px); }
 	}
-	@media (min-width: 768px) and (max-height: 479px) {
-		#tower { left: 114px; } /* the buttons stand in two columns here */
-	}
 	@media (max-width: 767px) {
 		/* Never as tall as the five buttons beside it. */
 		.card { max-height: max(180px, min(58%, 100% - 330px)); }
-		#tower { left: 10px; }
 	}
 	@media (max-width: 767px) and (max-height: 699px) {
 		.card { max-height: max(180px, min(64%, 100% - 186px)); }

@@ -11,7 +11,7 @@ import { dayName, monthName, monthsBetween } from '../src/lib/months.js';
 const M = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
 const d = districts().includes('bk-cd9') ? 'bk-cd9' : districts()[0];
 const ENDPOINT = 'https://www.beta.nyc/wp-json/betanyc-data/v1/report';
-const SIZES = [[377, 580], [466, 678], [669, 820], [951, 537], [390, 844], [1440, 900]];
+const SIZES = [[377, 580], [466, 678], [669, 820], [820, 1180], [951, 537], [390, 844], [1440, 900]];
 const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'sets its own sizes'));
@@ -30,6 +30,13 @@ const axe = async (page) => (await new AxeBuilder({ page }).withTags(['wcag2a', 
 /** @param {import('@playwright/test').Page} page @param {string} name */
 const box = (page, name) => page.getByRole('checkbox', { name });
 const hash = (/** @type {import('@playwright/test').Page} */ page) => page.evaluate(() => location.hash);
+/** The most complaints at one spot. @param {import('@playwright/test').Page} page */
+const tallest = async (page) => {
+	/** @type {Record<string, number>} */
+	const n = {};
+	for (const f of JSON.parse(readFileSync(`static/data/${new URL(page.url()).pathname.split('/')[1]}/points-311.geojson`, 'utf8')).features) n[f.geometry.coordinates] = (n[f.geometry.coordinates] ?? 0) + 1;
+	return Math.max(...Object.values(n));
+};
 /** Tap the map where this spot is. @param {import('@playwright/test').Page} page */
 const middle = async (page) => {
 	const r = /** @type {any} */ (await page.locator('.map').boundingBox());
@@ -300,22 +307,32 @@ test('district map: if the City street map fails halfway, the backup takes over 
 	await page.locator('aside summary').click();
 	await expect(page.locator('.about')).toContainText('OpenFreeMap (OpenStreetMap data) instead');
 	await page.waitForLoadState('networkidle');
-	await page.getByRole('button', { name: 'See whole tower' }).click();
+	await page.getByRole('button', { name: 'See big disks' }).click();
+	await page.getByRole('button', { name: 'See whole towers' }).click();
 	await expect(page.locator('.tag').first()).toBeVisible(); // the columns are drawn again
 	expect(errors).toEqual([]);
 	await context.close();
 });
 
-test('district map: 3D, the whole tower, and back', async ({ browser }) => {
+test('district map: 3D opens with whole towers, then big disks, and back', async ({ browser }) => {
 	const { page, context } = await open(browser, `/${d}/map/`);
 	const tilt = page.getByRole('button', { name: '3D' });
 	await tilt.click();
 	await expect(tilt).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.strip')).toContainText('One disk is one complaint');
-	await page.getByRole('button', { name: 'See whole tower' }).click();
+	await expect(page.locator('.strip')).toContainText('Disks are squeezed so the tallest column fits.');
 	await expect(page.locator('.tag').first()).toBeVisible();
 	await expect.poll(() => hash(page)).toContain('whole=1');
 	expect(await hash(page)).toContain('pitch=55');
+	const most = fmt(await tallest(page));
+	await expect(page.locator('.tag', { hasText: new RegExp(`^${most}$`) })).toBeVisible(); // its top is on the map
+	await page.getByRole('button', { name: 'See big disks' }).click();
+	await expect(page.locator('.strip')).toContainText('↑ means the column goes on past the screen.');
+	await expect(page.locator('.tag', { hasText: `${most} ↑` })).toBeVisible();
+	await expect.poll(() => hash(page)).not.toContain('whole');
+	await page.getByRole('button', { name: 'See whole towers' }).click();
+	await expect(page.locator('.tag', { hasText: new RegExp(`^${most}$`) })).toBeVisible();
+	await expect.poll(() => hash(page)).toContain('whole=1');
 	expect(await axe(page)).toEqual([]);
 	await page.locator('.tag').first().click();
 	await expect(page.locator('.card')).toBeVisible();
@@ -331,6 +348,35 @@ test('district map: 3D, the whole tower, and back', async ({ browser }) => {
 	const top = (await phone.page.locator('aside').boundingBox())?.y ?? 0;
 	await expect.poll(async () => (await tags()).filter((y) => y > top + 8)).toEqual([]);
 	await phone.context.close();
+});
+
+test('district map: a 3D link opens with the disks it was shared with, from before and from now', async ({ browser }) => {
+	const at = 'v=15.00/40.66200/-73.95200';
+	const BIG = 'See big disks', WHOLE = 'See whole towers';
+	/** What the button offers on a link. @param {string} link @param {string} says */
+	const opens = async (link, says) => {
+		const { page, context } = await open(browser, `/${d}/map/#${link}`);
+		if (!link.includes('pitch')) await page.getByRole('button', { name: '3D' }).click();
+		await expect(page.locator('#tower'), link).toHaveText(says);
+		await expect(page.locator('.strip')).toContainText(says === BIG ? 'Disks are squeezed' : '↑ means');
+		return { page, context };
+	};
+	// From before: 1.1 wrote whole=1 for the whole tower, and nothing for big disks. The view is the one that was shared.
+	for (const [link, says] of [[`${at}&pitch=55&bearing=-20&whole=1`, BIG], [`${at}&pitch=55&bearing=-20&on=c311&c311=sized`, WHOLE], [`${at}&pitch=30&c311=stacks`, WHOLE]]) {
+		const { page, context } = await opens(link, says);
+		expect(await hash(page)).toContain(at);
+		await context.close();
+	}
+	// From now: a flat link opens 3D with whole towers, and what is in the link after each press opens the same again.
+	const { page, context } = await opens(at, BIG);
+	await expect.poll(() => hash(page)).toContain('whole=1');
+	const whole = (await hash(page)).slice(1);
+	await page.locator('#tower').click();
+	await expect.poll(() => hash(page)).not.toContain('whole');
+	const big = (await hash(page)).slice(1);
+	expect(big).toContain('pitch=55');
+	await context.close();
+	for (const [link, says] of [[whole, BIG], [big, WHOLE]]) await (await opens(link, says)).context.close();
 });
 
 test('district map: the menu opens another district with the same layers, and the whole city', async ({ browser }) => {
@@ -424,6 +470,14 @@ for (const size of SIZES)
 				}
 				return out;
 			}, edge);
+		/** What the disk button lies on: the source line, a button, the open options. */
+		const over = () => page.evaluate(() => {
+			const t = /** @type {Element} */ (document.querySelector('#tower')).getBoundingClientRect();
+			return [...document.querySelectorAll('.maplibregl-ctrl-attrib, .stage .open, .tools button, aside, .strip')].filter((e) => {
+				const r = e.getBoundingClientRect();
+				return r.width && r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom;
+			}).map((e) => e.className || e.tagName);
+		});
 		const map = /** @type {any} */ (await page.locator('.map').boundingBox());
 		expect(map.x).toBe(0);
 		expect(map.height).toBeGreaterThan(size[1] * 0.45);
@@ -441,8 +495,15 @@ for (const size of SIZES)
 			await page.getByRole('button', { name: 'Close search' }).tap();
 		}
 		await page.getByRole('button', { name: '3D' }).click();
-		await expect(page.getByRole('button', { name: 'See whole tower' })).toBeVisible();
-		expect(await bad()).toEqual([]);
+		for (const says of ['See big disks', 'See whole towers']) {
+			await expect(page.locator('#tower')).toHaveText(says);
+			expect(await bad()).toEqual([]);
+			expect(await over(), says).toEqual([]);
+			await page.locator('#tower').click();
+		}
+		// In its corner: at the left, above the source line.
+		const tower = /** @type {any} */ (await page.locator('#tower').boundingBox());
+		expect([tower.x - map.x, tower.height]).toEqual([10, 44]);
 		await page.goto('about:blank'); // the map reloads itself for a new #
 		await page.goto(`/${d}/map/#sel=${busiestAddress()}`);
 		await waitForMap(page);
