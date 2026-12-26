@@ -508,6 +508,7 @@ for (const from of ['map/', ''])
 		const down = (/** @type {URL} */ url) => url.pathname.startsWith(there);
 		await page.route(down, (r) => r.fulfill({ status: 503, body: 'try later' }));
 		await type(page);
+		await page.waitForURL(down);
 		await expect(page.locator('body')).toHaveText('try later'); // the server's own words: that map did not open
 		expect(await kept()).not.toMatch(/typed|slam/i);
 		await page.unroute(down);
