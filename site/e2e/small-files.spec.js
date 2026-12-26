@@ -109,46 +109,59 @@ test('each tab of the List loads its own file only, shows every row, and can be 
 	await expect(rows).toHaveCount(L.liquor_pending.length + L.liquor_active.length + L.liquor_inactive.length);
 });
 
-test('a CSV has every row, or is not made at all', async ({ page }) => {
-	/** Press the button and count the file's rows. @param {() => Promise<void>} press */
-	const rowsOf = async (press) => {
-		const [file] = await Promise.all([page.waitForEvent('download'), press()]);
-		const text = readFileSync(/** @type {string} */ (await file.path()), 'utf8');
-		return { name: file.suggestedFilename(), ids: new Set(text.trim().split(/\r?\n/).slice(1).map((line) => line.split(',').slice(0, 2).join())).size };
-	};
+test('a CSV has every row, or cannot be had yet', async ({ page }) => {
 	const button = page.getByRole('button', { name: 'Download CSV of this tab' });
-	const alert = page.getByRole('alert').filter({ hasText: 'No file was made' });
-	/** @type {string[]} */
-	const files = [];
-	page.on('download', (f) => files.push(f.suggestedFilename()));
+	const again = page.getByRole('button', { name: 'Try again' });
+	/** The file's name, and how many different records are in it. */
+	const file = async () => {
+		const [f] = await Promise.all([page.waitForEvent('download'), button.click()]);
+		const text = readFileSync(/** @type {string} */ (await f.path()), 'utf8');
+		return [f.suggestedFilename(), new Set(text.trim().split(/\r?\n/).slice(1).map((line) => line.split(',').slice(0, 2).join())).size];
+	};
+	const has = (/** @type {any[]} */ list) => new Set(list.map((r) => r.source + r.rid)).size;
 	await page.goto(`/${d}/`);
+	expect(await file()).toEqual([`slam-${d}-liquor.csv`, has([...L.liquor_pending, ...L.liquor_active])]);
 
 	let fix = await broken(page, '**/list-health.json');
 	await page.getByRole('tab', { name: 'Health grades' }).click();
-	await button.click();
-	await expect(alert).toContainText('its rows did not load: HTTP 503');
-	expect(files).toEqual([]);
+	await expect(again).toBeVisible();
+	await expect(button).toBeDisabled();
 	await fix();
-	expect(await rowsOf(() => alert.getByRole('button', { name: 'Try again' }).click())).toEqual({ name: `slam-${d}-health.csv`, ids: L.restaurants.rows.length });
-	await expect(alert).toHaveCount(0);
+	await again.click();
+	expect(await file()).toEqual([`slam-${d}-health.csv`, L.restaurants.rows.length]);
 
 	// Past licenses are asked for, but not here: not a file without them.
-	const has = (/** @type {any[]} */ list) => new Set(list.map((r) => r.source + r.rid)).size;
-	const all = [...L.liquor_pending, ...L.liquor_active, ...L.liquor_inactive];
-	files.length = 0;
 	fix = await broken(page, '**/list-past.json');
 	await page.getByRole('tab', { name: 'Liquor' }).click();
 	await page.getByRole('checkbox', { name: 'Show inactive licenses' }).check();
-	await button.click();
-	await expect(alert).toBeVisible();
-	expect(files).toEqual([]);
+	await expect(again).toBeVisible();
+	await expect(button).toBeDisabled();
 	await fix();
-	expect(await rowsOf(() => alert.getByRole('button', { name: 'Try again' }).click())).toEqual({ name: `slam-${d}-liquor.csv`, ids: has(all) });
+	await again.click();
+	expect(await file()).toEqual([`slam-${d}-liquor.csv`, has([...L.liquor_pending, ...L.liquor_active, ...L.liquor_inactive])]);
 
-	// A file that is only slow is waited for, also when another tab is opened meanwhile.
-	await page.route('**/list-dining.json', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+	// And while a file is only slow.
+	let let_go = () => {};
+	const held = new Promise((ok) => (let_go = () => ok(null)));
+	await page.route('**/list-dining.json', async (r) => { await held; await r.continue(); });
 	await page.getByRole('tab', { name: 'Dining Out' }).click();
-	expect(await rowsOf(async () => { await button.click(); await page.getByRole('tab', { name: 'Liquor' }).click(); })).toEqual({ name: `slam-${d}-dining.csv`, ids: has(L.dining_out) });
+	await expect(button).toBeDisabled();
+	let_go();
+	expect(await file()).toEqual([`slam-${d}-dining.csv`, has(L.dining_out)]);
+});
+
+test('another district\'s list starts with no filter', async ({ page }) => {
+	const other = districts().find((s) => s !== d && !M.districts[s].jia) ?? '';
+	await page.goto(`/${d}/`);
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await page.getByLabel('Show grade').selectOption({ index: 1 });
+	await page.getByLabel('Filter this tab').fill('zzz');
+	await page.locator('#area').selectOption(other);
+	await page.waitForURL(`**/${other}/`);
+	await expect(page.getByLabel('Filter this tab')).toHaveValue('');
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await expect(page.getByLabel('Show grade')).toHaveValue('');
+	await expect(page.locator('#panel table').nth(1).locator('tbody tr')).toHaveCount(M.districts[other].counts.restaurant_inspections);
 });
 
 const OLD = 'SLAM updated its data after this page opened. Reload the page to see the new data.';
@@ -165,9 +178,6 @@ async function newer(page, file, times = Infinity) {
 
 test('a page left open past an update joins nothing of the new build, and says so', async ({ page }) => {
 	const aid = L.liquor_active.find((/** @type {any} */ r) => r.aid && r.lon != null).aid;
-	/** @type {string[]} */
-	const files = [];
-	page.on('download', (f) => files.push(f.suggestedFilename()));
 	// The List: a tab, the past licenses, and the CSV.
 	await page.goto(`/${d}/`);
 	for (const part of ['health', 'past']) await newer(page, `**/list-${part}.json`);
@@ -176,12 +186,11 @@ test('a page left open past an update joins nothing of the new build, and says s
 	await page.getByRole('tab', { name: 'Liquor' }).click();
 	const rows = await page.locator('#panel tbody tr').count();
 	await page.getByRole('checkbox', { name: 'Show inactive licenses' }).check();
-	await page.getByRole('button', { name: 'Download CSV of this tab' }).click();
-	await expect(page.getByRole('alert')).toHaveText([OLD, OLD]);
+	await expect(page.getByRole('alert')).toHaveText(OLD);
+	await expect(page.getByRole('button', { name: 'Download CSV of this tab' })).toBeDisabled();
 	expect(await page.locator('#panel tbody tr').count()).toBe(rows);
-	expect(files).toEqual([]);
 	await page.unroute('**/list-past.json');
-	await page.getByRole('button', { name: 'Reload the page' }).first().click();
+	await page.getByRole('button', { name: 'Reload the page' }).click();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 
 	// The map: a switch, an address card, and the first files.
