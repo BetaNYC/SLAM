@@ -150,3 +150,111 @@ test('a CSV has every row, or is not made at all', async ({ page }) => {
 	await page.getByRole('tab', { name: 'Dining Out' }).click();
 	expect(await rowsOf(async () => { await button.click(); await page.getByRole('tab', { name: 'Liquor' }).click(); })).toEqual({ name: `slam-${d}-dining.csv`, ids: has(L.dining_out) });
 });
+
+const OLD = 'SLAM updated its data after this page opened. Reload the page to see the new data.';
+/** Answer with this file as another night's build would have it, `times` times. @param {import('@playwright/test').Page} page @param {string} file */
+async function newer(page, file, times = Infinity) {
+	let n = 0;
+	await page.route(file, async (r) => {
+		if (n++ >= times) return r.continue();
+		const response = await r.fetch(), text = await response.text();
+		expect(text).toMatch(/^\{"build":"\w+",/); // every data file says which build it is from
+		await r.fulfill({ response, body: text.replace(/^\{"build":"\w+"/, '{"build":"tomorrow"') });
+	});
+}
+
+test('a page left open past an update joins nothing of the new build, and says so', async ({ page }) => {
+	const aid = L.liquor_active.find((/** @type {any} */ r) => r.aid && r.lon != null).aid;
+	/** @type {string[]} */
+	const files = [];
+	page.on('download', (f) => files.push(f.suggestedFilename()));
+	// The List: a tab, the past licenses, and the CSV.
+	await page.goto(`/${d}/`);
+	for (const part of ['health', 'past']) await newer(page, `**/list-${part}.json`);
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await expect(page.getByRole('alert')).toHaveText(OLD);
+	await page.getByRole('tab', { name: 'Liquor' }).click();
+	const rows = await page.locator('#panel tbody tr').count();
+	await page.getByRole('checkbox', { name: 'Show inactive licenses' }).check();
+	await page.getByRole('button', { name: 'Download CSV of this tab' }).click();
+	await expect(page.getByRole('alert')).toHaveText([OLD, OLD]);
+	expect(await page.locator('#panel tbody tr').count()).toBe(rows);
+	expect(files).toEqual([]);
+	await page.unroute('**/list-past.json');
+	await page.getByRole('button', { name: 'Reload the page' }).first().click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	// The map: a switch, an address card, and the first files.
+	await page.goto(`/${d}/map/`);
+	await waitForMap(page);
+	for (const file of ['**/past.json', '**/schools-worship.geojson']) await newer(page, file);
+	for (const name of ['Past licenses', 'Schools']) {
+		const box = page.locator('aside').getByRole('checkbox', { name }).first();
+		await box.click();
+		await expect(page.locator('.status')).toContainText(OLD);
+		await expect(box).not.toBeChecked();
+	}
+	for (const file of ['**/past.json', '**/schools-worship.geojson']) await page.unroute(file);
+	await newer(page, `**/address/${aid}.json`);
+	await page.goto('about:blank');
+	await page.goto(`/${d}/map/#sel=${aid}`);
+	await expect(page.locator('.panel')).toContainText(OLD);
+	await page.goto(`/address/?id=${aid}`);
+	await expect(page.getByRole('alert')).toContainText(OLD);
+	for (const [path, file] of [['/', '**/shapes.json'], [`/${d}/map/`, '**/c311.json']]) {
+		await newer(page, file);
+		await page.goto('about:blank');
+		await page.goto(path);
+		await expect(page.locator('.status')).toContainText(OLD);
+		await page.unroute(file);
+		await page.getByRole('button', { name: 'Try again' }).click();
+		await waitForMap(page);
+	}
+});
+
+test('an old copy in the browser is asked for again, and nobody notices', async ({ page }) => {
+	await newer(page, '**/dots.json', 1);
+	await page.goto(`/${d}/map/`);
+	await waitForMap(page);
+	await newer(page, '**/list-health.json', 1);
+	await page.goto(`/${d}/`);
+	await page.getByRole('tab', { name: 'Health grades' }).click();
+	await expect(page.locator('#panel tbody tr')).toHaveCount(L.restaurants.rows.length + L.restaurants.buckets.length);
+});
+
+test('a district opened from a page of an older build has nothing of that page\'s data', async ({ page }) => {
+	await page.goto('/about/');
+	await page.waitForLoadState('networkidle');
+	const when = page.locator(`time[datetime="${M.data_fetched}"]`);
+	await expect(when.first()).toBeAttached();
+	await page.route(`**/${d}/__data.json*`, async (r) => {
+		const response = await r.fetch();
+		await r.fulfill({ response, body: (await response.text()).replaceAll(M.data_fetched, '2031-01-02T05:00:11+00:00') });
+	});
+	await page.evaluate((path) => document.querySelector('main')?.prepend(Object.assign(document.createElement('a'), { href: path, textContent: 'go', id: 'go' })), `/${d}/`);
+	await page.locator('#go').click();
+	await expect(page.getByRole('tab', { name: 'Liquor' })).toBeVisible();
+	await expect(page.locator('time[datetime^="2031"]').first()).toBeAttached();
+	await expect(when).toHaveCount(0);
+});
+
+test('one map file that does not load turns off its own switches only', async ({ page }) => {
+	await page.goto(`/${d}/map/`);
+	await waitForMap(page);
+	const box = (/** @type {string} */ name) => page.locator('aside').getByRole('checkbox', { name }).first();
+	const fix = await broken(page, '**/schools-worship.geojson');
+	let let_go = () => {};
+	const held = new Promise((ok) => (let_go = () => ok(null)));
+	await page.route('**/past.json', async (r) => { await held; await r.continue(); });
+	await box('Past licenses').click();
+	await box('Schools').click();
+	await expect(page.locator('.status')).toContainText('did not load');
+	await expect(box('Schools')).not.toBeChecked();
+	await expect(box('Past licenses')).toBeChecked();
+	let_go();
+	await expect.poll(() => page.evaluate(() => location.hash)).toContain('liquor_inactive');
+	await fix();
+	await box('Schools').click();
+	await expect(box('Schools')).toBeChecked();
+	await expect(box('Past licenses')).toBeChecked();
+});

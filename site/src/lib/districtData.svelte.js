@@ -5,7 +5,7 @@ import { C311_GROUPS, c311Group } from './format.js';
 import { MAP_DEFAULTS, toggles } from './mapState.js';
 import { monthName, monthsBetween, perMonth, unfinished } from './months.js';
 import { DRAW, expiringDatesSoon, nycToday } from './records.js';
-import { load } from './siteData.js';
+import { load, sayWhy } from './siteData.js';
 
 export const MISSED = 'Those places did not load. Please try the switch again.';
 
@@ -107,14 +107,17 @@ export class DistrictData {
 			on.rings_liquor = on.rings_cannabis = false;
 			say('The distance rings are off now too.');
 		}
-		try {
-			await Promise.all([on.liquor_inactive && this.#ensurePast(), this.needsPlaces() && this.#ensurePlaces()]);
-		} catch {
-			// Never a switch that is on with nothing drawn.
-			if (!this.#past) on.liquor_inactive = false;
-			if (!this.#places) on.school = on.worship = on.religious = on.rings_liquor = on.rings_cannabis = false;
-			say(MISSED);
-		}
+		// Never a switch that is on with nothing drawn. Each file answers for its own switches only.
+		await Promise.all([
+			on.liquor_inactive && this.#ensurePast().catch((err) => {
+				on.liquor_inactive = false;
+				say(sayWhy(err, MISSED));
+			}),
+			this.needsPlaces() && this.#ensurePlaces().catch((err) => {
+				on.school = on.worship = on.religious = on.rings_liquor = on.rings_cannabis = false;
+				say(sayWhy(err, MISSED));
+			})
+		]);
 	}
 
 	/** @param {number} a @param {number} b */

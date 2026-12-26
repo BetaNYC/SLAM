@@ -15,7 +15,7 @@
 	import { fmtStamp } from '#lib/format.js';
 	import { scrollRegion } from '#lib/scrollRegion.js';
 	import MapHead from '#lib/MapHead.svelte';
-	import { load } from '#lib/siteData.js';
+	import { load, sayWhy } from '#lib/siteData.js';
 	import { drawn, streetFiles, streetMap } from '#lib/streetMap.js';
 	import { MEASURES, RAMP, PARK, PIN, shade, keyWords, areas, inBorough, middle, bounds, unpackShapes } from '#lib/cityMap.js';
 	import '#lib/fullmap.css';
@@ -83,14 +83,14 @@
 		mounted = true;
 		onList = location.hash === '#list';
 		k = Math.max(0, MEASURES.findIndex((x) => x.key === new URLSearchParams(location.search).get('show')));
-		const noMap = () => {
+		const noMap = (/** @type {any} */ err) => {
 			failed = true;
-			status = 'The map has not loaded. The List tab has the same numbers.';
+			status = sayWhy(err, 'The map has not loaded. The List tab has the same numbers.');
 		};
-		const slow = setTimeout(() => !ready && noMap(), 20_000);
+		const slow = setTimeout(() => !ready && noMap(null), 20_000);
 		draw(() => cancelled).catch((err) => {
 			console.warn('SLAM map error:', err);
-			noMap();
+			noMap(err);
 		});
 		return () => {
 			cancelled = true;
@@ -254,7 +254,7 @@
 		} catch (err) {
 			if (n !== ask) return;
 			await box();
-			nearSay = /** @type {Error} */ (err).message;
+			nearSay = sayWhy(err, /** @type {Error} */ (err).message);
 		}
 	}
 

@@ -25,7 +25,7 @@
 	import { dayName, monthName } from '#lib/months.js';
 	import { AIM, FINDING, canCount, countHere, drawYou, nearBox, nearSomeone, whereAmI } from '#lib/nearMe.js';
 	import { LICENSE_GROUPS, RING_COLOR, RING_COLOR_NOTE, RING_LAYER_NAME, RING_LIST_NOTE, RING_NOTE, RING_NO_LIQUOR_500, RING_SHARED_LINE, groupRingSpecs, ringLegendText, ringSharedNote, ringSpecs } from '#lib/rings.js';
-	import { load } from '#lib/siteData.js';
+	import { OLD, load, sayWhy } from '#lib/siteData.js';
 	import { streetFiles } from '#lib/streetMap.js';
 	import '#lib/fullmap.css';
 
@@ -112,7 +112,7 @@
 		const failing = (/** @type {any} */ err) => {
 			console.warn('SLAM map error:', err);
 			failed = true;
-			status = 'The map has not loaded. The List tab has the same places as text.';
+			status = sayWhy(err, 'The map has not loaded. The List tab has the same places as text.');
 		};
 		const slow = setTimeout(() => !ready && failing('slow'), 20_000);
 		draw(link, () => gone).catch(failing);
@@ -317,7 +317,7 @@
 			if (n !== ask) return;
 			writeState(); // they may have been found, just not in the city
 			await box();
-			nearSay = /** @type {Error} */ (err).message;
+			nearSay = sayWhy(err, /** @type {Error} */ (err).message);
 		}
 	}
 
@@ -437,7 +437,7 @@
 				{#each tags as t (t.c)}
 					<button type="button" class="tag" style="left:{t.x}px;top:{t.y}px" aria-label="{fmt(t.c.n)} complaints at {t.c.s || 'one spot'}" onclick={() => select(asSpot(d.shown, [t.c.lon, t.c.lat]))}>{fmt(t.c.n)}{t.past ? ' ↑' : ''}</button>
 				{/each}
-				<p class="status" class:shown={failed || status === MISSED} role="status">{status}{#if failed} <button class="btn" type="button" onclick={() => location.reload()}>Try again</button>{/if}</p>
+				<p class="status" class:shown={failed || status === MISSED || status === OLD} role="status">{status}{#if failed || status === OLD} <button class="btn" type="button" onclick={() => location.reload()}>Try again</button>{/if}</p>
 				<div class="tools" class:four={mounted && !searchIn && !panelOpen} role="group" aria-label="Zoom, 3D and find">
 					<button type="button" aria-label="Zoom in" onclick={() => view?.map.zoomIn()}>{@render icon('M12 5v14M5 12h14')}</button>
 					<button type="button" aria-label="Zoom out" onclick={() => view?.map.zoomOut()}>{@render icon('M5 12h14')}</button>

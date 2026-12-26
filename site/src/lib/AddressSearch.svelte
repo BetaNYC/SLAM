@@ -23,7 +23,7 @@
 		toSuggestions
 	} from './addressSearch.js';
 	import { latest } from './core/load.js';
-	import { load } from './siteData.js'; // the lookup files, only as a pick needs them (#85), kept for the visit
+	import { load, sayWhy } from './siteData.js'; // the lookup files, only as a pick needs them (#85), kept for the visit
 
 	/**
 	 * The front page (#152) gives `areas`, so a district or neighborhood can be found by name too, and
@@ -136,8 +136,8 @@
 			where = await locate(s, load);
 			// Only "nothing on file" needs to know the district, and loads only its outline (#104).
 			if (onarea || where.kind === 'none') slug = await districtFor(s.lon, s.lat, load);
-		} catch {
-			if (picks.isLatest(mine)) result = { text: 'Could not load the address list. Try again.' };
+		} catch (err) {
+			if (picks.isLatest(mine)) result = { text: sayWhy(err, 'Could not load the address list. Try again.') };
 			return;
 		}
 		if (!picks.isLatest(mine)) return;

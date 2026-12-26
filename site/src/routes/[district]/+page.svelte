@@ -7,7 +7,7 @@
 	import CountTable311 from '#lib/CountTable311.svelte';
 	import Complaints311Table from '#lib/Complaints311Table.svelte';
 	import SlaLicenseNote from '#lib/SlaLicenseNote.svelte';
-	import { load, why } from '#lib/siteData.js';
+	import { OLD, load, sayWhy, why } from '#lib/siteData.js';
 	import { LIST_PARTS } from '#lib/records.js';
 	import { toCsv, downloadText, fmtStamp, SW_KIND, swName, splitCannabisInProcess } from '#lib/format.js';
 
@@ -52,7 +52,7 @@
 			const got = await load(`${slug}/list-${part}.json`);
 			if (data.slug === slug) L = { ...L, ...got };
 		} catch (err) {
-			if (data.slug === slug) missed = { ...missed, [part]: why(err) };
+			if (data.slug === slug) missed = { ...missed, [part]: sayWhy(err, why(err)) };
 		}
 	}
 
@@ -141,9 +141,15 @@
 
 <svelte:head><title>{data.district.label} — SLAM</title></svelte:head>
 
+{#snippet reload()}
+	<p role="alert">{OLD}</p>
+	<p><button class="btn" type="button" onclick={() => location.reload()}>Reload the page</button></p>
+{/snippet}
 {#snippet sorry(/** @type {string} */ part)}
-	<p role="alert">Could not load this tab: {missed[part]}.</p>
-	<p><button class="btn" type="button" onclick={() => ensure(part)}>Try again</button></p>
+	{#if missed[part] === OLD}{@render reload()}{:else}
+		<p role="alert">Could not load this tab: {missed[part]}.</p>
+		<p><button class="btn" type="button" onclick={() => ensure(part)}>Try again</button></p>
+	{/if}
 {/snippet}
 
 <h1>{me.name}</h1>
@@ -178,7 +184,7 @@
 	<button class="btn" type="button" onclick={() => downloadCsv()}>Download CSV of this tab</button>
 	<span role="status">{csvSay}</span>
 </div>
-{#if csvWhy}
+{#if csvWhy === OLD}{@render reload()}{:else if csvWhy}
 	<p class="no-print" role="alert">No file was made, because its rows did not load: {csvWhy}.
 		<button class="btn" type="button" onclick={() => downloadCsv(csvMissed)}>Try again</button></p>
 {/if}

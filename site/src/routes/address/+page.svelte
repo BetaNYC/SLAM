@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { loadAddress, readAddressQuery, validId } from '#lib/addressPage.js';
+	import { OLD, otherBuild } from '#lib/siteData.js';
 	import AddressView from './AddressView.svelte';
 
 	/** @type {{data: any}} */
@@ -35,7 +36,10 @@
 		}
 		let stale = false;
 		view = { kind: 'loading' };
-		loadAddress(fetch, validId(want), (p) => asset(/** @type {any} */ (p))).then(async (r) => {
+		const ask = (/** @type {RequestInit} */ how = {}) => loadAddress((url) => fetch(url, how), validId(want), (p) => asset(/** @type {any} */ (p)));
+		ask().then(async (r) => {
+			if (r.kind === 'ok' && otherBuild(r.a)) r = await ask({ cache: 'reload' }); // the browser's own older copy
+			if (r.kind === 'ok' && otherBuild(r.a)) r = { kind: 'error', message: OLD };
 			if (stale) return;
 			view = r.kind === 'missing' ? { kind: 'missing', id: want } : r;
 			// A shared link to a section (#health, #sw, ...) can only scroll once the section exists.
@@ -97,5 +101,5 @@
 {:else}
 	<h1>Address</h1>
 	<p role="alert">{view.message}</p>
-	<p><button class="btn" type="button" onclick={() => attempt++}>Try again</button></p>
+	<p><button class="btn" type="button" onclick={() => (view.kind === 'error' && view.message === OLD ? location.reload() : attempt++)}>Try again</button></p>
 {/if}
