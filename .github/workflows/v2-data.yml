@@ -4,7 +4,7 @@
 # No secrets: every source SLAM v2 reads is open and keyless.
 # The data comes through data.beta.nyc, which refreshes at 11:15 pm in New York; a dataset that cannot
 # be read there comes from the City or the State, with a warning on the run's page (#160).
-# If a build fails, nothing is kept and nothing is published: the site stays on the last good data.
+# If a build fails, or a source comes back empty or far smaller than last time, nothing is kept and nothing is published: the site stays on the last good data.
 name: SLAM v2 data
 
 on:
@@ -12,11 +12,22 @@ on:
     branches: [v2]
     paths: ["pipeline/**", ".github/workflows/v2-data.yml"]
   workflow_dispatch:
+    inputs:
+      anyway:
+        description: "Keep it even if a source has far fewer rows than last time (only when you know why)"
+        type: boolean
+        default: false
   schedule:
     - cron: "17 10 * * *" # 10:17 UTC, about 5-6am in New York
 
 permissions:
   contents: read
+
+# With its name written out, bash also stops when a step before a | fails, not only the last one:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+defaults:
+  run:
+    shell: bash
 
 concurrency:
   group: slam-v2-data
@@ -110,8 +121,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: slam-data
+      # It stops when a source has far fewer rows than in the last data kept: the site then stays on that.
       - name: Keep the data
-        run: python3 scripts/data_store.py save data.tar.gz --tree "$TREE"
+        env:
+          ANYWAY: ${{ inputs.anyway && 'yes' || '' }}
+        run: python3 scripts/data_store.py save data.tar.gz --tree "$TREE" ${ANYWAY:+--anyway}
       # A run started with this token starts other workflows only this way:
       # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow
       - name: Start the site build
