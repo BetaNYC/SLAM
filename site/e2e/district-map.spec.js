@@ -441,17 +441,16 @@ const type = async (page) => {
 	await page.locator('#addr-search-list li').first().click();
 };
 
-test('district map: a typed address is in the link only when someone asks for it', async ({ browser }) => {
-	const id = busiestAddress();
-	const a = JSON.parse(readFileSync(`static/data/address/${id}.json`, 'utf8'));
-	const other = districts().find((s) => s !== a.district && !M.districts[s].jia) ?? '';
-	const nearby = { label: '12 TYPED STREET, New York, NY', lon: a.lon + 0.0001, lat: a.lat }; // no page of its own
-	const secret = (/** @type {string} */ url) => /typed|sel=|pick=|q=|[?&]m=|lon=/i.test(decodeURIComponent(url)) || url.includes(a.lat.toFixed(4)) || url.includes(nearby.lon.toFixed(4));
-	for (const [path, at] of /** @type {[string, any][]} */ ([
-		[`/${a.district}/map/`, nearby],
-		[`/${a.district}/map/`, { ...nearby, label: a.street, bin: a.bin }],
-		[`/${other}/map/`, nearby] // found on another district's map: that map opens with it
-	])) {
+for (const how of ['with no page of its own', 'with its own page', 'found on another district\'s map'])
+	test(`district map: a typed address, ${how}, is in the link only when someone asks for it`, async ({ browser }) => {
+		const id = busiestAddress();
+		const a = JSON.parse(readFileSync(`static/data/address/${id}.json`, 'utf8'));
+		const other = districts().find((s) => s !== a.district && !M.districts[s].jia) ?? '';
+		const nearby = { label: '12 TYPED STREET, New York, NY', lon: a.lon + 0.0001, lat: a.lat }; // no page of its own
+		const secret = (/** @type {string} */ url) => /typed|sel=|pick=|q=|[?&]m=|lon=/i.test(decodeURIComponent(url)) || url.includes(a.lat.toFixed(4)) || url.includes(nearby.lon.toFixed(4));
+		/** @type {any} */
+		const at = how === 'with its own page' ? { ...nearby, label: a.street, bin: a.bin } : nearby;
+		const path = `/${how.startsWith('found') ? other : a.district}/map/`;
 		const { page, context } = await open(browser, path);
 		/** @type {string[]} */
 		const went = [];
@@ -487,8 +486,7 @@ test('district map: a typed address is in the link only when someone asks for it
 		expect(await hash(page)).toContain('pick=at/');
 		expect(await axe(page)).toEqual([]);
 		await context.close();
-	}
-});
+	});
 
 test('a typed address with nothing on file, from another page: the map opens on it, and the link does not say so', async ({ browser }) => {
 	const [lon, lat] = [-73.9691, 40.6613]; // in Prospect Park
