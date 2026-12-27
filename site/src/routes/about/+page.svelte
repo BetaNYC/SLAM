@@ -170,7 +170,8 @@
 	<h3>Addresses stay with you</h3>
 	<p>
 		Nothing you type is sent anywhere except address searches, which go to the City's GeoSearch
-		service. What you type is never sent to the visit counter or to an AI service.
+		service, and data problem reports, which go to BetaNYC. What you type is never sent to the
+		visit counter or to an AI service.
 	</p>
 	<p>
 		No address you look up is part of the visit count. Every address page is counted as the same page,
