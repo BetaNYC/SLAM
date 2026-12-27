@@ -19,16 +19,32 @@ A small Python program (`pipeline/`) downloads open data, places every record in
 | Data | NYC Open Data and data.ny.gov (Socrata, read-only, keyless) |
 | Pipeline | Python 3.11+, [uv](https://docs.astral.sh/uv/), [DuckDB](https://duckdb.org) with the spatial extension, pytest |
 | Site | [SvelteKit](https://svelte.dev) (static adapter), [MapLibre GL](https://maplibre.org) |
-| Street map | The City's NYC Basemap (SOURCE: NYC OTI, powered by Esri); OpenFreeMap if it does not load |
+| Street map | [Protomaps](https://docs.protomaps.com/), from [OpenStreetMap](https://www.openstreetmap.org/copyright) data; [OpenFreeMap](https://openfreemap.org/) if it does not load |
 | Hosting | GitHub Pages, `slam.beta.nyc` |
 
 ### The maps
 
-Every map fills the window: the options are on the right, a strip with the totals and the key is at the bottom, and on a phone the options start closed (`site/src/lib/fullmap.css`). Every page has the same blue bar (`site/src/lib/TopBar.svelte`; `/404.html` and `/rules/` copy it in `site/static/plain.css`, and `/review/` in its own `review.css`). The street map is the City's own, in grays.
+Every map fills the window: the options are on the right, a strip with the totals and the key is at the bottom, and on a phone the options start closed (`site/src/lib/fullmap.css`). Every page has the same blue bar (`site/src/lib/TopBar.svelte`; `/404.html` and `/rules/` copy it in `site/static/plain.css`, and `/review/` in its own `review.css`). The street map is the gray one BoardStat uses (see "Street map" below).
 
 A district's map (`site/src/routes/[district]/map/`) opens with liquor and 311 on. On a flat map, each spot's 311 complaints are one circle, bigger for more. In 3D they stand up in a column, one disk per complaint, with no limit: one spot has over 3,400. The columns are one MapLibre custom layer (`site/src/lib/columns.js`), drawn by the graphics card at one size on the screen at every zoom. 3D opens with whole towers, squeezed until the tallest fits; "See big disks" and "See whole towers" switch, as on BoardStat. In a link, a tilted view with `whole=1` opens with whole towers, and one without it with big disks, as links shared before did ([#177](https://github.com/BetaNYC/SLAM/issues/177)).
 
 The link keeps the view, layers, dates and open card after the `#` (`site/src/lib/mapState.js`), so none of it is sent to the web host. Links from the older maps still work, and `/bk-cd9/map2/`, the test map, forwards to `/bk-cd9/map/`. After "Near me", the link leaves out any view or map point close to the person.
+
+### Street map
+
+Every map draws BetaNYC's own copy of New York City's streets, the one BoardStat draws ([#178](https://github.com/BetaNYC/SLAM/issues/178)): a cut of a [Protomaps](https://docs.protomaps.com/) daily build of [OpenStreetMap](https://www.openstreetmap.org/copyright) data (ODbL) in one file, `nyc.pmtiles`, in Protomaps' `grayscale` colors, with Noto Sans letters (SIL OFL 1.1). The settings are BoardStat's: `pmtiles` 4.5.0, `@protomaps/basemaps` 5.7.2, `layers('protomaps', namedFlavor('grayscale'), { lang: 'en' })`. SLAM reads parts of the file as the map moves. The file is not in this repository; BoardStat's `v2/pipeline/basemap_build.sh` makes it.
+
+Its address is in one place, `STREETS_URL` in `site/src/lib/basemap.js`. `fonts/` and `sprites/` are in the same folder. The server must:
+
+- send parts of a file (`Range`, with status 206);
+- let `slam.beta.nyc` read it: `Access-Control-Allow-Origin`, `Access-Control-Allow-Headers: Range` and `Access-Control-Expose-Headers: ETag, Content-Range`;
+- allow many small requests in a row: about 10 to 25 for one view.
+
+If the file, its letters or its icons do not answer in 8 seconds, or a part fails later, the map changes once to OpenFreeMap and keeps everything of ours. If that fails too, the ground is plain, and the dots, lines, numbers and cards still work. "About this map" says which one is drawn. No map asks Esri or the City for streets.
+
+To try another copy, put its address in front of the build: `VITE_STREETS_URL=http://127.0.0.1:4720/nyc.pmtiles npm run build`. The browser tests bring a small cut of their own (`site/e2e/streets/`).
+
+The gray land is darker than the City's map was, so seven of the dot colors alone are under the 3:1 contrast that WCAG 2.2 asks. Every dot and 311 circle therefore has a dark edge (`tests/mapPalette.test.js`).
 
 ### Matching addresses to buildings
 

@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-26: The street map is the one BoardStat uses
+
+- **Tags:** Site
+- **What changed:** The streets under every SLAM map now come from OpenStreetMap, drawn in grays by Protomaps, as on BoardStat. Before, they came from the City's street map. Dots for schools and houses of worship, and the circles for 311 complaints, have a dark edge now, so they stand out on the gray. Names of small streets show a little later as you zoom in.
+- **If you used the old numbers:** No count changed. Links and downloads work as before.
+- **More detail:** [Issue 178](https://github.com/BetaNYC/SLAM/issues/178)
+
 ## 2026-12-25: Maps and lists open faster, most of all on a phone
 
 - **Tags:** Site

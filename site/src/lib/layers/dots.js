@@ -31,7 +31,7 @@ export function recordDots() {
 	};
 }
 
-/** Schools, houses of worship and other religious property. */
+/** Schools, houses of worship and other religious property, with the same two edges. */
 export function placeDots() {
 	/** @type {any} */ let map;
 	/** @type {any} */ let last;
@@ -40,12 +40,13 @@ export function placeDots() {
 		add(m) {
 			map = m;
 			map.addSource('sw', { type: 'geojson', data: fc([]), generateId: true });
+			map.addLayer({ id: 'sw-edge', type: 'circle', source: 'sw', paint: { 'circle-radius': 9, 'circle-color': DOT_EDGE } });
 			map.addLayer({ id: 'sw', type: 'circle', source: 'sw', paint: { 'circle-radius': 6, 'circle-color': ['match', ['get', 'k'], 'school', SW_COLOR.school, 'worship', SW_COLOR.worship, SW_COLOR.religious], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
 		},
 		/** @param {import('./ground.js').Now} now */
 		update({ on, places }) {
 			if (places !== last) map.getSource('sw').setData(fc((last = places)));
-			map.setFilter('sw', only('k', ['school', 'worship', 'religious'], on));
+			for (const id of ['sw-edge', 'sw']) map.setFilter(id, only('k', ['school', 'worship', 'religious'], on));
 		}
 	};
 }

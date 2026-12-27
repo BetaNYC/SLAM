@@ -4,7 +4,7 @@ import { c311DotPaint, groupColorExpr, pointSummaries, sizedRadiusExpr } from '.
 import { columnsFrom } from '../columns.js';
 import { columnLayer, diskSize, tooTall } from '../core/columns.js';
 import { C311_GROUPS } from '../format.js';
-import { fc, show } from './ground.js';
+import { DOT_EDGE, fc, show } from './ground.js';
 
 export function callSpots() {
 	/** @type {any} */ let map;
@@ -22,7 +22,7 @@ export function callSpots() {
 			map.addSource('c311', { type: 'geojson', data: fc([]), generateId: true });
 			map.addSource('c311-each', { type: 'geojson', data: fc([]), generateId: true });
 			map.addLayer({ id: 'c311-each', type: 'circle', source: 'c311-each', paint: c311DotPaint() });
-			map.addLayer({ id: 'c311', type: 'circle', source: 'c311', paint: { 'circle-radius': sizedRadiusExpr(), 'circle-color': groupColorExpr(), 'circle-opacity': 0.8, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+			map.addLayer({ id: 'c311', type: 'circle', source: 'c311', paint: { 'circle-radius': sizedRadiusExpr(), 'circle-color': groupColorExpr(), 'circle-opacity': 0.8, 'circle-stroke-color': DOT_EDGE, 'circle-stroke-width': 1 } });
 			map.addLayer({ id: 'c311-n', type: 'symbol', source: 'c311', filter: ['>=', ['get', 'n'], 10], layout: { 'text-field': ['to-string', ['get', 'n']], 'text-font': font, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff', 'text-halo-color': '#1f2937', 'text-halo-width': 1.2 } });
 		},
 		/** @param {import('./ground.js').Now} now */

@@ -203,7 +203,7 @@ export const GRADE_LABEL = {
 export const SW_KIND = { school: 'School', worship: 'House of worship', religious: 'Other religious property' };
 
 /**
- * Map colors, >= 3:1 against the light basemap. School is BetaNYC Dark Gray (bnyc-dark-gray).
+ * Map colors, >= 3:1 against white, and drawn with a dark edge on the gray street map. School is BetaNYC Dark Gray (bnyc-dark-gray).
  * Checked with the rest of the palette in tests/mapPalette.test.js.
  */
 /** @type {Record<string, string>} */

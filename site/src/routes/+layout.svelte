@@ -82,8 +82,8 @@
 		<time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>. See
 		<a href={resolve('/about', {})}>About</a> for every source and the
 		<a href={resolve('/glossary', {})}>Glossary</a> for every term.
-		Street map: NYC Basemap (SOURCE: NYC OTI, powered by Esri), or
-		<a href="https://openfreemap.org/">OpenFreeMap</a> (<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> contributors) if it does not load.
+		Street map: <a href="https://protomaps.com">Protomaps</a>, or <a href="https://openfreemap.org/">OpenFreeMap</a> if it does not load, both from
+		<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> contributors data.
 	</p>
 	<p>
 		Facts only, as published by the City and State. This page does not make legal determinations.

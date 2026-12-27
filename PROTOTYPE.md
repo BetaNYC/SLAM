@@ -75,6 +75,8 @@ The site build reads `site/static/data/`, so run the pipeline before the first b
 
 ## City basemap
 
+**Not in use since version 2.0 ([#178](https://github.com/BetaNYC/SLAM/issues/178)):** SLAM now draws BoardStat's street map. See "Street map" in `README.md`. What follows is how it was, and the two fixture files are gone.
+
 Every SLAM map (today: the district map; address pages have no map) draws on the City's own
 vector basemap, through one module, `site/src/lib/basemap.js`.
 

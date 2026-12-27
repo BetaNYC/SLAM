@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
-import { busiestAddress, districts, waitForMap } from './pages.js';
+import { busiestAddress, districts, smallStreets, waitForMap } from './pages.js';
 import { CALLS, pack, unpack } from '../src/lib/dotFile.js';
 import { C311_GROUPS } from '../src/lib/format.js';
 import { dayName, monthName, monthsBetween } from '../src/lib/months.js';
@@ -16,10 +16,12 @@ const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'sets its own sizes'));
 
-/** @param {import('@playwright/test').Browser} browser @param {string} path @param {number[]} [size] */
-async function open(browser, path, [width, height] = [1440, 900]) {
+/** @param {import('@playwright/test').Browser} browser @param {string} path @param {number[]} [size]
+ * @param {(context: import('@playwright/test').BrowserContext) => Promise<void>} [before] */
+async function open(browser, path, [width, height] = [1440, 900], before) {
 	const touch = width < 1000;
 	const context = await browser.newContext({ viewport: { width, height }, screen: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' });
+	await before?.(context);
 	const page = await context.newPage();
 	await page.goto(path);
 	await waitForMap(page);
@@ -295,24 +297,77 @@ test('district map: tapping a neighbor offers its own map', async ({ browser }) 
 	await context.close();
 });
 
-test('district map: if the City street map fails halfway, the backup takes over and nothing of ours is lost', async ({ browser }) => {
-	const { page, context } = await open(browser, `/${d}/map/`);
-	/** @type {string[]} */
-	const errors = [];
-	page.on('pageerror', (e) => errors.push(e.message));
-	await page.getByRole('button', { name: '3D' }).click();
-	await page.route('**://tiles.arcgis.com/**', (r) => r.fulfill({ status: 500, body: '' }));
-	await page.getByRole('button', { name: 'Zoom in' }).click();
-	await page.getByRole('button', { name: 'Zoom in' }).click();
-	await page.locator('aside summary').click();
-	await expect(page.locator('.about')).toContainText('OpenFreeMap (OpenStreetMap data) instead');
-	await page.waitForLoadState('networkidle');
-	await page.getByRole('button', { name: 'See big disks' }).click();
-	await page.getByRole('button', { name: 'See whole towers' }).click();
-	await expect(page.locator('.tag').first()).toBeVisible(); // the columns are drawn again
-	expect(errors).toEqual([]);
-	await context.close();
-});
+/** The hosts a page asks. @param {import('@playwright/test').BrowserContext} context */
+const hostsOf = (context) => {
+	/** @type {Set<string>} */
+	const hosts = new Set();
+	context.on('request', (r) => hosts.add(new URL(r.url()).host));
+	return hosts;
+};
+const SAYS = { gray: 'Street map: Protomaps, from OpenStreetMap data.', fallback: 'OpenFreeMap (OpenStreetMap data) instead', plain: 'The street map could not load. The rest of the map still works.' };
+
+for (const path of ['/', `/${d}/map/`])
+	test(`street map (#178): ${path} draws BetaNYC's own, names OpenStreetMap and Protomaps, and asks nobody else for one`, async ({ browser }) => {
+		/** @type {Set<string>} */
+		let hosts = new Set();
+		const { page, context } = await open(browser, path, undefined, async (c) => ((hosts = hostsOf(c)), smallStreets(c)));
+		await expect(page.locator('.maplibregl-ctrl-attrib')).toHaveText('Protomaps © OpenStreetMap');
+		await page.locator('aside .about summary').click();
+		await expect(page.locator('.about')).toContainText(SAYS.gray);
+		expect([...hosts].filter((h) => /arcgis|esri|openfreemap|nyc\.gov/.test(h))).toEqual([]);
+		await context.close();
+	});
+
+for (const [what, broken] of /** @type {[string, (name: string) => boolean][]} */ ([
+	['file is', (n) => n === 'nyc.pmtiles'],
+	['letters are', (n) => n.endsWith('.pbf')],
+	['icons are', (n) => n.startsWith('sprites/')]
+]))
+	test(`street map: if its ${what} missing from the start, the backup is drawn`, async ({ browser }) => {
+		const { page, context } = await open(browser, `/${d}/map/`, undefined, (c) => smallStreets(c, broken));
+		await page.locator('aside .about summary').click();
+		await expect(page.locator('.about')).toContainText(SAYS.fallback);
+		await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('OpenFreeMap');
+		await context.close();
+	});
+
+for (const backup of [true, false])
+	test(`district map: if the street map fails halfway, ${backup ? 'the backup' : 'a plain ground'} takes over and nothing of ours is lost`, async ({ browser }) => {
+		let down = false;
+		const { page, context } = await open(browser, `/${d}/map/`, undefined, (c) => smallStreets(c, () => down));
+		if (!backup) await context.route('**://tiles.openfreemap.org/**', (r) => r.abort());
+		/** @type {string[]} */
+		const errors = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.getByRole('button', { name: '3D' }).click();
+		down = true;
+		// Somewhere it has not drawn yet.
+		for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
+		await page.locator('aside .about summary').click();
+		await expect(page.locator('.about')).toContainText(backup ? SAYS.fallback : SAYS.plain);
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('button', { name: 'See big disks' }).click();
+		await page.getByRole('button', { name: 'See whole towers' }).click();
+		await expect(page.locator('.tag').first()).toBeVisible(); // the columns are drawn again
+		expect(errors).toEqual([]);
+		await context.close();
+	});
+
+for (const path of ['/', `/${d}/map/`])
+	test(`street map: with none at all, ${path} still works on a plain ground`, async ({ browser }) => {
+		const { page, context } = await open(browser, path, undefined, async (c) => {
+			await smallStreets(c, () => true);
+			await c.route('**://tiles.openfreemap.org/**', (r) => r.abort());
+		});
+		await expect(page.getByRole('status').first()).toContainText('Map loaded');
+		await page.locator('aside .about summary').click();
+		await expect(page.locator('.about')).toContainText(SAYS.plain);
+		// Our own layers are there: a tap finds a district (Queens 5, in the middle of the city), 3D stands the columns up.
+		if (path === '/') await page.locator('.map').click({ position: { x: 673, y: 371 } });
+		else await page.getByRole('button', { name: '3D' }).click();
+		await expect(page.locator(path === '/' ? '.card h2' : '.tag').first()).toBeVisible();
+		await context.close();
+	});
 
 test('district map: 3D opens with whole towers, then big disks, and back', async ({ browser }) => {
 	const { page, context } = await open(browser, `/${d}/map/`);

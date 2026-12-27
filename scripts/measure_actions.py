@@ -61,7 +61,7 @@ def classify_resource(url: str, base_host: str) -> str:
     host = u.hostname or ""
     path = u.path
     if host != base_host:
-        if "arcgis" in host or "openfreemap" in host:
+        if path.endswith("nyc.pmtiles") or "/fonts/Noto" in path or "openfreemap" in host:
             return "basemap"
         return "third_party"
     if path.endswith((".js", ".mjs")):

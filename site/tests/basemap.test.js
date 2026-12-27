@@ -1,168 +1,106 @@
-// The City basemap module (#lib/basemap.js). node --test.
-// Fixtures are the real files, fetched once on 2026-11-04:
-//   city_basemap_root.json    = VectorTileServer/resources/styles/root.json
-//   city_basemap_service.json = VectorTileServer?f=json (the fields we use)
+// The street map module (#lib/basemap.js). node --test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import {
-	absolutizeCityStyle,
-	quietCityStyle,
-	resolveTemplate,
-	chooseBasemap,
-	basemapNote,
+	FALLBACK_STYLE_URL,
 	LABEL_FONT,
-	isUsableStyle,
-	isCityError,
+	PLAIN_STYLE,
+	STREETS_URL,
+	STREETS_PROBES,
+	backupBasemap,
+	basemapNote,
 	basemapSwitcher,
 	carryOverlays,
-	cityResourceProbes,
-	probeFontstack,
-	CITY_SERVICE_URL,
-	CITY_STYLE_URL,
-	CITY_TILE_PATH,
-	CITY_HIDDEN_LAYERS,
-	CITY_ATTRIBUTION,
-	FALLBACK_STYLE_URL
+	chooseBasemap,
+	grayStyle,
+	isStreetsError,
+	isUsableStyle
 } from '../src/lib/basemap.js';
+import { layers, namedFlavor } from '@protomaps/basemaps';
 
-const fx = (/** @type {string} */ n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8'));
-const root = fx('city_basemap_root.json');
-const service = fx('city_basemap_service.json');
-const SVC = CITY_SERVICE_URL;
+const FOLDER = new URL('.', STREETS_URL).href;
+const gray = grayStyle(layers('protomaps', namedFlavor('grayscale'), { lang: 'en' }));
+const osm = { version: 8, sources: { openmaptiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } }, layers: [{ id: 'background', type: 'background' }] };
 
-test('the captured style and service are what the module was built against', () => {
-	assert.equal(root.version, 8);
-	assert.equal(root.sources.esri.url, '../../');
-	assert.equal(root.sprite, '../sprites/sprite');
-	assert.equal(root.glyphs, '../fonts/{fontstack}/{range}.pbf');
-	assert.deepEqual(service.tiles, [CITY_TILE_PATH]);
-	assert.equal(`${SVC}/${service.defaultStyles}/root.json`, CITY_STYLE_URL);
-	assert.equal(service.copyrightText, 'SOURCE: NYC OTI');
-	assert.ok(CITY_ATTRIBUTION.includes(service.copyrightText));
-	assert.ok(CITY_ATTRIBUTION.includes('Powered by Esri'));
+/** @param {number} status @param {any} body @returns {any} */
+const res = (status, body) => ({ ok: status === 200, status, json: async () => body });
+/** @param {(u: string, o: any) => Promise<any>} f @returns {any} */
+const fakeFetch = (f) => (/** @type {any} */ u, /** @type {any} */ o) => f(String(u), o);
+const opens = async () => ({ style: gray, tile: 'reads a tile' });
+const broken = async () => { throw new Error('HTTP 503'); };
+const never = () => new Promise(() => {});
+
+test("the style: BoardStat's gray one, with its file, letters and icons in one folder, and the OpenStreetMap credit", () => {
+	assert.ok(isUsableStyle(gray));
+	assert.deepEqual(Object.keys(gray.sources), ['protomaps']);
+	assert.equal(gray.sources.protomaps.url, `pmtiles://${STREETS_URL}`);
+	assert.match(gray.sources.protomaps.attribution, /protomaps\.com.*openstreetmap\.org\/copyright/);
+	assert.equal(gray.glyphs, `${FOLDER}fonts/{fontstack}/{range}.pbf`);
+	assert.equal(gray.sprite, `${FOLDER}sprites/grayscale`);
+	// The letters the style asks for are in BoardStat's folder (all but Devanagari, for a name in that script), and the
+	// ones asked for early are the ones our own labels use.
+	const fonts = new Set(JSON.stringify(gray.layers).match(/Noto Sans \w+/g));
+	assert.deepEqual([...fonts].sort(), ['Noto Sans Devanagari', 'Noto Sans Italic', 'Noto Sans Medium', 'Noto Sans Regular']);
+	assert.deepEqual(STREETS_PROBES.map(decodeURIComponent), [`${FOLDER}fonts/${LABEL_FONT.gray[0]}/0-255.pbf`, `${gray.sprite}.json`]);
 });
 
-test('resolveTemplate keeps {placeholders} unencoded', () => {
-	assert.equal(resolveTemplate('../fonts/{fontstack}/{range}.pbf', CITY_STYLE_URL), `${SVC}/resources/fonts/{fontstack}/{range}.pbf`);
-	assert.equal(resolveTemplate('tile/{z}/{y}/{x}.pbf', `${SVC}/`), `${SVC}/tile/{z}/{y}/{x}.pbf`);
-	assert.equal(resolveTemplate('https://example.org/{z}', CITY_STYLE_URL), 'https://example.org/{z}');
+test('where the street map is stands in one place, and nothing asks Esri or the City for one (#178)', () => {
+	const files = readdirSync('src', { recursive: true }).map(String).filter((f) => /\.(js|svelte|html|css)$/.test(f) && !f.endsWith('whats-changed.html'));
+	const text = Object.fromEntries(files.map((f) => [f, readFileSync(`src/${f}`, 'utf8')]));
+	assert.deepEqual(files.filter((f) => text[f].includes('nyc.pmtiles')), ['lib/basemap.js']);
+	assert.equal(text['lib/basemap.js'].match(/https?:\/\/[^'"\s]*nyc\.pmtiles/g)?.length, 1);
+	assert.deepEqual(files.filter((f) => /arcgis\.com\/(tiles|arcgis)|tiles\.arcgis|powered by esri|NYC OTI/i.test(text[f])), []);
 });
 
-test('absolutizeCityStyle rewrites the real root.json to absolute URLs', () => {
-	const s = absolutizeCityStyle(root);
-	assert.equal(s.sources.esri.url, undefined);
-	assert.deepEqual(s.sources.esri.tiles, [`${SVC}/tile/{z}/{y}/{x}.pbf`]);
-	assert.equal(s.sources.esri.attribution, CITY_ATTRIBUTION);
-	assert.equal(s.sources.esri.maxzoom, 23);
-	assert.equal(s.sprite, `${SVC}/resources/sprites/sprite`);
-	assert.equal(s.glyphs, `${SVC}/resources/fonts/{fontstack}/{range}.pbf`);
-	assert.equal(s.layers.length, root.layers.length);
-	// No relative URL left anywhere in the style.
-	const json = JSON.stringify(s);
-	assert.ok(!json.includes('"../'), 'a relative URL survived');
-	// The input is left alone.
-	assert.equal(root.sources.esri.url, '../../');
+test('chooseBasemap uses the gray street map when its file answers', async () => {
+	const b = await chooseBasemap({ open: opens, fetch: fakeFetch(async () => assert.fail('no need to ask for the backup')) });
+	assert.equal(b.kind, 'gray');
+	assert.equal(b.style, gray);
+	assert.equal(b.tile, 'reads a tile');
 });
 
-test('quietCityStyle hides exactly the listed layers and lightens buildings', () => {
-	const s = quietCityStyle(absolutizeCityStyle(root));
-	const ids = new Set(s.layers.map((/** @type {any} */ l) => l.id));
-	for (const id of CITY_HIDDEN_LAYERS) assert.ok(ids.has(id), `${id} is not in the City style`);
-	const hidden = s.layers.filter((/** @type {any} */ l) => l.layout?.visibility === 'none').map((/** @type {any} */ l) => l.id);
-	const hiddenBefore = root.layers.filter((/** @type {any} */ l) => l.layout?.visibility === 'none').map((/** @type {any} */ l) => l.id);
-	assert.deepEqual(new Set(hidden), new Set([...hiddenBefore, ...CITY_HIDDEN_LAYERS]));
-	const bld = s.layers.filter((/** @type {any} */ l) => l.type === 'fill' && l.id.startsWith('Buildings/'));
-	assert.ok(bld.length >= 4);
-	for (const l of bld) assert.equal(l.paint['fill-opacity'], 0.45);
-	// Subway stations and street names stay.
-	for (const id of ['Mass Transit/Subway Station', 'NYC Roads/label/Streets']) {
-		assert.notEqual(s.layers.find((/** @type {any} */ l) => l.id === id).layout?.visibility, 'none');
+test('chooseBasemap falls back to OpenFreeMap when the file fails or takes too long', async () => {
+	/** @type {string[]} */
+	const asked = [];
+	const f = fakeFetch(async (u) => (asked.push(u), res(200, osm)));
+	const b = await chooseBasemap({ open: broken, fetch: f });
+	assert.deepEqual([b.kind, b.style, b.reason], ['fallback', osm, 'HTTP 503']);
+	const slow = await chooseBasemap({ open: never, fetch: f, timeoutMs: 30 });
+	assert.equal(slow.kind, 'fallback');
+	assert.match(slow.reason ?? '', /timed out/);
+	assert.deepEqual(asked, [FALLBACK_STYLE_URL, FALLBACK_STYLE_URL]);
+});
+
+test('with no street map at all, a plain ground: on an error, no network, a bad style, or no answer in time', async () => {
+	/** @type {any[]} */
+	const bad = [async () => res(503, null), async () => { throw new TypeError('Failed to fetch'); }, async () => res(200, { error: { code: 499 } }), never];
+	for (const f of bad) {
+		const b = await chooseBasemap({ open: broken, fetch: fakeFetch(f), timeoutMs: 30 });
+		assert.deepEqual([b.kind, b.style], ['plain', PLAIN_STYLE]);
 	}
+	assert.ok(isUsableStyle(PLAIN_STYLE));
 });
 
-/** A fake fetch. `routes` maps a URL prefix to a handler. @param {(url: string) => Promise<any>} h */
-const fakeFetch = (h) => /** @type {any} */ ((/** @type {string} */ url) => h(url));
-const res = (/** @type {number} */ status, /** @type {any} */ body) => ({ ok: status >= 200 && status < 300, status, url: '', json: async () => body });
-
-test('chooseBasemap uses the City style when style and tile both answer', async () => {
-	const urls = /** @type {string[]} */ ([]);
-	const b = await chooseBasemap({ fetch: fakeFetch(async (u) => (urls.push(u), res(200, u === CITY_STYLE_URL ? root : null))) });
-	assert.equal(b.kind, 'city');
-	assert.deepEqual(b.style.sources.esri.tiles, [`${SVC}/tile/{z}/{y}/{x}.pbf`]);
-	assert.deepEqual(urls.sort(), [
-		CITY_STYLE_URL,
-		`${SVC}/tile/0/0/0.pbf`,
-		`${SVC}/resources/sprites/sprite.json`,
-		`${SVC}/resources/fonts/${probeFontstack(root)}/0-255.pbf`
-	].sort());
+test('a backup that does not answer in time is told to stop', async () => {
+	/** @type {AbortSignal | undefined} */
+	let signal;
+	await backupBasemap({ timeoutMs: 20, fetch: fakeFetch((u, o) => ((signal = o.signal), never())) });
+	assert.equal(signal?.aborted, true);
 });
 
-test('the glyph probe uses the font street names are drawn in', () => {
-	const streets = root.layers.find((/** @type {any} */ l) => l.id === 'NYC Roads/label/Streets');
-	assert.equal(probeFontstack(root), streets.layout['text-font'].join(','));
-	assert.deepEqual(cityResourceProbes(absolutizeCityStyle(root)), [
-		`${SVC}/resources/sprites/sprite.json`,
-		`${SVC}/resources/fonts/${probeFontstack(root)}/0-255.pbf`
-	]);
-	assert.equal(probeFontstack({ layers: [] }), null);
-});
-
-test('chooseBasemap falls back when only the sprite or only the fonts fail', async () => {
-	for (const bad of ['/resources/sprites/', '/resources/fonts/']) {
-		const b = await chooseBasemap({ fetch: fakeFetch(async (u) => (u.includes(bad) ? res(404, null) : res(200, u === CITY_STYLE_URL ? root : null))) });
-		assert.equal(b.kind, 'fallback', bad);
-		assert.match(b.reason ?? '', /HTTP 404/);
-	}
-});
-
-test('chooseBasemap aborts the pending City requests when it times out', async () => {
-	/** @type {AbortSignal[]} */
-	const signals = [];
-	const b = await chooseBasemap({
-		timeoutMs: 30,
-		fetch: /** @type {any} */ ((/** @type {string} */ _u, /** @type {any} */ o) => (signals.push(o.signal), new Promise(() => {})))
-	});
-	assert.equal(b.kind, 'fallback');
-	assert.equal(signals.length, 4); // the style, a tile, the sprite's index and the letters, all at once (#170)
-	assert.ok(signals.every((s) => s.aborted), 'every City fetch was aborted');
-});
-
-test('chooseBasemap falls back to OpenFreeMap on a network error', async () => {
-	const b = await chooseBasemap({ fetch: fakeFetch(async () => { throw new TypeError('Failed to fetch'); }) });
-	assert.equal(b.kind, 'fallback');
-	assert.equal(b.style, FALLBACK_STYLE_URL);
-	assert.match(b.reason ?? '', /Failed to fetch/);
-});
-
-test('chooseBasemap falls back when the style or the tile returns an HTTP error', async () => {
-	let b = await chooseBasemap({ fetch: fakeFetch(async (u) => (u === CITY_STYLE_URL ? res(503, null) : res(200, null))) });
-	assert.equal(b.kind, 'fallback');
-	assert.match(b.reason ?? '', /HTTP 503/);
-	b = await chooseBasemap({ fetch: fakeFetch(async (u) => (u === CITY_STYLE_URL ? res(200, root) : res(404, null))) });
-	assert.equal(b.kind, 'fallback');
-	assert.match(b.reason ?? '', /HTTP 404/);
-});
-
-test('chooseBasemap falls back on a timeout', async () => {
-	const b = await chooseBasemap({ timeoutMs: 30, fetch: fakeFetch(() => new Promise(() => {})) });
-	assert.equal(b.kind, 'fallback');
-	assert.match(b.reason ?? '', /timed out/);
-});
-
-test('chooseBasemap falls back when the style is not a usable v8 style', async () => {
-	const b = await chooseBasemap({ fetch: fakeFetch(async (u) => res(200, u === CITY_STYLE_URL ? { error: { code: 499 } } : null)) });
-	assert.equal(b.kind, 'fallback');
-	assert.equal(isUsableStyle(root), true);
-	assert.equal(isUsableStyle({ version: 8, sources: {}, layers: [] }), false);
+test('isUsableStyle accepts v8 styles and rejects error bodies', () => {
+	assert.equal(isUsableStyle(osm), true);
+	for (const s of [null, undefined, {}, { error: { code: 499 } }, { version: 8, sources: {}, layers: [] }, { version: 7, sources: {}, layers: [{}] }]) assert.equal(!!isUsableStyle(s), false);
 });
 
 test('basemapNote names the source of the street map', () => {
-	assert.match(basemapNote('city'), /NYC OTI/);
-	assert.match(basemapNote('fallback'), /OpenStreetMap/);
+	assert.match(basemapNote('gray'), /Protomaps, from OpenStreetMap data/);
+	assert.match(basemapNote('fallback'), /OpenFreeMap \(OpenStreetMap data\) instead/);
+	assert.match(basemapNote('plain'), /could not load/);
 });
 
-// After start-up: the switch from the City basemap to OpenFreeMap (QA #69, finding 1).
+// After start-up: the switch from our street map to the backup (QA #69, finding 1).
 
 /** A MapLibre tile error event, shaped as TileManager fires it (ErrorEvent + evented-parent data). */
 const tileError = (/** @type {string} */ sourceId, /** @type {string} */ url) => ({
@@ -171,43 +109,41 @@ const tileError = (/** @type {string} */ sourceId, /** @type {string} */ url) =>
 	error: Object.assign(new Error(`AJAXError: Failed to fetch (0): ${url}`), { url, status: 0 })
 });
 
-test('isCityError recognizes City tile, sprite and style failures and nothing else', () => {
-	assert.equal(isCityError(tileError('esri', `${SVC}/tile/3/3/2.pbf`)), true);
-	// A sprite error comes from the style, with no sourceId, but the AJAXError carries the URL.
-	assert.equal(isCityError({ error: Object.assign(new Error('x'), { url: `${SVC}/resources/sprites/sprite@2x.json` }) }), true);
-	assert.equal(isCityError({ error: new Error(`AJAXError: Not Found (404): ${CITY_STYLE_URL}`) }), true);
-	assert.equal(isCityError(tileError('openmaptiles', 'https://tiles.openfreemap.org/planet/1/2/3.pbf')), false);
-	assert.equal(isCityError({ error: new Error('Layer "x" already exists on this map.') }), false);
-	assert.equal(isCityError(undefined), false);
+test('isStreetsError recognizes our tiles and icons and nothing else', () => {
+	assert.equal(isStreetsError(tileError('protomaps', STREETS_URL)), true);
+	assert.equal(isStreetsError({ sourceId: 'protomaps', error: new Error('Bad response code: 500') }), true);
+	// An icon error comes from the style, with no sourceId, but the AJAXError carries the URL.
+	assert.equal(isStreetsError({ error: Object.assign(new Error('x'), { url: `${gray.sprite}@2x.json` }) }), true);
+	assert.equal(isStreetsError({ error: new Error(`AJAXError: Not Found (404): ${FOLDER}fonts/Noto Sans Medium/19968-20223.pbf`) }), false, 'a rare letter');
+	assert.equal(isStreetsError(tileError('openmaptiles', 'https://tiles.openfreemap.org/planet/1/2/3.pbf')), false);
+	assert.equal(isStreetsError({ error: new Error('Layer "x" already exists on this map.') }), false);
+	assert.equal(isStreetsError(undefined), false);
 });
 
-test('basemapSwitcher switches once, on the first City error, and never flaps', () => {
+test('basemapSwitcher switches once, on the first error, and never flaps', () => {
 	let n = 0;
-	const s = basemapSwitcher('city', () => n++);
+	const s = basemapSwitcher('gray', () => n++);
 	assert.equal(s.handle({ error: new Error('unrelated') }), false);
 	assert.equal(s.switched, false);
-	assert.equal(s.handle(tileError('esri', `${SVC}/tile/3/3/2.pbf`)), true);
-	assert.equal(s.handle(tileError('esri', `${SVC}/tile/3/3/3.pbf`)), false);
-	assert.equal(s.handle(tileError('esri', `${SVC}/tile/3/2/2.pbf`)), false);
+	assert.equal(s.handle(tileError('protomaps', STREETS_URL)), true);
+	assert.equal(s.handle(tileError('protomaps', STREETS_URL)), false);
 	assert.equal(n, 1);
 	assert.equal(s.switched, true);
 });
 
-test('basemapSwitcher never switches a map that started on the fallback', () => {
+test('basemapSwitcher never switches a map that started on a backup', () => {
 	let n = 0;
-	const s = basemapSwitcher('fallback', () => n++);
-	assert.equal(s.handle(tileError('esri', `${SVC}/tile/3/3/2.pbf`)), false);
+	for (const kind of /** @type {const} */ (['fallback', 'plain'])) assert.equal(basemapSwitcher(kind, () => n++).handle(tileError('protomaps', STREETS_URL)), false);
 	assert.equal(n, 0);
 });
 
 test('carryOverlays keeps every overlay source and layer, in order, with its visibility', () => {
-	const city = quietCityStyle(absolutizeCityStyle(root));
 	const pts = { type: 'FeatureCollection', features: [] };
 	const prev = {
-		...city,
-		sources: { ...city.sources, district: { type: 'geojson', data: pts }, points: { type: 'geojson', data: pts }, c311: { type: 'geojson', data: pts }, sw: { type: 'geojson', data: pts } },
+		...gray,
+		sources: { ...gray.sources, district: { type: 'geojson', data: pts }, points: { type: 'geojson', data: pts }, c311: { type: 'geojson', data: pts }, sw: { type: 'geojson', data: pts } },
 		layers: [
-			...city.layers,
+			...gray.layers,
 			{ id: 'district-casing', type: 'line', source: 'district' },
 			{ id: 'district-line', type: 'line', source: 'district' },
 			{ id: 'complaints_311', type: 'circle', source: 'c311', layout: { visibility: 'visible' } },
@@ -216,30 +152,25 @@ test('carryOverlays keeps every overlay source and layer, in order, with its vis
 			{ id: 'liquor_pending', type: 'circle', source: 'points', layout: { visibility: 'visible' } }
 		]
 	};
-	const next = { version: 8, sources: { openmaptiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } }, layers: [{ id: 'background', type: 'background' }] };
-	const out = carryOverlays(Object.keys(city.sources))(prev, next);
+	const out = carryOverlays(Object.keys(gray.sources))(prev, osm);
 	assert.deepEqual(Object.keys(out.sources).sort(), ['c311', 'district', 'openmaptiles', 'points', 'sw']);
-	assert.equal(out.sources.esri, undefined);
 	assert.deepEqual(out.layers.map((/** @type {any} */ l) => l.id), ['background', 'district-casing', 'district-line', 'complaints_311', 'schools_worship', 'liquor_pending-halo', 'liquor_pending']);
 	assert.equal(out.layers.find((/** @type {any} */ l) => l.id === 'schools_worship').layout.visibility, 'none');
-	assert.ok(!out.layers.some((/** @type {any} */ l) => l.source === 'esri'), 'no City layer survives');
-	assert.equal(carryOverlays([])(undefined, next), next);
+	assert.ok(!out.layers.some((/** @type {any} */ l) => l.source === 'protomaps'), 'no layer of the old street map survives');
+	assert.equal(carryOverlays([])(undefined, osm), osm);
 });
 
-test('carryOverlays can move carried labels to the new basemap font, and the swap works both ways', () => {
+test('carryOverlays can move carried labels to the font of the new street map', () => {
 	const pts = { type: 'FeatureCollection', features: [] };
-	const osm = { version: 8, sources: { openmaptiles: { type: 'vector', url: 'x' } }, layers: [{ id: 'background', type: 'background' }] };
-	const city = quietCityStyle(absolutizeCityStyle(root));
 	const prev = {
-		...osm,
-		sources: { ...osm.sources, c311: { type: 'geojson', data: pts } },
-		layers: [...osm.layers, { id: 'c311-dot', type: 'circle', source: 'c311' }, { id: 'c311-label', type: 'symbol', source: 'c311', layout: { 'text-font': ['Noto Sans Bold'], 'text-size': 11 } }]
+		...gray,
+		sources: { ...gray.sources, c311: { type: 'geojson', data: pts } },
+		layers: [...gray.layers, { id: 'c311-dot', type: 'circle', source: 'c311' }, { id: 'c311-label', type: 'symbol', source: 'c311', layout: { 'text-font': LABEL_FONT.gray, 'text-size': 11 } }]
 	};
-	const out = carryOverlays(['openmaptiles'], ['Source Sans Pro Bold'])(prev, city);
+	const out = carryOverlays(['protomaps'], LABEL_FONT.fallback)(prev, osm);
 	const label = out.layers.find((/** @type {any} */ l) => l.id === 'c311-label');
-	assert.deepEqual(label.layout, { 'text-font': ['Source Sans Pro Bold'], 'text-size': 11 });
+	assert.deepEqual(label.layout, { 'text-font': ['Noto Sans Bold'], 'text-size': 11 });
 	assert.equal(out.layers.find((/** @type {any} */ l) => l.id === 'c311-dot').layout, undefined, 'non-text layers untouched');
-	assert.equal(out.sources.openmaptiles, undefined);
-	assert.ok(out.sources.esri && out.sources.c311);
-	assert.deepEqual(prev.layers[2].layout['text-font'], ['Noto Sans Bold'], 'input not mutated');
+	assert.deepEqual(Object.keys(out.sources), ['openmaptiles', 'c311']);
+	assert.deepEqual(prev.layers.at(-1)?.layout['text-font'], ['Noto Sans Medium'], 'input not mutated');
 });

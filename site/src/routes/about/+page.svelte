@@ -275,11 +275,12 @@
 		Pages.
 	</p>
 	<p>
-		Street map: the City's own vector basemap,
-		<a href="https://nyc.maps.arcgis.com/home/item.html?id=df7862bfd7984baab51ff9df8e214278">NYC Basemap</a>
-		(SOURCE: NYC OTI, powered by Esri). If it can't load, the map switches to
-		<a href="https://openfreemap.org/">OpenFreeMap</a>, built from
-		<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> contributors data.
+		Street map: a <a href="https://docs.protomaps.com/">Protomaps</a> street map that BetaNYC hosts itself, the same
+		one <a href="https://www.beta.nyc/boardstat/">BoardStat</a> uses, built from
+		<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> contributors data (Open Database License),
+		with the Noto Sans fonts (SIL OFL 1.1). If it can't load, the map switches to
+		<a href="https://openfreemap.org/">OpenFreeMap</a>, built from the same data. The street map is only a background:
+		no number on SLAM comes from it.
 	</p>
 </section>
 

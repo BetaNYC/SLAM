@@ -7,7 +7,8 @@ import { middle } from '../cityMap.js';
  * `up`: the map is tilted, so 311 stands in columns. */
 
 export const fc = (/** @type {any[]} */ features) => ({ type: /** @type {const} */ ('FeatureCollection'), features });
-/** The dark edge around each record dot: 5.8:1 on park green, 5.9:1 on water blue. */
+/** The dark edge around every dot and 311 circle. On the gray street map it is what makes them stand out: 9.1:1 on land,
+ * 8.2:1 on parks, 5.8:1 on water. Seven of the colors alone are under 3:1 there (tests/mapPalette.test.js). */
 export const DOT_EDGE = '#1f2937';
 /** Show or hide. @param {any} map @param {string} id @param {boolean} yes */
 export const show = (map, id, yes) => map.setLayoutProperty(id, 'visibility', yes ? 'visible' : 'none');
