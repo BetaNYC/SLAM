@@ -299,8 +299,8 @@
 		drafted the code, tests and documentation, including this page.
 	</p>
 	<p>
-		Changes were checked by automated tests and by a second, separate AI review. BetaNYC staff reviewed
-		the published site on November 5, 2026, as BetaNYC's AI policy asks for anything AI helped make.
+		Changes were checked by automated tests and by a second, separate AI review. BetaNYC staff tested
+		this version of SLAM (2.0) before it was published, and finished on December 27, 2026.
 	</p>
 
 	<h3>Learning from the first SLAM</h3>
