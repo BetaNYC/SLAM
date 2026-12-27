@@ -7,20 +7,20 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
-## 2026-12-26: The street map is the one BoardStat uses
+## 2026-12-27: The street map is the one BoardStat uses
 
 - **Tags:** Site
 - **What changed:** The streets under every SLAM map now come from OpenStreetMap, drawn in grays by Protomaps, as on BoardStat. Before, they came from the City's street map. Dots for schools and houses of worship, and the circles for 311 complaints, have a dark edge now, so they stand out on the gray. Names of small streets show a little later as you zoom in.
 - **If you used the old numbers:** No count changed. Links and downloads work as before.
 - **More detail:** [Issue 178](https://github.com/BetaNYC/SLAM/issues/178)
 
-## 2026-12-26: About is easier to read, and SLAM has its own fonts
+## 2026-12-27: About is easier to read, and SLAM has its own fonts
 
 - **Tags:** Site
 - **What changed:** The About page says once, at the top, when the data was updated and which days the 311 complaints cover. It says each thing in one place, its list of datasets fits a phone, and every section has a link back to the list of sections, which stays beside the text on a wide screen. Each dataset now names the agency that publishes it; the date it last changed is on the dataset's own page. About and this page no longer have the address search on top. Every page now loads BetaNYC's two fonts, Poppins and Roboto, from SLAM itself. Before, most people saw their computer's own font.
 - **More detail:** [Issue 170](https://github.com/BetaNYC/SLAM/issues/170)
 
-## 2026-12-25: Maps and lists open faster, most of all on a phone
+## 2026-12-27: Maps and lists open faster, most of all on a phone
 
 - **Tags:** Site
 - **What changed:** SLAM was rebuilt inside so that it loads less. On a slow phone, a busy district's map is ready in about 6 seconds, down from about 10, and its totals show in under 3 seconds, down from about 6. Each tab of a district's list now loads by itself. If something does not load, the page says so and has a "Try again" button. An address you type on a map now stays out of the page's link. To share it, press "Copy a link to this address" on its card. In 3D, the map now opens with every column squeezed until the tallest one fits; "See big disks" makes the disks bigger, and tall columns then go on past the screen.
