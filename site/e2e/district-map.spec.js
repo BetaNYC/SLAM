@@ -664,7 +664,7 @@ test('district map: 3D and a found address asked for before the map is there are
 	const held = new Promise((ok) => (let_go = () => ok(null)));
 	await page.route('**/maplibre-gl.*.mjs', async (r) => { await held; await r.continue(); });
 	await finds(page, { label: a.street, lon: a.lon, lat: a.lat, bin: a.bin });
-	await page.goto(`/${a.district}/map/`);
+	await page.goto(`/${a.district}/map/`, { waitUntil: 'commit' }); // Firefox's "load" waits for the held file
 	const tilt = page.getByRole('button', { name: '3D' });
 	await tilt.click();
 	await expect(tilt).toHaveAttribute('aria-pressed', 'true');
