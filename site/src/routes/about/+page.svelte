@@ -347,6 +347,9 @@
 </section>
 
 <style>
+	/* The contents list and each section in a box, the same as on BoardStat's About. */
+	.toc, section { margin: 1rem 0; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+	section > h2 { margin-top: 0; }
 	tbody th { font-weight: normal; }
 	.datasets code { white-space: nowrap; }
 	/* On a phone each dataset is a block: its name, who publishes it, what it is for. */
