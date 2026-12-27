@@ -1,11 +1,11 @@
 // The street map every SLAM map uses: BetaNYC's own copy of New York City, the one BoardStat draws (#178). It is a
-// Protomaps cut of OpenStreetMap in one file (nyc.pmtiles), read in parts, in Protomaps' `grayscale` colors. If it does
+// Protomaps cut of OpenStreetMap in one file (nyc-<day>.pmtiles), read in parts, in Protomaps' `grayscale` colors. If it does
 // not answer, OpenFreeMap; if that does not either, a plain ground, so our own layers always show.
 // Docs: https://docs.protomaps.com/basemaps/maplibre (style, letters, icons), https://docs.protomaps.com/pmtiles/maplibre
 
 /** Where the street map is, and the only place that says so. The letters (fonts/) and icons (sprites/) are beside it.
- * Its server must let this site read it, in parts (README, "Street map"). VITE_STREETS_URL is for trying another copy. */
-export const STREETS_URL = import.meta.env?.VITE_STREETS_URL ?? 'https://data.beta.nyc/basemap/nyc.pmtiles';
+ * The name has the day of the cut: browsers keep the file for a year, so a new cut gets a new name. (README, "Street map".) VITE_STREETS_URL is for trying another copy. */
+export const STREETS_URL = import.meta.env?.VITE_STREETS_URL ?? 'https://data.beta.nyc/basemap/nyc-20261103.pmtiles';
 const FOLDER = STREETS_URL.slice(0, STREETS_URL.lastIndexOf('/') + 1);
 const FLAVOR = 'grayscale';
 /** What the page asks for before its code runs, and checks: the letters of our own labels, and the index of the icons. */

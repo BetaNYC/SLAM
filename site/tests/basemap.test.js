@@ -48,8 +48,8 @@ test("the style: BoardStat's gray one, with its file, letters and icons in one f
 test('where the street map is stands in one place, and nothing asks Esri or the City for one (#178)', () => {
 	const files = readdirSync('src', { recursive: true }).map(String).filter((f) => /\.(js|svelte|html|css)$/.test(f) && !f.endsWith('whats-changed.html'));
 	const text = Object.fromEntries(files.map((f) => [f, readFileSync(`src/${f}`, 'utf8')]));
-	assert.deepEqual(files.filter((f) => text[f].includes('nyc.pmtiles')), ['lib/basemap.js']);
-	assert.equal(text['lib/basemap.js'].match(/https?:\/\/[^'"\s]*nyc\.pmtiles/g)?.length, 1);
+	assert.deepEqual(files.filter((f) => /nyc[\w-]*\.pmtiles/.test(text[f])), ['lib/basemap.js']);
+	assert.equal(text['lib/basemap.js'].match(/https?:\/\/[^'"\s]*\.pmtiles/g)?.length, 1);
 	assert.deepEqual(files.filter((f) => /arcgis\.com\/(tiles|arcgis)|tiles\.arcgis|powered by esri|NYC OTI/i.test(text[f])), []);
 });
 

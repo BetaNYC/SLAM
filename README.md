@@ -24,6 +24,8 @@ A small Python program (`pipeline/`) downloads open data, places every record in
 
 ### The maps
 
+**Fonts:** Poppins and Roboto, as BetaNYC's style guide asks, from `site/static/fonts/` (three small files, no other site is asked). Only weights 400 and 700 of Poppins and 700 of Roboto are there, so use no others. Pages to read (About, Glossary, What's changed) have the guide's sizes: `.reading` in `site/src/routes/app.css`.
+
 Every map fills the window: the options are on the right, a strip with the totals and the key is at the bottom, and on a phone the options start closed (`site/src/lib/fullmap.css`). Every page has the same blue bar (`site/src/lib/TopBar.svelte`; `/404.html` and `/rules/` copy it in `site/static/plain.css`, and `/review/` in its own `review.css`). The street map is the gray one BoardStat uses (see "Street map" below).
 
 A district's map (`site/src/routes/[district]/map/`) opens with liquor and 311 on. On a flat map, each spot's 311 complaints are one circle, bigger for more. In 3D they stand up in a column, one disk per complaint, with no limit: one spot has over 3,400. The columns are one MapLibre custom layer (`site/src/lib/columns.js`), drawn by the graphics card at one size on the screen at every zoom. 3D opens with whole towers, squeezed until the tallest fits; "See big disks" and "See whole towers" switch, as on BoardStat. In a link, a tilted view with `whole=1` opens with whole towers, and one without it with big disks, as links shared before did ([#177](https://github.com/BetaNYC/SLAM/issues/177)).
@@ -34,7 +36,7 @@ The link keeps the view, layers, dates and open card after the `#` (`site/src/li
 
 Every map draws BetaNYC's own copy of New York City's streets, the one BoardStat draws ([#178](https://github.com/BetaNYC/SLAM/issues/178)): a cut of a [Protomaps](https://docs.protomaps.com/) daily build of [OpenStreetMap](https://www.openstreetmap.org/copyright) data (ODbL) in one file, `nyc.pmtiles`, in Protomaps' `grayscale` colors, with Noto Sans letters (SIL OFL 1.1). The settings are BoardStat's: `pmtiles` 4.5.0, `@protomaps/basemaps` 5.7.2, `layers('protomaps', namedFlavor('grayscale'), { lang: 'en' })`. SLAM reads parts of the file as the map moves. The file is not in this repository; BoardStat's `v2/pipeline/basemap_build.sh` makes it.
 
-Its address is in one place, `STREETS_URL` in `site/src/lib/basemap.js`. `fonts/` and `sprites/` are in the same folder. The server must:
+Its address is in one place, `STREETS_URL` in `site/src/lib/basemap.js`. The file's name has the day of its cut and the file never changes, so browsers keep it for a year; a new cut gets a new name. `fonts/` and `sprites/` are in the same folder. The server must:
 
 - send parts of a file (`Range`, with status 206);
 - let `slam.beta.nyc` read it: `Access-Control-Allow-Origin`, `Access-Control-Allow-Headers: Range` and `Access-Control-Expose-Headers: ETag, Content-Range`;

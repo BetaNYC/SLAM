@@ -68,7 +68,7 @@ export function pages() {
 export async function smallStreets(context, broken = () => false) {
 	const file = readFileSync('e2e/streets/nyc.pmtiles'), letters = readFileSync('e2e/streets/letters.pbf');
 	/** By name, so it works wherever a build looks for them. OpenFreeMap has letters too. @param {URL} u */
-	const ours = (u) => (u.host === 'tiles.openfreemap.org' ? null : /(nyc\.pmtiles|fonts\/Noto Sans.*|sprites\/grayscale.*)$/.exec(decodeURIComponent(u.pathname))?.[1]);
+	const ours = (u) => (u.host === 'tiles.openfreemap.org' ? null : /(nyc[^/]*\.pmtiles|fonts\/Noto Sans.*|sprites\/grayscale.*)$/.exec(decodeURIComponent(u.pathname))?.[1]);
 	await context.route((u) => !!ours(u), (r) => {
 		const name = ours(new URL(r.request().url())) ?? '';
 		const headers = { 'Access-Control-Allow-Origin': '*' };

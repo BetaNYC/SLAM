@@ -56,7 +56,7 @@
 
 <style>
 	/* One blue bar (Noel, 2026-12-25): a row on a computer, two on a phone. static/plain.css has the same one. */
-	header { position: relative; z-index: 9; flex: none; display: flex; align-items: center; padding: 0 calc(18px + var(--r)) 0 18px; border-bottom: 1px solid var(--blue-secondary); background: var(--blue); color: #fff; --focus: #f59e0b; font: 16px/1.4 var(--font-head); }
+	header { position: relative; z-index: 9; flex: none; display: flex; align-items: center; padding: 0 calc(18px + var(--r)) 0 18px; border-bottom: 1px solid var(--blue-secondary); background: var(--blue); color: #fff; --focus: #f59e0b; font: 16px/1.4 var(--font-body); }
 	header a { color: #fff; text-decoration: none; }
 	header a:hover { text-decoration: underline; }
 	.row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; }

@@ -207,7 +207,7 @@
 	.panel h3 { font-size: 1rem; margin: 0.9rem 0 0.3rem; }
 	.close { position: absolute; top: -6px; right: -8px; width: 44px; height: 44px; font-size: 1.4rem; line-height: 1; background: none; border: 0; cursor: pointer; color: var(--ink); padding: 0; }
 	.mates { margin: 0; padding: 0; list-style: none; }
-	.mates button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--blue-dark); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; cursor: pointer; }
+	.mates button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--blue-dark); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
 	.recs, .plain { list-style: none; padding: 0; margin: 0; font-size: 0.9rem; }
 	.recs li, .plain li { padding: 0.2rem 0; border-bottom: 1px solid #f1f1f1; }
 	.dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.35rem; }

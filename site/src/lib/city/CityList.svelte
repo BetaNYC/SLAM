@@ -48,7 +48,7 @@
 	.page > p { margin: 6px 0 10px; }
 	thead th { background: none; border-bottom: 2px solid var(--line); vertical-align: bottom; }
 	tbody th { background: none; font-weight: 400; }
-	tbody th a { display: inline-flex; align-items: center; min-height: var(--h); font-weight: 600; }
+	tbody th a { display: inline-flex; align-items: center; min-height: var(--h); font-weight: 700; }
 	tbody th span { display: block; font-size: 13px; }
 	tbody th, tbody td { vertical-align: baseline; }
 	.page tbody td, .page th.n { min-width: 4rem; }

@@ -38,7 +38,7 @@
 
 /* Beside the buttons, not over them. */
 .fullmap .card { position: absolute; z-index: 5; bottom: 34px; left: 64px; width: 360px; max-height: min(60%, 360px); overflow-y: auto; padding: 10px 12px 12px; background: #fff; border-top: 4px solid var(--blue); border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); font-size: 14px; }
-.fullmap .go { display: flex; align-items: center; min-height: 44px; padding: 4px 14px; border-radius: 4px; background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; }
+.fullmap .go { display: flex; align-items: center; min-height: 44px; padding: 4px 14px; border-radius: 4px; background: var(--blue); color: #fff; font-weight: 700; text-decoration: none; }
 .fullmap .open { position: absolute; z-index: 4; right: 10px; bottom: 10px; min-height: 44px; padding: 0 18px; border: 2px solid #fff; border-radius: 22px; background: var(--blue); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
 
 /* Big disks or whole towers, in 3D: as on BoardStat, over the map's source line. It makes room for an open card. */
@@ -52,7 +52,7 @@
 .fullmap .strip p b { font: 700 18px/1.25 var(--font-head); color: var(--blue); }
 .fullmap .strip ul { display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
 .fullmap .strip li { display: flex; align-items: center; gap: 6px; }
-.fullmap .strip .shut-key { position: absolute; top: 2px; right: 8px; min-width: 60px; height: 44px; border: 0; background: none; color: var(--blue); font-weight: 600; font-size: 14px; }
+.fullmap .strip .shut-key { position: absolute; top: 2px; right: 8px; min-width: 60px; height: 44px; border: 0; background: none; color: var(--blue); font-weight: 700; font-size: 14px; }
 .fullmap .shut ul, .fullmap .shut p span { display: none; }
 
 .fullmap aside { position: relative; flex: none; width: 352px; height: 100%; overflow-y: auto; padding: 0 14px 24px; z-index: 8; border-left: 3px solid var(--blue); background: var(--blue); color: #fff; --focus: #f59e0b; }
@@ -109,7 +109,7 @@
 	.fullmap .status.shown { right: calc(20px + var(--r)); }
 	.fullmap .strip { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px calc(12px + var(--r)) max(8px, env(safe-area-inset-bottom)) 12px; }
 	.fullmap .strip .shut-key { right: calc(8px + var(--r)); }
-	.fullmap .strip p { max-width: none; margin-right: 64px; min-height: 38px; }
+	.fullmap .strip p { max-width: none; margin-right: 48px; min-height: 38px; } /* the word Hide, not its whole button */
 	.fullmap .strip ul { font-size: 12px; gap: 2px 10px; }
 }
 /* Shorter phones: find and Near me go beside the zoom buttons, so an open card cannot cover them. */

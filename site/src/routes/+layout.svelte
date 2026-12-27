@@ -20,9 +20,11 @@
 	$effect(() => {
 		if (mixed) location.reload();
 	});
-	// The What's changed page ships with no SvelteKit client (csr = false in its +page.js), so the
-	// address search, which needs the client, would be a dead control there. Leave it out.
+	// The What's changed page ships with no SvelteKit client (csr = false in its +page.js).
 	const noClient = $derived(page.route.id === '/whats-changed');
+	const about = $derived(page.route.id === '/about');
+	/** Pages to read, in the style guide's sizes (app.css). */
+	const reading = $derived(noClient || about || page.route.id === '/glossary');
 	const TABS = /** @type {const} */ ({ '/about': 'about', '/glossary': 'glossary', '/[district]': 'list' });
 	const current = $derived(TABS[/** @type {keyof typeof TABS} */ (page.route.id)] ?? '');
 	/** The district this page is about, if it is about one. */
@@ -60,10 +62,12 @@
 <TopBar districts={m.districts} {slug} {current} {noClient} onpick={pick}
 	map={slug ? resolve('/[district]/map', { district: slug }) : `${resolve('/', {})}#map`}
 	list={slug ? resolve('/[district]', { district: slug }) : `${resolve('/', {})}#list`} />
-<!-- A named section, so the date line sits in a landmark like the rest of the page (#53, axe "region"). -->
-<section class="subbar no-print" aria-label={noClient ? 'Data date' : 'Find an address and data date'}>
+<!-- Not on About or What's changed: they are pages to read (Noel, 2026-12-26).
+     A named section, so the date line sits in a landmark like the rest of the page (#53, axe "region"). -->
+{#if !noClient && !about}
+<section class="subbar no-print" aria-label="Find an address and data date">
 	<div class="wrap">
-		{#if !noClient}<AddressSearch label="Find an address or neighborhood" placeholder="Like 1650 Bedford Ave" areas={areas(m.districts)} onarea={found} />{/if}
+		<AddressSearch label="Find an address or neighborhood" placeholder="Like 1650 Bedford Ave" areas={areas(m.districts)} onarea={found} />
 		<p class="updated">
 			Data from <a href="https://data.cityofnewyork.us/">NYC Open Data</a> and
 			<a href="https://data.ny.gov/">data.ny.gov</a>, updated
@@ -71,17 +75,20 @@
 		</p>
 	</div>
 </section>
+{/if}
 
-<main id="main" class="wrap">
+<main id="main" class="wrap" class:reading>
 	{@render children()}
 </main>
 
 <footer class="site wrap">
 	<p>
-		Data from {Object.keys(m.sources).length} City and State open datasets, updated
-		<time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>. See
-		<a href={resolve('/about', {})}>About</a> for every source and the
-		<a href={resolve('/glossary', {})}>Glossary</a> for every term.
+		{#if !about}
+			Data from {Object.keys(m.sources).length} City and State open datasets, updated
+			<time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>. See
+			<a href={resolve('/about', {})}>About</a> for every source and the
+			<a href={resolve('/glossary', {})}>Glossary</a> for every term.
+		{/if}
 		Street map: <a href="https://protomaps.com">Protomaps</a>, or <a href="https://openfreemap.org/">OpenFreeMap</a> if it does not load, both from
 		<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> contributors data.
 	</p>

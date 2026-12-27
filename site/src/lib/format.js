@@ -157,6 +157,10 @@ export function fmtStamp(iso) {
 	});
 }
 
+/** "December 25, 2026": a day as it is written ("2026-12-25"), or the day in New York of a moment. @param {string} iso */
+export const fmtDay = (iso) =>
+	new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: iso.length === 10 ? 'UTC' : 'America/New_York' });
+
 /**
  * DOB BIS "C of O PDF Listing for Property" for a building. URL pattern from v1
  * (Layer_SLA.svelte), opened and confirmed on 2026-11-04 for BIN 1089309 (185 Greenwich St:

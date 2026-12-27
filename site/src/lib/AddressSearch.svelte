@@ -244,7 +244,7 @@
 
 <style>
 	.addr-search { margin: 0; flex: 1 1 22rem; max-width: 32rem; }
-	label { display: block; font-size: 0.85rem; font-weight: 600; }
+	label { display: block; font-size: 0.85rem; font-weight: 700; }
 	.box { position: relative; }
 	input { width: 100%; font: inherit; padding: 0.4rem 0.55rem; border: 1px solid var(--line); border-radius: 4px; }
 	ul { position: absolute; z-index: 20; left: 0; right: 0; margin: 2px 0 0; padding: 0; list-style: none; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); }
