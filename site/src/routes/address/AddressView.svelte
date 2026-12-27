@@ -359,7 +359,7 @@
 	.glance div { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 0.1rem 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
 	.glance div:last-child { border: 0; }
 	.glance dt { font-size: 0.9rem; }
-	.glance dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+	.glance dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 	.glance dd span { font-weight: 400; }
 	.none { margin: 0.3rem 0; }
 	.small { font-size: 0.9rem; margin: 0.4rem 0; }

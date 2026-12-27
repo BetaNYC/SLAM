@@ -1,7 +1,7 @@
 // node --test (built-in runner, https://nodejs.org/api/test.html)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toCsv, addressLine } from '../src/lib/format.js';
+import { toCsv, addressLine, fmtDay } from '../src/lib/format.js';
 
 test('toCsv quotes commas, quotes and newlines (RFC 4180)', () => {
 	const csv = toCsv([{ name: 'Mesa Bar, LLC', note: 'say "hi"', boards: [4, 5] }], ['name', 'note', 'boards', 'missing']);
@@ -104,4 +104,10 @@ test('built address pages: 185 Greenwich and 44 Wilson carry BIN, CO block and r
 		for (const r of a.restaurants)
 			for (let i = 1; i < r.history.length; i++) assert.ok(r.history[i - 1].date >= r.history[i].date, 'newest first');
 	}
+});
+
+test('a day is written out: a plain date as it is, a moment as its day in New York', () => {
+	assert.equal(fmtDay('2022-01-01'), 'January 1, 2022');
+	assert.equal(fmtDay('2026-12-25T05:00:11+00:00'), 'December 25, 2026');
+	assert.equal(fmtDay('2026-12-25T04:59:00+00:00'), 'December 24, 2026');
 });

@@ -66,7 +66,7 @@
 	.fb::backdrop { background: rgba(0, 0, 0, 0.4); }
 	h2 { margin: 0 0 0.5rem; font-size: 1.1rem; color: var(--blue); }
 	p { margin: 0.4rem 0; }
-	label { display: block; font-weight: 600; margin: 0.6rem 0 0.2rem; }
+	label { display: block; font-weight: 700; margin: 0.6rem 0 0.2rem; }
 	textarea, input { width: 100%; min-height: 44px; font: inherit; font-size: 16px; padding: 0.4rem; border: 1px solid var(--line); border-radius: 3px; }
 	textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 	button { min-height: 44px; padding: 0 1rem; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: #fff; font: inherit; cursor: pointer; }

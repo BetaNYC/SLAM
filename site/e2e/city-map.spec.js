@@ -118,7 +118,7 @@ test('a slow file cannot bring an older address back', async ({ page }) => {
 		await page.locator('#addr-search-input').fill('test street');
 		await page.getByRole('option', { name }).click();
 	};
-	for (const path of ['/', '/about/']) {
+	for (const path of ['/', '/glossary/']) {
 		let let_go = () => {};
 		const held = new Promise((ok) => (let_go = () => ok(null)));
 		await page.route('**/lookup/bins-1.json', async (r) => { await held; await r.continue(); });

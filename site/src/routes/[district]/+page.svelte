@@ -362,5 +362,5 @@
 	.counts div { padding: 0.5rem 0.75rem; border-top: 3px solid var(--blue); background: var(--bg-soft); }
 	dt { font-size: 0.9rem; }
 	dd { margin: 0; font: 700 1.35rem/1.2 var(--font-head); color: var(--blue); font-variant-numeric: tabular-nums; }
-	.go { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+	.go { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 </style>

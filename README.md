@@ -24,6 +24,8 @@ A small Python program (`pipeline/`) downloads open data, places every record in
 
 ### The maps
 
+**Fonts:** Poppins and Roboto, as BetaNYC's style guide asks, from `site/static/fonts/` (three small files, no other site is asked). Only weights 400 and 700 of Poppins and 700 of Roboto are there, so use no others. Pages to read (About, Glossary, What's changed) have the guide's sizes: `.reading` in `site/src/routes/app.css`.
+
 Every map fills the window: the options are on the right, a strip with the totals and the key is at the bottom, and on a phone the options start closed (`site/src/lib/fullmap.css`). Every page has the same blue bar (`site/src/lib/TopBar.svelte`; `/404.html` and `/rules/` copy it in `site/static/plain.css`, and `/review/` in its own `review.css`). The street map is the City's own, in grays.
 
 A district's map (`site/src/routes/[district]/map/`) opens with liquor and 311 on. On a flat map, each spot's 311 complaints are one circle, bigger for more. In 3D they stand up in a column, one disk per complaint, with no limit: one spot has over 3,400. The columns are one MapLibre custom layer (`site/src/lib/columns.js`), drawn by the graphics card at one size on the screen at every zoom. 3D opens with whole towers, squeezed until the tallest fits; "See big disks" and "See whole towers" switch, as on BoardStat. In a link, a tilted view with `whole=1` opens with whole towers, and one without it with big disks, as links shared before did ([#177](https://github.com/BetaNYC/SLAM/issues/177)).

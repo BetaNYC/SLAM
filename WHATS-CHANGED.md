@@ -7,6 +7,12 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-26: About is easier to read, and SLAM has its own fonts
+
+- **Tags:** Site
+- **What changed:** The About page says once, at the top, when the data was updated and which days the 311 complaints cover. It says each thing in one place, its list of datasets fits a phone, and every section has a link back to the list of sections, which stays beside the text on a wide screen. Each dataset now names the agency that publishes it; the date it last changed is on the dataset's own page. About and this page no longer have the address search on top. Every page now loads BetaNYC's two fonts, Poppins and Roboto, from SLAM itself. Before, most people saw their computer's own font.
+- **More detail:** [Issue 170](https://github.com/BetaNYC/SLAM/issues/170)
+
 ## 2026-12-25: Maps and lists open faster, most of all on a phone
 
 - **Tags:** Site

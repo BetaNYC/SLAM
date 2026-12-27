@@ -45,5 +45,5 @@
 	.sub { font-weight: normal; font-size: 0.8rem; }
 	.num { text-align: right; font-variant-numeric: tabular-nums; }
 	tbody th { font-weight: normal; text-align: left; }
-	tfoot th, tfoot td { font-weight: 600; border-top: 2px solid var(--line); }
+	tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
 </style>

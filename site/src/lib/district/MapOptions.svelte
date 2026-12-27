@@ -83,12 +83,13 @@
 	legend { padding: 8px 0 2px; font: 700 14px var(--font-head); }
 	.part > h2, .dates legend { font-size: 15px; }
 	.dates { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 6px; }
-	.dates label { margin: 0; font: inherit; font-weight: 600; }
+	.dates label { margin: 0; font: inherit; font-weight: 700; }
 	.dates p { grid-column: 1 / -1; font-size: 13px; }
 	.k { display: flex; align-items: center; gap: 9px; min-height: max(32px, var(--h)); cursor: pointer; }
 	.k input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #14305e; }
 	.k b { margin-left: auto; font-variant-numeric: tabular-nums; }
-	fieldset > label[for] { display: block; margin: 6px 0 4px; font-weight: 600; }
+	fieldset > label[for] { display: block; margin: 6px 0 4px; font-weight: 700; }
+	#dots { letter-spacing: -0.5px; } /* its longest choice fits */
 	.rules { margin: 0 0 6px; padding: 0 0 0 48px; font-size: 13px; }
 	fieldset > p { margin: 6px 0; font-size: 13px; }
 	.plain { width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid #fff; border-radius: 4px; background: transparent; color: #fff; font-weight: 700; }

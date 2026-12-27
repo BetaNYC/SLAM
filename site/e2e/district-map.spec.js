@@ -640,7 +640,7 @@ for (const from of ['map/', ''])
 test('a typed address with nothing on file, from another page: the map opens on it, and the link does not say so', async ({ browser }) => {
 	const [lon, lat] = [-73.9691, 40.6613]; // in Prospect Park
 	const { page, context } = await open(browser, '/');
-	await page.goto('/about/');
+	await page.goto('/glossary/');
 	await finds(page, { label: 'THE TYPED LAWN, Brooklyn, NY', lon, lat });
 	await type(page);
 	await page.waitForURL('**/map/**');

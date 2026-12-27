@@ -1,0 +1,7 @@
+/* BetaNYC's two fonts, served by SLAM itself: no other site is asked. Latin letters only, and only the weights in use:
+   Poppins for text, links and the page's title, Roboto for headings. From @fontsource/poppins and @fontsource/roboto
+   5.3.1; licenses (SIL OFL 1.1) are in OFL-Poppins.txt and OFL-Roboto.txt. Used by src/routes/app.css, plain.css and
+   review/index.html. */
+@font-face { font-family: 'Poppins'; font-weight: 400; font-display: swap; src: url('/fonts/poppins-400.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-weight: 700; font-display: swap; src: url('/fonts/poppins-700.woff2') format('woff2'); }
+@font-face { font-family: 'Roboto'; font-weight: 700; font-display: swap; src: url('/fonts/roboto-700.woff2') format('woff2'); }

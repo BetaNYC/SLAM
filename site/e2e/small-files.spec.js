@@ -185,7 +185,7 @@ const named = (file) => (/** @type {URL} */ url) => decodeURIComponent(url.pathn
  * hands it out for its plain address, whatever the ?query. @param {import('@playwright/test').Page} page @param {string} file */
 async function newer(page, file, copy = false) {
 	await page.route(named(file), async (r) => {
-		if (copy && !new URL(r.request().url()).pathname.endsWith(file)) return r.continue();
+		if (copy && new URL(r.request().url()).pathname.includes('%')) return r.continue(); // asked for past it (fresh())
 		const response = await r.fetch(), text = await response.text();
 		expect(text.slice(0, 40)).toMatch(/^(\{"build":|\[\["build",)"\w+"/); // every data file says which build it is from
 		await r.fulfill({ response, body: text.replace(/^(\{"build":|\[\["build",)"\w+"/, '$1"tomorrow"') });
@@ -257,7 +257,7 @@ test('the list the search looks in: 1.1 can still read it, and one of another bu
 	expect(resolvePick({ label: '', lon, lat, bin: null }, { radius_m: 1, bins: {}, points: [raw].flat() })).toEqual({ kind: 'near', id, m: 0 });
 	await page.route('https://geosearch.planninglabs.nyc/**', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { label: '1 TEST ST, New York', addendum: {} } }] } }));
 	const search = async () => {
-		await page.goto('/about/');
+		await page.goto('/glossary/');
 		await page.waitForLoadState('networkidle');
 		await page.getByRole('combobox', { name: 'Find an address' }).fill('1 test');
 		await page.locator('#addr-search-list li').first().click();
@@ -267,7 +267,7 @@ test('the list the search looks in: 1.1 can still read it, and one of another bu
 	await page.route(named(file), (r) => r.fulfill({ json: [['build', 'tomorrow'], ...raw.slice(1)] }));
 	await search();
 	await expect(page.getByText(OLD)).toBeVisible();
-	expect(new URL(page.url()).pathname).toBe('/about/');
+	expect(new URL(page.url()).pathname).toBe('/glossary/');
 });
 
 test('a file that does not say its build, as in release 1.1, is not used', async ({ page }) => {

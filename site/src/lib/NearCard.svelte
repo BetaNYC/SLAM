@@ -64,7 +64,7 @@
 	li { padding: 0.35rem 0; border-bottom: 1px solid #dfe3e8; }
 	li b { color: var(--blue); }
 	li span { display: block; font-size: 0.9rem; }
-	li button { min-height: 28px; padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; cursor: pointer; }
+	li button { min-height: 28px; padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
 	@media (pointer: coarse) { li button { min-height: 44px; } }
 	.x { position: absolute; top: 0; right: 0; width: 44px; height: 44px; border: 0; background: none; color: var(--ink); font-size: 1.5rem; line-height: 1; cursor: pointer; }
 	.go { display: inline-flex; align-items: center; min-height: 44px; }
