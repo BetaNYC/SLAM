@@ -118,10 +118,10 @@ class Pool:
                 raise PoolError(f"{len(files)} data files listed for {dataset_id}")
             return files
         years = {y["year"]: y for y in self.c311["years"] if y["year"] >= since}
-        # Every year from `since` to the City's last update. In the first days of January the City may
-        # not have posted the new year yet.
-        newest = max(datetime.fromisoformat(y["source_last_updated"]) for y in self.c311["years"])
-        if missing := set(range(since, (newest - timedelta(days=3)).year + 1)) - years.keys():
+        # Every year from `since` to the night of the refresh, less the first days of January, when the City
+        # may not have posted the new year yet. Not the list's own dates: a list that stands still has old ones.
+        night = datetime.fromisoformat(self.refresh["started"])
+        if missing := set(range(since, (night - timedelta(days=3)).year + 1)) - years.keys():
             raise PoolError(f"311 has no files for {sorted(missing)}")
         for y in years.values():
             if (n := sum(f["rows"] for f in y["files"])) != y["total"] or not n:

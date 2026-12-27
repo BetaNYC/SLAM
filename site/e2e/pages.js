@@ -58,3 +58,26 @@ export function pages() {
 		{ name: 'whats-changed', path: '/whats-changed/' }
 	];
 }
+
+/**
+ * A small copy of BetaNYC's street map (streets/, a cut of the real one: Brooklyn, down to zoom 12) in place of the real
+ * one, so a test does not need its server. OpenStreetMap data (ODbL), Protomaps; Noto Sans (SIL OFL 1.1).
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {(name: string) => boolean} [broken] the files that answer 503, asked again for each one
+ */
+export async function smallStreets(context, broken = () => false) {
+	const file = readFileSync('e2e/streets/nyc.pmtiles'), letters = readFileSync('e2e/streets/letters.pbf');
+	/** By name, so it works wherever a build looks for them. OpenFreeMap has letters too. @param {URL} u */
+	const ours = (u) => (u.host === 'tiles.openfreemap.org' ? null : /(nyc[^/]*\.pmtiles|fonts\/Noto Sans.*|sprites\/grayscale.*)$/.exec(decodeURIComponent(u.pathname))?.[1]);
+	await context.route((u) => !!ours(u), (r) => {
+		const name = ours(new URL(r.request().url())) ?? '';
+		const headers = { 'Access-Control-Allow-Origin': '*' };
+		if (broken(name)) return r.fulfill({ status: 503, headers });
+		if (name.endsWith('.pbf')) return r.fulfill({ headers, body: letters });
+		if (name.endsWith('.json')) return r.fulfill({ headers, json: {} });
+		if (name.endsWith('.png')) return r.fulfill({ headers, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+		const [a, b] = (/bytes=(\d+)-(\d+)/.exec(r.request().headers().range ?? '') ?? [0, 0, file.length - 1]).slice(1).map(Number);
+		const body = file.subarray(a, b + 1);
+		return r.fulfill({ status: 206, headers: { ...headers, 'Content-Range': `bytes ${a}-${a + body.length - 1}/${file.length}` }, body });
+	});
+}

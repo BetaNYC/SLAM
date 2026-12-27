@@ -2,13 +2,13 @@
 // that fit its records, through the map's own link format, without overwriting saved layer choices.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mapSource } from './helpers/mapSource.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { mapLinkFor, mapLinkState, mapLinkNote, ADDRESS_ZOOM } from '../src/lib/mapLink.js';
 import { parseHash, buildHash, loadPrefs, storePrefs, prefsGate, KEYS, packKeys, PREFS_KEY, MAP_DEFAULTS } from '../src/lib/mapState.js';
 import { readAddress, renderAddress } from './helpers/addressView.js';
 
-const MAP = 'src/routes/[district]/map/+page.svelte';
-const mapSrc = readFileSync(MAP, 'utf8');
+const mapSrc = mapSource();
 const KNOWN = KEYS;
 const DISTRICTS = Object.keys(JSON.parse(readFileSync('static/data/manifest.json', 'utf8')).districts);
 const verdict = /\b(violat\w*|meets?|eligib\w*|allowed|complian\w*|prohibit\w*|illegal|legal to)\b/i;
@@ -100,7 +100,7 @@ test('the link: district map path, address point at street zoom, address selecte
 	assert.match(lib, /buildHash\(/);
 	assert.doesNotMatch(lib, /['`](v|on|sel|c311)=/);
 	// The zoom is the one the map already uses for an address from the search box.
-	assert.match(mapSrc, /map\.jumpTo\(\{ center: at, zoom: 17 \}\)/);
+	assert.match(mapSrc, /map\.jumpTo\(\{ center: pin, zoom: 17 \}\)/);
 	assert.equal(ADDRESS_ZOOM, 17);
 	// A path that already ends in / is not doubled; a custom base path is kept.
 	assert.equal(mapLinkFor(a, DISTRICTS, (d) => `/slam/${d}/map/`)?.startsWith('/slam/mn-cd1/map/#v='), true);

@@ -2,10 +2,12 @@
 	// The one address page (#84): /address/?id=<id>. Prerendered once as a shell; the browser reads
 	// the id and fetches static/data/address/<id>.json (the file the map side panel also uses).
 	// Old /address/<id>/ links reach this page through static/404.html. Logic: #lib/addressPage.js.
+	import { onNavigate } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { loadAddress, readAddressQuery, validId } from '#lib/addressPage.js';
+	import { OLD, fresh, otherBuild } from '#lib/siteData.js';
 	import AddressView from './AddressView.svelte';
 
 	/** @type {{data: any}} */
@@ -35,7 +37,10 @@
 		}
 		let stale = false;
 		view = { kind: 'loading' };
-		loadAddress(fetch, validId(want), (p) => asset(/** @type {any} */ (p))).then(async (r) => {
+		const ask = (again = false) => loadAddress((url) => (again ? fetch(fresh(String(url)), { cache: 'reload' }) : fetch(url)), validId(want), (p) => asset(/** @type {any} */ (p)));
+		ask().then(async (r) => {
+			if (r.kind === 'ok' && otherBuild(r.a)) r = await ask(true);
+			if (r.kind === 'ok' && otherBuild(r.a)) r = { kind: 'error', message: OLD };
 			if (stale) return;
 			view = r.kind === 'missing' ? { kind: 'missing', id: want } : r;
 			// A shared link to a section (#health, #sw, ...) can only scroll once the section exists.
@@ -64,8 +69,16 @@
 		return () => (stale = true);
 	});
 
+	// The next page may have no title of its own (it did not load), and visits are counted by path and title: the street
+	// is out of the title before this page is left, whatever comes next.
+	let leaving = $state(false);
+	onNavigate(async ({ to }) => {
+		leaving = to?.route.id !== page.route.id;
+		await tick();
+	});
 	const title = $derived(
-		view.kind === 'ok' ? view.a.street
+		leaving ? 'Address'
+			: view.kind === 'ok' ? view.a.street
 			: view.kind === 'missing' ? 'Address not found'
 			: view.kind === 'error' ? 'Address could not load'
 			: 'Address'
@@ -97,5 +110,5 @@
 {:else}
 	<h1>Address</h1>
 	<p role="alert">{view.message}</p>
-	<p><button class="btn" type="button" onclick={() => attempt++}>Try again</button></p>
+	<p><button class="btn" type="button" onclick={() => (view.kind === 'error' && view.message === OLD ? location.reload() : attempt++)}>Try again</button></p>
 {/if}

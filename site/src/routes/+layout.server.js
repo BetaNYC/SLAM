@@ -1,3 +1,4 @@
+import { version } from '$app/env';
 import { readData } from '#lib/server/data.js';
 
 export function load() {
@@ -6,6 +7,7 @@ export function load() {
 	const { schools_worship, district_lines, restaurant_inspections, ...manifest } = readData('manifest.json');
 	void schools_worship;
 	const { restaurants, placed } = restaurant_inspections.without_a_board ?? {};
-	return { manifest: { ...manifest, district_lines: { boundary_ft: district_lines?.boundary_ft },
+	// `build`: a page's data says which build it is from too (+layout.svelte checks it, #170).
+	return { build: version, manifest: { ...manifest, district_lines: { boundary_ft: district_lines?.boundary_ft },
 		restaurants_without_a_board: { restaurants, placed } } };
 }

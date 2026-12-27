@@ -33,7 +33,7 @@
 	}
 </script>
 
-<div class="months" role="img" aria-label="{span}: {total} 311 complaints. Use the From and To menus in Map options to change the months."
+<div class="months" class:early={n.length - (years.at(-1)?.i ?? 0) < 12} role="img" aria-label="{span}: {total} 311 complaints. Use the From and To menus in Map options to change the months."
 	onpointerdown={down} onpointermove={(e) => drag && (drag = [drag[0], at(e)])} onpointerup={up} onpointercancel={() => (drag = null)}>
 	<div class="bars" bind:this={bars}>
 		{#each n as v, i (i)}<i class:on={i >= lo && i <= hi} class:part={part && i === n.length - 1} style="height:{(v / most) * 100}%" title="{monthName(months[i])}: {v.toLocaleString('en-US')}"></i>{/each}
@@ -44,6 +44,8 @@
 
 <style>
 	.months { flex: 1 1 300px; min-width: 220px; max-width: 520px; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+	/* Early in a year its name is wider than its bars, and goes on past them: keep the key off it. */
+	.months.early { margin-right: 12px; }
 	.bars { display: flex; align-items: flex-end; gap: 1px; height: 52px; border-bottom: 1px solid var(--line); }
 	i { flex: 1; min-width: 1px; min-height: 1px; background: #a9b4c4; }
 	i.on { background: var(--blue); }

@@ -1,11 +1,10 @@
 // Near me (#156): one reading, the right district, honest words, true counts, and nothing in the link.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { canCount, countHere, nearBox, nearSomeone, roughWords, whereAmI } from '../src/lib/nearMe.js';
 import { buildHash, parseHash } from '../src/lib/mapState.js';
+import { load } from './helpers/siteFiles.js';
 
-const load = async (/** @type {string} */ f) => JSON.parse(readFileSync(`static/${f}`, 'utf8'));
 /** @param {number} latitude @param {number} longitude @param {number} [accuracy] */
 const at = (latitude, longitude, accuracy = 12) => /** @type {any} */ ({ getCurrentPosition: (/** @type {any} */ ok) => ok({ coords: { latitude, longitude, accuracy } }) });
 const no = (/** @type {number} */ code) => /** @type {any} */ ({ getCurrentPosition: (/** @type {any} */ _, /** @type {any} */ fail) => fail({ code }) });

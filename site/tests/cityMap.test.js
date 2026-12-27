@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MEASURES, RAMP, HOODS, areas, shade, keyWords, findAreas, thinShapes, middle, bounds } from '../src/lib/cityMap.js';
 import { districtAt } from '../src/lib/addressSearch.js';
-import { grayCityStyle } from '../src/lib/basemap.js';
+import { layers, namedFlavor } from '@protomaps/basemaps';
 
 const read = (/** @type {string} */ f) => JSON.parse(readFileSync(f, 'utf8'));
 const { districts } = read('static/data/manifest.json');
@@ -60,12 +60,8 @@ test('thinned shapes: every area is there, neighbors still share their line, and
 	assert.equal(districtAt(-74.0114, 40.7115, thin), 'mn-cd1');
 });
 
-test('the gray street map has only grays, and does not change the style it is given', () => {
-	const style = read('tests/fixtures/city_basemap_root.json');
-	const before = JSON.stringify(style);
-	const gray = grayCityStyle(style);
-	assert.equal(JSON.stringify(style), before);
-	const colors = JSON.stringify(gray.layers).match(/#[0-9a-f]{6}\b|rgba?\([^)]*\)/gi) ?? [];
+test('the gray street map has only grays', () => {
+	const colors = JSON.stringify(layers('protomaps', namedFlavor('grayscale'), { lang: 'en' })).match(/#[0-9a-f]{6}\b|rgba?\([^)]*\)/gi) ?? [];
 	assert.ok(colors.length > 50);
 	for (const c of colors) {
 		const [r, g, b] = c[0] === '#' ? [c.slice(1, 3), c.slice(3, 5), c.slice(5, 7)] : c.replace(/rgba?\(/, '').split(',');

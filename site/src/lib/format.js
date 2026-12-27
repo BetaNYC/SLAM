@@ -157,6 +157,10 @@ export function fmtStamp(iso) {
 	});
 }
 
+/** "December 25, 2026": a day as it is written ("2026-12-25"), or the day in New York of a moment. @param {string} iso */
+export const fmtDay = (iso) =>
+	new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: iso.length === 10 ? 'UTC' : 'America/New_York' });
+
 /**
  * DOB BIS "C of O PDF Listing for Property" for a building. URL pattern from v1
  * (Layer_SLA.svelte), opened and confirmed on 2026-11-04 for BIN 1089309 (185 Greenwich St:
@@ -203,7 +207,7 @@ export const GRADE_LABEL = {
 export const SW_KIND = { school: 'School', worship: 'House of worship', religious: 'Other religious property' };
 
 /**
- * Map colors, >= 3:1 against the light basemap. School is BetaNYC Dark Gray (bnyc-dark-gray).
+ * Map colors, >= 3:1 against white, and drawn with a dark edge on the gray street map. School is BetaNYC Dark Gray (bnyc-dark-gray).
  * Checked with the rest of the palette in tests/mapPalette.test.js.
  */
 /** @type {Record<string, string>} */

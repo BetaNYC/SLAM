@@ -9,10 +9,8 @@ import { C311_GROUPS, c311Group, c311ColorExpr } from './format.js';
 
 /**
  * How the "dots" mode draws each complaint (#116). Solid, with a thin dark edge like the record
- * dots: at 70% opacity and no edge, noise and other dots came out at 2.3 to 2.5:1 on the City
- * basemap's land, under the 3:1 that WCAG 2.2 SC 1.4.11 asks of graphical objects. The fill
- * carries the contrast on land; the edge carries it on park green and water blue, where no
- * warm 311 color can. The edge stays a full 1 px at every zoom (thinner strokes are
+ * dots: at 70% opacity and no edge, noise and other dots came out under the 3:1 that WCAG 2.2
+ * SC 1.4.11 asks of graphical objects. The edge carries the contrast on the gray street map. It stays a full 1 px at every zoom (thinner strokes are
  * anti-aliased toward the basemap and lose the edge on the darker park fields); dense blocks stay
  * readable because the dot itself shrinks when zoomed out, so the dots do not merge into a blob.
  * `radius` is [zoom, px] stops, interpolated linearly and held flat beyond the ends.
@@ -113,20 +111,4 @@ export function groupColorExpr() {
 /** Circle radius in pixels: area grows with the count (radius with its square root). */
 export function sizedRadiusExpr() {
 	return ['interpolate', ['linear'], ['sqrt', ['get', 'n']], 1, 4, 4, 9, 10, 18, 20, 28, 30, 36];
-}
-
-/** Tilt (degrees) at or above which complaints stand up in columns, and at or below which they lie flat
- * again. Two numbers, so a map held near the line does not flicker between the two. */
-export const TILT_ON = 10;
-export const TILT_OFF = 5;
-
-/**
- * '3d' or 'flat' for a pitch, given what is shown now.
- * @param {number} pitch  degrees @param {'3d' | 'flat'} [now]
- * @returns {'3d' | 'flat'}
- */
-export function chipView(pitch, now = 'flat') {
-	if (pitch >= TILT_ON) return '3d';
-	if (pitch <= TILT_OFF) return 'flat';
-	return now;
 }

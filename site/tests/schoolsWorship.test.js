@@ -1,6 +1,7 @@
 // Schools and houses of worship near an address (#60). node --test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { MAP_FILES } from './helpers/mapSource.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { sameStreetLabel, swName, SW_KIND } from '../src/lib/format.js';
 
@@ -22,7 +23,7 @@ test('swName falls back to the address for PLUTO lots, which have no name', () =
 // "permitted" is left out: the street-events dataset is called "NYC Permitted Event Information".
 test('no verdict words in the address page, the map page or the rule data', () => {
 	const verdict = /\b(violat\w*|meets?|eligib\w*|allowed|complian\w*|prohibit\w*|illegal|legal to)\b/i;
-	for (const f of ['src/routes/address/AddressView.svelte', 'src/routes/address/+page.svelte', 'static/404.html', 'src/routes/[district]/map/+page.svelte', 'src/lib/RulesText.svelte', 'src/lib/format.js', 'src/lib/MapPanel.svelte', 'src/lib/rings.js']) {
+	for (const f of ['src/routes/address/AddressView.svelte', 'src/routes/address/+page.svelte', 'static/404.html', ...MAP_FILES, 'src/lib/RulesText.svelte', 'src/lib/format.js', 'src/lib/MapPanel.svelte', 'src/lib/rings.js']) {
 		const m = readFileSync(f, 'utf8').match(verdict);
 		assert.equal(m, null, `${f}: ${m?.[0]}`);
 	}

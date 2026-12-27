@@ -1,116 +1,45 @@
-// The basemap every SLAM map uses: the City's own vector basemap (NYC OTI's NYC_Basemap_v3 on
-// ArcGIS Online), with OpenFreeMap as the fallback so a map never goes blank.
-//
-// Built against what the service itself publishes (read 2026-11-04):
-// - VectorTileServer?f=json: copyrightText "SOURCE: NYC OTI", tiles ["tile/{z}/{y}/{x}.pbf"],
-//   defaultStyles "resources/styles".
-// - resources/styles/root.json: a version-8 style whose `sources.esri.url` ("../../"), `sprite`
-//   ("../sprites/sprite") and `glyphs` ("../fonts/{fontstack}/{range}.pbf") are relative to the
-//   style file. MapLibre needs absolute URLs, and the source URL points at the Esri service JSON,
-//   which is not TileJSON, so the source gets an explicit `tiles` array instead.
-// - Esri's attribution page (developers.arcgis.com/documentation/esri-and-data-attribution/):
-//   "Powered by Esri" must be shown when using ArcGIS services from an open source library.
-// Captured copies of both files are in tests/fixtures/city_basemap_*.json.
+// The street map every SLAM map uses: BetaNYC's own copy of New York City, the one BoardStat draws (#178). It is a
+// Protomaps cut of OpenStreetMap in one file (nyc-<day>.pmtiles), read in parts, in Protomaps' `grayscale` colors. If it does
+// not answer, OpenFreeMap; if that does not either, a plain ground, so our own layers always show.
+// Docs: https://docs.protomaps.com/basemaps/maplibre (style, letters, icons), https://docs.protomaps.com/pmtiles/maplibre
 
-export const CITY_SERVICE_URL =
-	'https://tiles.arcgis.com/tiles/yG5s3afENB5iO9fj/arcgis/rest/services/NYC_Basemap_v3/VectorTileServer';
-export const CITY_STYLE_URL = `${CITY_SERVICE_URL}/resources/styles/root.json`;
-/** From the service JSON's `tiles`, relative to the service root. */
-export const CITY_TILE_PATH = 'tile/{z}/{y}/{x}.pbf';
-/** One low-zoom tile, fetched alongside the style to prove the tiles answer too. */
-export const CITY_PROBE_TILE = 'tile/0/0/0.pbf';
+/** Where the street map is, and the only place that says so. The letters (fonts/) and icons (sprites/) are beside it.
+ * The name has the day of the cut: browsers keep the file for a year, so a new cut gets a new name. (README, "Street map".) VITE_STREETS_URL is for trying another copy. */
+export const STREETS_URL = import.meta.env?.VITE_STREETS_URL ?? 'https://data.beta.nyc/basemap/nyc-20261103.pmtiles';
+const FOLDER = STREETS_URL.slice(0, STREETS_URL.lastIndexOf('/') + 1);
+const FLAVOR = 'grayscale';
+/** What the page asks for before its code runs, and checks: the letters of our own labels, and the index of the icons. */
+export const STREETS_PROBES = [`${FOLDER}fonts/Noto%20Sans%20Medium/0-255.pbf`, `${FOLDER}sprites/${FLAVOR}.json`];
+export const STREETS_CREDIT = '<a href="https://protomaps.com">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 export const FALLBACK_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-/** Shown by MapLibre's attribution control. The OTI text is the service's own copyrightText. */
-export const CITY_ATTRIBUTION =
-	'<a href="https://www.nyc.gov/content/oti/pages/">SOURCE: NYC OTI</a> | <a href="https://www.esri.com/">Powered by Esri</a>';
+/** Only a ground. With no `glyphs`, MapLibre writes our labels in the reader's own fonts. */
+export const PLAIN_STYLE = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f9faff' } }] };
 export const DEFAULT_TIMEOUT_MS = 8000;
 
-/**
- * City-style layers hidden so our dots, outline and popups stay readable. Address numbers and
- * building names sit right where license points are; one-way arrows repeat on every street.
- */
-export const CITY_HIDDEN_LAYERS = [
-	'Addresses/label/Default',
-	'Buildings/label/Buildings',
-	'Buildings/label/Landmark Building',
-	'Traffic Direction/With',
-	'Traffic Direction/Against',
-	'Traffic Direction/Two-Way/1',
-	'Traffic Direction/Two-Way/0'
-];
-/** Building footprints are drawn this transparent (City default: opaque fills). */
-export const CITY_BUILDING_OPACITY = 0.45;
+/** @typedef {'gray' | 'fallback' | 'plain'} Kind
+ * @typedef {{kind: Kind, style: any, tile?: any, reason?: string}} Basemap `tile` reads one piece of our file, for MapLibre's addProtocol */
 
-/**
- * Resolve a URL relative to `base`, keeping `{z}`-style placeholders intact. `new URL()` would
- * percent-encode the braces, which breaks MapLibre's template substitution.
- * @param {string} rel
- * @param {string} base
- */
-export function resolveTemplate(rel, base) {
-	/** @type {string[]} */
-	const keys = [];
-	const masked = rel.replace(/\{([^}]+)\}/g, (_, k) => {
-		keys.push(k);
-		return `__slamtpl${keys.length - 1}__`;
+/** BoardStat's style. @param {any[]} layers Protomaps' own, from `@protomaps/basemaps` */
+export const grayStyle = (layers) => ({
+	version: 8,
+	glyphs: `${FOLDER}fonts/{fontstack}/{range}.pbf`,
+	sprite: `${FOLDER}sprites/${FLAVOR}`,
+	sources: { protomaps: { type: 'vector', url: `pmtiles://${STREETS_URL}`, attribution: STREETS_CREDIT } },
+	layers
+});
+
+/** The gray street map, once its file has answered with its first part, and the letters and icons are there too.
+ * @param {AbortSignal} signal */
+export async function openStreets(signal) {
+	const [{ PMTiles, Protocol }, { layers, namedFlavor }] = await Promise.all([import('pmtiles'), import('@protomaps/basemaps')]);
+	const file = new PMTiles(STREETS_URL), protocol = new Protocol();
+	const probes = STREETS_PROBES.map(async (u) => {
+		const r = await fetch(u, { signal });
+		if (!r.ok) throw new Error(`HTTP ${r.status} from ${u}`);
 	});
-	return new URL(masked, base).href.replace(/__slamtpl(\d+)__/g, (_, i) => `{${keys[Number(i)]}}`);
-}
-
-/**
- * Make the City style's relative URLs absolute. Returns a new object; the input is not changed.
- * @param {any} style the parsed root.json
- * @param {string} [styleUrl] where root.json was fetched from
- * @param {string} [tilePath] the service JSON's `tiles` entry
- */
-export function absolutizeCityStyle(style, styleUrl = CITY_STYLE_URL, tilePath = CITY_TILE_PATH) {
-	const out = structuredClone(style);
-	for (const [id, src] of Object.entries(out.sources ?? {})) {
-		const s = /** @type {any} */ (src);
-		if (s.type !== 'vector') continue;
-		if (typeof s.url === 'string') {
-			// The url names the service root; make it end in "/" so the tile path resolves inside it.
-			const root = resolveTemplate(s.url, styleUrl).replace(/\/?$/, '/');
-			delete s.url;
-			s.tiles = [resolveTemplate(tilePath, root)];
-		} else if (Array.isArray(s.tiles)) {
-			s.tiles = s.tiles.map((/** @type {string} */ t) => resolveTemplate(t, styleUrl));
-		} else {
-			throw new Error(`City basemap source ${id} has neither url nor tiles`);
-		}
-		if (id === 'esri') s.attribution = CITY_ATTRIBUTION;
-	}
-	if (typeof out.sprite === 'string') out.sprite = resolveTemplate(out.sprite, styleUrl);
-	if (typeof out.glyphs === 'string') out.glyphs = resolveTemplate(out.glyphs, styleUrl);
-	return out;
-}
-
-/**
- * Hide the busiest City layers and lighten buildings (see CITY_HIDDEN_LAYERS). Mutates `style`.
- * @param {any} style
- */
-export function quietCityStyle(style) {
-	for (const l of style.layers ?? []) {
-		if (CITY_HIDDEN_LAYERS.includes(l.id)) l.layout = { ...(l.layout ?? {}), visibility: 'none' };
-		else if (l.type === 'fill' && l.id.startsWith('Buildings/')) l.paint = { ...(l.paint ?? {}), 'fill-opacity': CITY_BUILDING_OPACITY };
-	}
-	return style;
-}
-
-/**
- * The City style in grays, with no transit stops, for a map whose own blues carry the numbers (#152).
- * Returns a new object. Each color becomes the gray of the same luma (ITU-R BT.601 weights).
- * @param {any} style
- */
-export function grayCityStyle(style) {
-	const gray = (/** @type {number[]} */ [r, g, b]) => Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-	const out = JSON.parse(
-		JSON.stringify(style)
-			.replace(/#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\b/gi, (_, ...c) => `#${gray(c.slice(0, 3).map((x) => parseInt(x, 16))).toString(16).padStart(2, '0').repeat(3)}`)
-			.replace(/rgba\((\d+),\s*(\d+),\s*(\d+),/g, (_, ...c) => `rgba(${Array(3).fill(gray(c.slice(0, 3).map(Number))).join(',')},`)
-	);
-	for (const l of out.layers) if (l.id.startsWith('Mass Transit/')) l.layout = { ...(l.layout ?? {}), visibility: 'none' };
-	return out;
+	await Promise.all([file.getHeader(), ...probes]); // the header is kept, so the map does not ask for it again
+	protocol.add(file);
+	return { style: grayStyle(layers('protomaps', namedFlavor(FLAVOR), { lang: 'en' })), tile: protocol.tile };
 }
 
 /** True if `s` looks like a usable MapLibre style. @param {any} s */
@@ -141,85 +70,54 @@ function withDeadline(fn, ms) {
 }
 
 /**
- * The font stack to probe: the one street names use, else the first one in the style.
- * @param {any} style
- * @returns {string | null}
+ * The first street map that answers in time.
+ * @param {{ open?: (signal: AbortSignal) => Promise<{style: any, tile: any}>, fetch?: typeof fetch, timeoutMs?: number }} [opts]
+ * @returns {Promise<Basemap>}
  */
-export function probeFontstack(style) {
-	const withFont = (style.layers ?? []).filter((/** @type {any} */ l) => Array.isArray(l.layout?.['text-font']));
-	const pick = withFont.find((/** @type {any} */ l) => l.id === 'NYC Roads/label/Streets') ?? withFont[0];
-	return pick ? pick.layout['text-font'].join(',') : null;
-}
-
-/**
- * The sprite and glyph URLs `chooseBasemap` checks, for an absolutized style.
- * @param {any} style
- * @returns {string[]}
- */
-export function cityResourceProbes(style) {
-	const out = [];
-	if (typeof style.sprite === 'string') out.push(`${style.sprite}.json`);
-	const stack = probeFontstack(style);
-	if (typeof style.glyphs === 'string' && stack) out.push(style.glyphs.replace('{fontstack}', stack).replace('{range}', '0-255'));
-	return out;
-}
-
-/**
- * Pick the basemap. Fetches the City style and one City tile in parallel, then the style's sprite
- * index and one glyph range (street-name font, codepoints 0-255). If any fails, times out or the
- * style is not a usable v8 style, returns the OpenFreeMap style URL instead. On timeout or failure
- * the pending City requests are aborted.
- * @param {{ fetch?: typeof fetch, timeoutMs?: number }} [opts]
- * @returns {Promise<{ kind: 'city' | 'fallback', style: any, reason?: string }>}
- */
-export async function chooseBasemap({ fetch: f = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+export async function chooseBasemap({ open = openStreets, ...opts } = {}) {
 	try {
-		const ok = (/** @type {Response} */ r) => {
-			if (!r.ok) throw new Error(`HTTP ${r.status} from ${r.url || 'the City basemap'}`);
-			return r;
-		};
-		const style = await withDeadline(async (signal) => {
-			const [raw] = await Promise.all([
-				f(CITY_STYLE_URL, { signal }).then(ok).then((r) => r.json()),
-				f(`${CITY_SERVICE_URL}/${CITY_PROBE_TILE}`, { signal }).then(ok)
-			]);
-			if (!isUsableStyle(raw)) throw new Error('the City style is not a usable MapLibre style');
-			const abs = absolutizeCityStyle(raw);
-			await Promise.all(cityResourceProbes(abs).map((u) => f(u, { signal }).then(ok)));
-			return abs;
-		}, timeoutMs);
-		return { kind: 'city', style: quietCityStyle(style) };
+		return { kind: 'gray', ...(await withDeadline(open, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)) };
 	} catch (err) {
-		return { kind: 'fallback', style: FALLBACK_STYLE_URL, reason: /** @type {Error} */ (err).message };
+		return { ...(await backupBasemap(opts)), reason: /** @type {Error} */ (err).message };
+	}
+}
+
+/** OpenFreeMap, or a plain ground. @param {{ fetch?: typeof fetch, timeoutMs?: number }} [opts] @returns {Promise<Basemap>} */
+export async function backupBasemap({ fetch: f = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+	try {
+		const style = await withDeadline(async (signal) => {
+			const r = await f(FALLBACK_STYLE_URL, { signal });
+			if (!r.ok) throw new Error(`HTTP ${r.status}`);
+			return r.json();
+		}, timeoutMs);
+		if (!isUsableStyle(style)) throw new Error('not a usable MapLibre style');
+		return { kind: 'fallback', style };
+	} catch (err) {
+		return { kind: 'plain', style: PLAIN_STYLE, reason: /** @type {Error} */ (err).message };
 	}
 }
 
 /**
- * True if a MapLibre `error` event comes from the City basemap: a tile from its `esri` source
- * (the event carries `sourceId`, added by MapLibre's TileManager), or a request to the City
- * service such as the sprite or the style (an AJAXError carries `url`).
+ * True if a MapLibre `error` event comes from our street map: a tile (the event carries `sourceId`, added by MapLibre's
+ * TileManager), or its icons (an AJAXError carries `url`). Letters are not here: MapLibre draws a missing one itself.
  * @param {any} e
  */
-export function isCityError(e) {
-	if (e?.sourceId === 'esri') return true;
-	const url = e?.error?.url ?? '';
-	const msg = e?.error?.message ?? '';
-	return (typeof url === 'string' && url.startsWith(CITY_SERVICE_URL)) || (typeof msg === 'string' && msg.includes(CITY_SERVICE_URL));
+export function isStreetsError(e) {
+	return e?.sourceId === 'protomaps' || [e?.error?.url, e?.error?.message].some((s) => typeof s === 'string' && s.includes(FOLDER) && !s.includes('.pbf'));
 }
 
 /**
- * Decides, from MapLibre `error` events, when to swap the City basemap for OpenFreeMap. Fires
- * `onSwitch` on the first City error and never again: at most one switch per page view.
- * Starting on the fallback, it never fires.
- * @param {'city' | 'fallback'} kind the basemap the map started on
+ * Decides, from MapLibre `error` events, when to leave our street map for the backup. Fires `onSwitch` on the first
+ * error and never again: at most one switch per page view. Starting on a backup, it never fires.
+ * @param {Kind} kind the basemap the map started on
  * @param {() => void} onSwitch
  */
 export function basemapSwitcher(kind, onSwitch) {
-	let switched = kind !== 'city';
+	let switched = kind !== 'gray';
 	return {
 		/** @param {any} e @returns {boolean} true if this event caused the switch */
 		handle(e) {
-			if (switched || !isCityError(e)) return false;
+			if (switched || !isStreetsError(e)) return false;
 			switched = true;
 			onSwitch();
 			return true;
@@ -231,8 +129,8 @@ export function basemapSwitcher(kind, onSwitch) {
 }
 
 /**
- * A MapLibre `transformStyle` for `map.setStyle(FALLBACK_STYLE_URL, { transformStyle })`: keeps
- * every source the City style did not have (our overlays: districts, points, 311, schools and
+ * A MapLibre `transformStyle` for `map.setStyle(backup, { transformStyle })`: keeps
+ * every source the old one did not have (our overlays: districts, points, 311, schools and
  * worship, and any added later) and the layers drawn from them, in their order and with their
  * current visibility, on top of the new basemap.
  * @param {Iterable<string>} baseSourceIds source ids that belong to the basemap being replaced
@@ -251,9 +149,13 @@ export function carryOverlays(baseSourceIds, font) {
 	};
 }
 
-/** The bold label font each basemap's glyph server has. */
-export const LABEL_FONT = { city: ['Source Sans Pro Bold'], fallback: ['Noto Sans Bold'] };
+/** The label font each street map has. @type {Record<Kind, string[]>} */
+export const LABEL_FONT = { gray: ['Noto Sans Medium'], fallback: ['Noto Sans Bold'], plain: ['Noto Sans Medium'] };
 
-/** One sentence saying where the street map comes from. @param {'city' | 'fallback'} kind */
+/** One sentence saying where the street map comes from. @param {Kind} kind */
 export const basemapNote = (kind) =>
-	kind === 'city' ? "Street map: the City's own basemap (NYC OTI)." : "The City's basemap did not load, so this map uses OpenFreeMap (OpenStreetMap data) instead.";
+	({
+		gray: 'Street map: Protomaps, from OpenStreetMap data.',
+		fallback: "BetaNYC's street map did not load, so this map uses OpenFreeMap (OpenStreetMap data) instead.",
+		plain: 'The street map could not load. The rest of the map still works.'
+	})[kind];

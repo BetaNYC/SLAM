@@ -1,0 +1,140 @@
+# SLAM v2: rebuild the data from NYC and NYS open data and keep it, then start the site build (#170).
+# Nightly, by hand (Actions tab > Run workflow), and when the pipeline itself changes on v2.
+# Note: GitHub only runs `schedule` from the default branch, which is v2.
+# No secrets: every source SLAM v2 reads is open and keyless.
+# The data comes through data.beta.nyc, which refreshes at 11:15 pm in New York; a dataset that cannot
+# be read there comes from the City or the State, with a warning on the run's page (#160).
+# If a build fails, or a source comes back empty or far smaller than last time, nothing is kept and nothing is published: the site stays on the last good data. What to do then: README, "When a source is empty".
+name: SLAM v2 data
+
+on:
+  push:
+    branches: [v2]
+    paths: ["pipeline/**", ".github/workflows/v2-data.yml"]
+  workflow_dispatch:
+    inputs:
+      anyway:
+        description: "Keep it even if a source has no rows, or far fewer than last time (only when you know why)"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 10 * * *" # 10:17 UTC, about 5-6am in New York
+
+permissions:
+  contents: read
+
+# With its name written out, bash also stops when a step before a | fails, not only the last one:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: slam-v2-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v2
+
+      - name: Which version of the pipeline this is
+        id: tree
+        run: echo "tree=$(git rev-parse HEAD:pipeline)" >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      # The GeoSearch caches keep the nightly run from re-geocoding every address.
+      # Raw pulls are refreshed every run; only geocodes are carried over.
+      - name: Restore geocode cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            pipeline/.cache/geocode.json
+            pipeline/.cache/geocode-address.json
+          key: slam-geocode-${{ github.run_id }}
+          restore-keys: slam-geocode-
+
+      # The City's address file as Parquet (~50 MB), refreshed by the build when its ETag
+      # changes (pipeline/slam_pipeline/padmatch.py, #86). Saves a 709 MB download each run.
+      - name: Restore City address file cache
+        uses: actions/cache@v4
+        with:
+          path: pipeline/.cache/pad
+          key: slam-pad-${{ github.run_id }}
+          restore-keys: slam-pad-
+
+      - name: Pipeline tests
+        working-directory: pipeline
+        run: uv run pytest -q
+
+      - name: Build data (live)
+        working-directory: pipeline
+        env:
+          ANYWAY: ${{ inputs.anyway && 'yes' || '' }}
+        run: uv run python build.py ${ANYWAY:+--anyway}
+
+      # Data that the site cannot be built from is not good data.
+      - name: The site's tests and build, on the new data
+        working-directory: site
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Pack the data
+        run: tar -czf data.tar.gz -C site/static data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slam-data
+          path: data.tar.gz
+          retention-days: 7
+          compression-level: 0
+
+  # On its own, so that only these few lines may write to the repository's releases.
+  save:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the release that keeps the data
+      actions: write # to start the site build
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TREE: ${{ needs.build.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v2
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: slam-data
+      # It stops when a source has far fewer rows than in the last data kept: the site then stays on that.
+      - name: Keep the data
+        env:
+          ANYWAY: ${{ inputs.anyway && 'yes' || '' }}
+        run: python3 scripts/data_store.py save data.tar.gz --tree "$TREE" ${ANYWAY:+--anyway}
+      # A run started with this token starts other workflows only this way:
+      # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow
+      - name: Start the site build
+        run: |
+          state=$(gh api "repos/$GH_REPO/actions/workflows/v2-deploy.yml" --jq .state)
+          if [ "$state" = active ]; then
+            gh workflow run v2-deploy.yml --ref v2
+          else
+            echo "::notice::The new data is kept, but nothing is published: v2-deploy.yml is turned off ($state). A saved version of the site was put back."
+          fi

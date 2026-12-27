@@ -6,7 +6,9 @@
 // https://github.com/NYCPlanning/labs-geosearch-docs (src/pages/docs.js). The BIN is PAD's
 // `properties.addendum.pad.bin`, seen in every recorded response (tests/fixtures/).
 // The docs ask clients to throttle typing and to expect out-of-order responses; both
-// are handled here (debounce in the component, `makeSequencer` for ordering).
+// are handled in the component (a pause before asking, and `latest` in core/load.js for ordering).
+
+import { distanceM, featureAt } from './core/shapes.js';
 
 export const GEOSEARCH = 'https://geosearch.planninglabs.nyc/v2';
 export const MIN_CHARS = 2;
@@ -63,14 +65,6 @@ export function toSuggestions(geojson) {
 	return out;
 }
 
-/** Great-circle distance in metres (haversine, mean Earth radius 6,371,008.8 m).
- * @param {number} lon1 @param {number} lat1 @param {number} lon2 @param {number} lat2 */
-export function distanceM(lon1, lat1, lon2, lat2) {
-	const r = Math.PI / 180;
-	const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
-	return 2 * 6371008.8 * Math.asin(Math.sqrt(a));
-}
-
 /**
  * Where a picked suggestion goes, given the lookup data for it (see `locate`):
  * {radius_m, bins: {bin: pageId}, points: [[pageId, lon, lat], ...]}.
@@ -121,7 +115,7 @@ export function districtsNear(lon, lat, index) {
  * Load only the lookup files a pick needs, then resolve it (#85):
  * - with a BIN: that borough's bins file; a hit ends there (one small file);
  * - otherwise lookup/index.json, then the points file of each district near the spot.
- * `load(path)` returns the parsed JSON (and should cache); it may throw.
+ * `load(path)` returns the parsed JSON (and should cache, as #lib/siteData.js does); it may throw.
  * @param {Suggestion} s
  * @param {(path: string) => Promise<any>} load
  * @returns {Promise<{kind: 'page', id: string} | {kind: 'near', id: string, m: number} | {kind: 'none'}>}
@@ -160,46 +154,9 @@ export async function districtFor(lon, lat, load) {
 	return districtAt(lon, lat, { features });
 }
 
-/** A loader for `locate` that fetches each file once per page view and forgets failures, so a retry
- * can fetch again. @param {(path: string) => Promise<any>} fetchJson */
-export function cachedLoader(fetchJson) {
-	/** @type {Map<string, Promise<any>>} */
-	const cache = new Map();
-	return (/** @type {string} */ path) => {
-		let p = cache.get(path);
-		if (!p) {
-			p = fetchJson(path);
-			cache.set(path, p);
-			p.catch(() => cache.delete(path));
-		}
-		return p;
-	};
-}
-
-/** Ray casting on one ring of [lon, lat] pairs.
- * @param {number} x @param {number} y @param {number[][]} ring */
-function inRing(x, y, ring) {
-	let inside = false;
-	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-		const [xi, yi] = ring[i];
-		const [xj, yj] = ring[j];
-		if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-	}
-	return inside;
-}
-
 /** Which district a point falls in, given GeoJSON features with `properties.slug`; null if none.
  * @param {number} lon @param {number} lat @param {any} districts */
-export function districtAt(lon, lat, districts) {
-	for (const f of districts?.features ?? []) {
-		const g = f.geometry;
-		const polys = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
-		for (const [outer, ...holes] of polys) {
-			if (inRing(lon, lat, outer) && !holes.some((/** @type {number[][]} */ h) => inRing(lon, lat, h))) return f.properties.slug;
-		}
-	}
-	return null;
-}
+export const districtAt = (lon, lat, districts) => /** @type {any} */ (featureAt(lon, lat, districts))?.properties.slug ?? null;
 
 /**
  * Keyboard model for the WAI-ARIA combobox pattern (list autocomplete, manual selection):
@@ -219,14 +176,4 @@ export function nextActive(key, active, count) {
 export function countMessage(n) {
 	if (n === 0) return 'No suggestions.';
 	return `${n} suggestion${n === 1 ? '' : 's'}. Use up and down arrows to choose, Enter to open.`;
-}
-
-/** Guards against out-of-order responses: only the latest request may update the list. */
-export function makeSequencer() {
-	let n = 0;
-	return {
-		next: () => ++n,
-		/** @param {number} id */
-		isCurrent: (id) => id === n
-	};
 }

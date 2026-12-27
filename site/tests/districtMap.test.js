@@ -4,7 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ENDPOINT, feedbackBody, sendFeedback, pageUrl, LIMITS } from '../src/lib/feedback.js';
+import { mapScript } from './helpers/mapSource.js';
+import { feedbackBody, sendFeedback, pageUrl, LIMITS } from '../src/lib/feedback.js';
+import { REPORT_URL as ENDPOINT } from '../src/lib/core/report.js';
 import { SOURCE_COLOR, C311_GROUPS, SW_COLOR } from '../src/lib/format.js';
 import { RING_COLOR } from '../src/lib/rings.js';
 
@@ -43,8 +45,8 @@ test('the honeypot is passed through as given', () => {
 });
 
 test('feedback text is required and capped at 2000 characters', () => {
-	assert.throws(() => feedbackBody({ slug: 'bk-cd9', description: '   ' }), /required/);
-	assert.throws(() => feedbackBody({ slug: 'bk-cd9', description: 'x'.repeat(2001) }), /2000/);
+	assert.throws(() => feedbackBody({ slug: 'bk-cd9', description: '   ' }), { name: 'RangeError', message: 'description' });
+	assert.throws(() => feedbackBody({ slug: 'bk-cd9', description: 'x'.repeat(2001) }), { name: 'RangeError', message: 'description' });
 	assert.equal(feedbackBody({ slug: 'bk-cd9', description: 'x'.repeat(2000) }).description.length, 2000);
 });
 
@@ -56,7 +58,7 @@ test('endpoint and page URL are the snippet route and the public page', () => {
 test('sendFeedback POSTs JSON without credentials (mocked fetch) and reads the status', async () => {
 	/** @type {any[]} */
 	const calls = [];
-	const mock = (/** @type {number} */ status) => /** @type {any} */ (async (/** @type {any} */ url, /** @type {any} */ init) => (calls.push([url, init]), { status }));
+	const mock = (/** @type {number} */ status) => /** @type {any} */ (async (/** @type {any} */ url, /** @type {any} */ init) => (calls.push([url, init]), new Response(null, { status })));
 	const body = feedbackBody({ slug: 'bk-cd9', description: 'hello' });
 	assert.equal(await sendFeedback(body, mock(201)), 'sent');
 	const [url, init] = calls[0];
@@ -72,12 +74,12 @@ test('sendFeedback POSTs JSON without credentials (mocked fetch) and reads the s
 });
 
 test('the map draws only colors from the tested map palette (tests/mapPalette.test.js)', () => {
-	const src = readFileSync('src/routes/[district]/map/+page.svelte', 'utf8');
-	const script = src.slice(0, src.indexOf('</script>'));
+	const script = mapScript();
 	const palette = new Set(
 		[...Object.values(SOURCE_COLOR), ...C311_GROUPS.map((g) => g.color), ...Object.values(SW_COLOR), ...Object.values(RING_COLOR), '#2359a8', '#1f2937', '#fff', '#ffffff'].map((c) => c.toLowerCase())
 	);
 	const used = [...script.matchAll(/'(#[0-9a-f]{3,6})'/gi)].map((m) => m[1].toLowerCase());
+	assert.ok(used.length > 10);
 	for (const c of used) assert.ok(palette.has(c), `${c} is not in the tested palette`);
 });
 

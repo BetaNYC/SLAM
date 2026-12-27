@@ -7,10 +7,12 @@ import { readFileSync } from 'node:fs';
 import { SOURCE_COLOR, SOURCE_HOLLOW, C311_GROUPS, SW_COLOR } from '../src/lib/format.js';
 import { RING_COLOR, RING_COLOR_NOTE, LICENSE_GROUPS } from '../src/lib/rings.js';
 import { ciede2000, deltaE, contrast, simulate, hexToOklch, hexToLab, over, VISIONS, CVD_MATRICES } from './helpers/colorMetrics.js';
+import { mapSource } from './helpers/mapSource.js';
 import { C311_DOT, c311DotPaint } from '../src/lib/c311Display.js';
+import { DOT_EDGE } from '../src/lib/layers/ground.js';
+import { namedFlavor } from '@protomaps/basemaps';
 
-const MAP = 'src/routes/[district]/map/+page.svelte';
-const mapSrc = readFileSync(MAP, 'utf8');
+const mapSrc = mapSource();
 
 /**
  * Every color that can be on the map at the same time, with the kind of mark it is drawn as.
@@ -41,11 +43,13 @@ const SHAPE_CUE_PAIRS = { 'liquor_pending|liquor_active': 8 };
 
 /** Basemap surfaces a mark can sit on, from the styles' own paint values. */
 const SURFACES = {
-	white: '#ffffff', // every mark's casing or ring
-	city_land: '#F5F0EA', // tests/fixtures/city_basemap_root.json, Land/Land_NYC
-	city_roadbed: '#EDECEB', // same file, Roadbeds/Roadbed/0
+	white: '#ffffff', // every mark's casing or ring, and the plain ground (#f9faff) nearly
 	openfreemap_background: '#f8f4f0' // https://tiles.openfreemap.org/styles/liberty, layer "background" (read 2026-11-07)
 };
+
+/** What a mark can sit on on our own gray street map (#178), from its style. */
+const gray = namedFlavor('grayscale');
+const GRAY = { land: gray.earth, park: gray.park_a, school_ground: gray.school, building: gray.buildings, road: gray.major, water: gray.water };
 
 /** Pruned BetaNYC colors, archive/betanyc/brand.md § Pruned (do not use). */
 const PRUNED = ['#717171', '#3a57e8', '#0693e3', '#9261c6', '#27808c', '#25d6a2', '#30b4da', '#7d6043', '#fcb900', '#ff6900', '#f78550', '#c74a73', '#cf2e2e', '#9b51e0'];
@@ -120,7 +124,7 @@ test('the pair kept close by design has a shape cue: pending liquor is an open c
 	assert.match(mapSrc, /const open = \['in', \['get', 'source'\], \['literal', SOURCE_HOLLOW\]\]/);
 	assert.match(mapSrc, /'circle-radius': \['case', open, 4, 5\], 'circle-color': \['case', open, '#fff', color\], 'circle-stroke-color': \['case', open, color, '#fff'\], 'circle-stroke-width': \['case', open, 2\.5, 1\.5\]/);
 	assert.match(mapSrc, /class:hollow=\{SOURCE_HOLLOW\.includes\(k\)\}/);
-	assert.match(mapSrc, /\.sw\.hollow, \.sw\.ring \{ border: 3px solid var\(--c\); background: #fff/);
+	assert.match(mapSrc, /\.sw\.hollow, \.sw\.ring\) \{ border: 3px solid var\(--c\); background: #fff/);
 	// Open circle: same outer size as a filled dot (radius + stroke).
 	assert.equal(4 + 2.5, 5 + 1.5);
 });
@@ -130,6 +134,19 @@ test('contrast: every mark >= 3:1 on white and the light basemaps; record colors
 		for (const [s, bg] of Object.entries(SURFACES)) assert.ok(contrast(m.color, bg) >= 3, `${m.name} ${m.color} on ${s}: ${contrast(m.color, bg).toFixed(2)}`);
 	for (const k of RECORD_LAYERS) assert.ok(contrast(SOURCE_COLOR[k], '#ffffff') >= 4.5, `${k} badge text`);
 	assert.match(readFileSync('src/routes/app.css', 'utf8'), /\.badge \{[^}]*color: #fff/);
+});
+
+test('contrast on the gray street map (#178): every dot and circle has a dark edge, and every ring a pale casing, >= 3:1', () => {
+	for (const [s, bg] of Object.entries(GRAY)) assert.ok(contrast(DOT_EDGE, bg) >= 3, `edge on ${s}: ${contrast(DOT_EDGE, bg).toFixed(2)}`);
+	// Each kind of dot is drawn with that edge: records and places under their white ring, 311 circles around them.
+	assert.match(mapSrc, /id: 'records-edge', type: 'circle', source: 'records', paint: \{ 'circle-radius': 7\.5, 'circle-color': DOT_EDGE/);
+	assert.match(mapSrc, /id: 'sw-edge', type: 'circle', source: 'sw', paint: \{ 'circle-radius': 9, 'circle-color': DOT_EDGE/);
+	assert.match(mapSrc, /id: 'c311', type: 'circle'[^\n]*'circle-stroke-color': DOT_EDGE/);
+	// A line stands out from the casing on both sides of it, whatever is under that.
+	assert.match(mapSrc, /id: 'rings-casing'[^\n]*'line-color': '#fff', 'line-width': 4, 'line-opacity': 0\.8/);
+	assert.match(mapSrc, /id: 'district-casing'[^\n]*'line-color': '#fff', 'line-width': 6, 'line-opacity': 0\.85/);
+	for (const m of ON_TOGETHER.filter((x) => x.mark === 'line'))
+		for (const [s, bg] of Object.entries(GRAY)) assert.ok(contrast(m.color, over('#ffffff', 0.8, bg)) >= 3, `${m.name} on ${s}: ${contrast(m.color, over('#ffffff', 0.8, bg)).toFixed(2)}`);
 });
 
 test('group logic: liquor is blue to violet (or a cool gray), cannabis is green, 311 is warm; rings follow their law', () => {
@@ -192,39 +209,26 @@ test('the words match the colors: About this map, the ring note and the legends'
 	assert.equal(RING_COLOR_NOTE, "A ring's color and line say which law: liquor rings are solid navy lines, cannabis rings are dashed green lines.");
 	assert.ok(lch(RING_COLOR.liquor)[0] < 0.35 && lch(RING_COLOR.liquor)[2] > 240 && lch(RING_COLOR.liquor)[2] < 290, 'liquor ring is navy');
 	// Every legend swatch reads its color from the palette constants, none typed in.
-	const legend = mapSrc.slice(mapSrc.indexOf('<section class="strip"'), mapSrc.indexOf('<summary>About this map</summary>'));
+	const legend = ['Totals', 'MapOptions'].map((f) => readFileSync(`src/lib/district/${f}.svelte`, 'utf8').split('<style>')[0]).join('\n');
 	assert.doesNotMatch(legend, /#[0-9a-f]{6}/i, 'no typed hex in the key or the options');
 	for (const re of [/--c:\{SOURCE_COLOR\[k\]\}/, /--c:\{g\.color\}/, /--c:\{SW_COLOR\[k\]\}/, /--c:\{RING_COLOR\[g\.key\]\}/]) assert.match(legend, re);
 });
 
 /**
- * Every surface a 311 dot can sit on, land and park and water, on both basemaps (#116). City values
- * are read from the City style fixture itself; OpenFreeMap's from its "liberty" style
- * (https://tiles.openfreemap.org/styles/liberty, read 2026-11-07): "background" #f8f4f0, "park"
- * #d8e8c8 at fill-opacity 0.7, "water" rgb(158,189,255).
+ * Every surface a 311 dot can sit on, land and park and water, on both street maps (#116, #178). Ours from its own
+ * style; OpenFreeMap's from its "liberty" style (https://tiles.openfreemap.org/styles/liberty, read 2026-11-07):
+ * "background" #f8f4f0, "park" #d8e8c8 at fill-opacity 0.7, "water" rgb(158,189,255).
  */
-const cityStyle = JSON.parse(readFileSync(new URL('./fixtures/city_basemap_root.json', import.meta.url), 'utf8'));
-/** @param {string} id */
-const cityFill = (id) => {
-	const l = cityStyle.layers.find((/** @type {any} */ x) => x.id === id);
-	assert.ok(l, `City style layer ${id}`);
-	return /** @type {string} */ (l.paint['fill-color']);
-};
 const DOT_SURFACES = {
-	city_land: cityFill('Land/Land_NYC'),
-	city_roadbed: cityFill('Roadbeds/Roadbed/0'),
-	city_park: cityFill('Parks/Park Boundary'),
-	city_sports_field: cityFill('Parks/Soccer Field'),
-	city_water: cityFill('Inland Hydrography'),
-	city_ocean: cityFill('Ocean'),
+	...GRAY,
 	openfreemap_background: '#f8f4f0',
 	openfreemap_park: over('#d8e8c8', 0.7, '#f8f4f0'),
 	openfreemap_water: '#9ebdff'
 };
-/** Land-like surfaces, where the dot's own color must stand out, not only its edge. */
-const DOT_LAND = ['city_land', 'city_roadbed', 'openfreemap_background', 'openfreemap_park'];
+/** Pale land, where the dot's own color must stand out, not only its edge. No warm color can on the gray map's land. */
+const DOT_LAND = ['openfreemap_background', 'openfreemap_park'];
 
-test('311 dots as drawn (#116): solid fill on land, dark edge everywhere, each >= 3:1 against both basemaps', (t) => {
+test('311 dots as drawn (#116): solid fill on land, dark edge everywhere, each >= 3:1 against both street maps', (t) => {
 	const paint = c311DotPaint();
 	assert.equal(paint['circle-opacity'], C311_DOT.opacity);
 	assert.equal(paint['circle-stroke-color'], C311_DOT.edge);
@@ -245,8 +249,8 @@ test('311 dots as drawn (#116): solid fill on land, dark edge everywhere, each >
 });
 
 test('311 dots (#116): the regression, and dense blocks stay dots, not a blob', () => {
-	// What #116 found: 70% opacity, no edge. Noise and other fell under 3:1 on City land.
-	const was = (/** @type {string} */ c) => contrast(over(c, 0.7, DOT_SURFACES.city_land), DOT_SURFACES.city_land);
+	// What #116 found: 70% opacity, no edge. Noise and other fell under 3:1 on land.
+	const was = (/** @type {string} */ c) => contrast(over(c, 0.7, GRAY.land), GRAY.land);
 	assert.ok(was(C311_GROUPS.find((g) => g.key === 'noise').color) < 3);
 	assert.ok(C311_DOT.opacity === 1 && C311_DOT.edgeWidth >= 1);
 	// Radius grows with zoom, and zoomed out the whole dot (fill plus edge) is no wider than the old
@@ -259,9 +263,8 @@ test('311 dots (#116): the regression, and dense blocks stay dots, not a blob', 
 });
 
 test('311 columns on a tilted map (#142): the sides of every disk >= 3:1 on land', () => {
-	// #lib/columns.js multiplies a kind's color by 0.72 to 1 around the side, 0.86 on average; the lid, a thin
-	// ellipse on top, is 12% lighter.
+	// The shared core draws a side at 0.86 of its kind's color on average; what is really drawn is checked in
+	// e2e/district-map.spec.js.
 	const dim = (/** @type {string} */ hex, /** @type {number} */ k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-	assert.match(readFileSync('src/lib/columns.js', 'utf8'), /v_light = 0\.86 \+ 0\.14/);
-	for (const g of C311_GROUPS) for (const s of DOT_LAND) assert.ok(contrast(dim(g.color, 0.86), DOT_SURFACES[/** @type {keyof typeof DOT_SURFACES} */ (s)]) >= 3, `${g.key} on ${s}`);
+	for (const g of C311_GROUPS) for (const s of ['land', 'building', 'road', ...DOT_LAND]) assert.ok(contrast(dim(g.color, 0.86), DOT_SURFACES[/** @type {keyof typeof DOT_SURFACES} */ (s)]) >= 3, `${g.key} on ${s}`);
 });

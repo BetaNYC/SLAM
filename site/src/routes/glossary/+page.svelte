@@ -22,7 +22,7 @@
 	The words SLAM uses, how each number on an address page is counted, and where the data comes from.
 </p>
 
-<nav class="toc" aria-labelledby="toc-h">
+<div class="contents"><nav class="toc" aria-labelledby="toc-h">
 	<h2 id="toc-h">On this page</h2>
 	<ul>
 		<li><a href="#places-h">Places and district lines</a></li>
@@ -35,7 +35,7 @@
 		<li><a href="#timing-h">Dates and how fresh the data is</a></li>
 		<li><a href="#datasets-h">Datasets</a></li>
 	</ul>
-</nav>
+</nav></div>
 
 <section aria-labelledby="places-h">
 	<h2 id="places-h">Places and district lines</h2>
@@ -485,13 +485,13 @@
 		<dt id="data-updated">Data updated</dt>
 		<dd>
 			When SLAM last downloaded the data: <time datetime={m.data_fetched}>{fmtStamp(m.data_fetched)}</time>.
-			It is shown at the top of every page.
+			It is shown on every page.
 		</dd>
 
 		<dt id="rows-updated">Rows updated</dt>
 		<dd>
-			When each dataset was last changed at its source, as the portal reports it. It is listed for
-			every dataset on the <a href={about}>About page</a>.
+			When a dataset was last changed at its source, as the portal reports it. The dataset's own page shows it;
+			the <a href={`${about}#open-data`}>About page</a> links to each one.
 		</dd>
 
 		<dt id="c311-range">311 date range</dt>
@@ -510,17 +510,14 @@
 <section aria-labelledby="datasets-h">
 	<h2 id="datasets-h">Datasets</h2>
 	<p>
-		Every dataset SLAM reads, with a link, its ID, what SLAM uses it for and when it was last
-		updated, is in the table on the <a href={`${about}#open-data`}>About page</a>.
+		Every dataset SLAM reads, with a link, its ID, its publisher and what SLAM uses it for, is in
+		the table on the <a href={`${about}#open-data`}>About page</a>.
 	</p>
 	<p class="up no-print"><a href="#top">↑ Back to top</a></p>
 </section>
 
 <style>
-	.lede { font-size: 1.05rem; }
-	.up a { display: inline-flex; align-items: center; min-height: 44px; }
-	.up { margin: 0.5rem 0 0; }
-	.glossary dt { font-weight: 600; margin-top: 0.9rem; }
+	.glossary dt { font-weight: 700; margin-top: 0.9rem; }
 	.glossary dd { margin: 0.2rem 0 0 0; }
 	.glossary dd ul { margin: 0.35rem 0; padding-left: 1.25rem; }
 </style>

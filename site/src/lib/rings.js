@@ -32,17 +32,11 @@
  *
  * Circles are computed in the browser from the schools-worship.geojson points the map already
  * loads, so no new data file is needed. Each vertex is a geodesic destination point on a sphere
- * with the mean Earth radius (6,371,008.8 m), the same sphere as #lib/addressSearch.js. At 500 ft
+ * with the mean Earth radius (6,371,008.8 m; core/shapes.js), as every distance on the site. At 500 ft
  * the sphere differs from the WGS 84 ellipsoid by well under 1 ft, far less than the
  * building-point error the note warns about.
  */
-
-/** One international foot, exactly. */
-export const FT_TO_M = 0.3048;
-/** Mean Earth radius, meters (IUGG), as in #lib/addressSearch.js. */
-export const EARTH_R_M = 6371008.8;
-/** Vertices per circle: smooth at street zooms, small to draw. */
-export const RING_STEPS = 64;
+import { circle } from './core/shapes.js';
 
 /**
  * Ring line colors by license group. Checked against every other map color in
@@ -182,46 +176,6 @@ export function ringLegendText(r) {
 /** The short text drawn along a ring on the map, e.g. "500 ft · Cannabis §72(6)(a)". One section per law, so it fits. @param {RingSpec} r */
 export function ringMapText(r) {
 	return `${r.ft} ft · ${r.laws.map((l) => l.replace(/ Law /, ' ').split(',')[0]).join(', ')}`;
-}
-
-/** Feet to meters. @param {number} ft */
-export function ftToM(ft) {
-	return ft * FT_TO_M;
-}
-
-/**
- * The point `meters` away from [lon, lat] along compass bearing `deg` (great circle, on a sphere).
- * https://www.movable-type.co.uk/scripts/latlong.html ("Destination point given distance and bearing").
- * @param {[number, number]} lonLat @param {number} meters @param {number} deg
- * @returns {[number, number]}
- */
-export function destination(lonLat, meters, deg) {
-	const toRad = Math.PI / 180;
-	const [lon, lat] = lonLat;
-	const d = meters / EARTH_R_M;
-	const b = deg * toRad;
-	const p1 = lat * toRad;
-	const l1 = lon * toRad;
-	const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
-	const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
-	return [round6(l2 / toRad), round6(p2 / toRad)];
-}
-
-/** @param {number} x */
-const round6 = (x) => Math.round(x * 1e6) / 1e6;
-
-/**
- * A closed ring of RING_STEPS vertices, `ft` feet from the center.
- * @param {[number, number]} center @param {number} ft @param {number} [steps]
- * @returns {[number, number][]}
- */
-export function circle(center, ft, steps = RING_STEPS) {
-	const m = ftToM(ft);
-	/** @type {[number, number][]} */
-	const pts = [];
-	for (let i = 0; i < steps; i++) pts.push(destination(center, m, (360 * i) / steps));
-	pts.push(pts[0]);
-	return pts;
 }
 
 /**
