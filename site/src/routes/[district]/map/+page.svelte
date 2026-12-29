@@ -22,10 +22,10 @@
 	import MapTools from '#lib/ui/MapTools.svelte';
 	import { CLOSE } from '#lib/ui/icons.js';
 	import { outlineFile } from '#lib/addressSearch.js';
-	import { asSpot, cardOf, matesOf, summary } from '#lib/cards.js';
+	import { asFound, asSpot, cardOf, matesOf, summary } from '#lib/cards.js';
 	import { areas, unpackShapes } from '#lib/cityMap.js';
 	import { DistrictData, MISSED } from '#lib/districtData.svelte.js';
-	import { handOver, layersOn, mapLink, otherLink, searched, takeOver, typed } from '#lib/districtLink.js';
+	import { handOver, layersOn, mapLink, otherLink, searched, takeOver } from '#lib/districtLink.js';
 	import { calm, districtView } from '#lib/districtView.js';
 	import { clearPrefs, loadPrefs, parseHash, prefsGate, storePrefs } from '#lib/mapState.js';
 	import { FINDING, canCount, countHere, drawYou, nearBox, whereAmI } from '#lib/nearMe.js';
@@ -361,13 +361,10 @@
 			return at ? handOver(slug, at, () => goto(mapOf(slug))) : go(slug);
 		}
 		if (!at) return;
-		typed.add(at.lon, at.lat);
-		// A page nearby stands in for an address with none of its own: `m` is how far away it is (#59).
-		const { id: aid, m } = Object.fromEntries(at.href ? new URL(at.href, location.href).searchParams : []);
 		const here = /** @type {[number, number]} */ ([at.lon, at.lat]);
 		if (ready) view?.map.jumpTo({ center: here, zoom: 17 });
 		else early.at = here;
-		select({ kind: 'address', typed: true, aid, props: aid && !m ? undefined : { label: at.label, m: +m || null }, at: here });
+		select(asFound(at));
 	}
 
 	/** Another district's map, with the same layers and dates. @param {string} slug */
@@ -379,7 +376,7 @@
 		location.assign(mapOf(slug));
 	}
 
-	/** The link to a typed address: only when someone asks for it. */
+	/** The link to a looked-up address, even near someone who tapped Near me: they ask for it. */
 	const copyLink = () => {
 		const { hash } = mapLink(ready ? view?.map : null, d, sel, whole, '', true);
 		return navigator.clipboard.writeText(`${location.origin}${location.pathname}#${hash}`);

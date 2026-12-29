@@ -135,6 +135,13 @@ test('city map: a found address shows its district and its own page', async ({ p
 	await expect(page.locator('.card h2')).toHaveText('Manhattan CD 1');
 	await expect(page.locator('.card')).toContainText('185 GREENWICH STREET');
 	await expect(page.getByRole('link', { name: 'What is at this address' })).toHaveAttribute('href', /address\/\?id=/);
+	// On the district's map its card is open, and it is in the link (#182).
+	await page.getByRole('link', { name: "Open this district's map" }).click();
+	await page.waitForURL('**/mn-cd1/map/**');
+	await waitForMap(page);
+	await expect(page.locator('.panel h2')).toBeVisible();
+	await expect(page.locator('.panel')).toContainText(/greenwich/i);
+	expect(page.url()).toContain('pick=at/40.711541/-74.011421');
 });
 
 test('a slow file cannot bring an older address back', async ({ page }) => {

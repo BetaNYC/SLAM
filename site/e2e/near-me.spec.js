@@ -197,6 +197,31 @@ test('near me, district map: a searched address close to the person leaves the l
 	await far.context.close();
 });
 
+test('near me: an address looked up close to the person never puts the place in the link, on either map (#182)', async ({ browser }) => {
+	const spot = { type: 'Feature', geometry: { type: 'Point', coordinates: [CD9.longitude, CD9.latitude] }, properties: { label: 'THE TYPED LAWN, Brooklyn, NY', addendum: {} } };
+	for (const path of ['/', '/bk-cd9/map/']) {
+		const { page, context, press } = await open(browser, path);
+		await page.route('https://geosearch.planninglabs.nyc/**', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [spot] } }));
+		await press();
+		await expect(page.locator('.near-card, .card .kept').first()).toBeVisible();
+		await page.keyboard.press('Escape');
+		if (!(await page.locator('#addr-search-input').count())) await page.getByRole('button', { name: 'Find an address or neighborhood' }).click();
+		await page.locator('#addr-search-input').fill('the typed lawn');
+		await page.locator('#addr-search-list li').first().click();
+		if (path === '/') {
+			await expect(page.locator('.card')).toContainText('THE TYPED LAWN');
+			expect(await page.getByRole('link', { name: "Open this district's map" }).getAttribute('href')).not.toMatch(/v=|pick=|q=|m=/);
+		} else {
+			await expect(page.locator('.panel')).toContainText('THE TYPED LAWN');
+			await expect.poll(() => page.evaluate(() => location.hash)).toContain('on=');
+			expect(page.url()).not.toMatch(/v=|pick=|q=|sel=/);
+		}
+		const links = await page.evaluate(() => /** @type {any} */ (window).links);
+		expect(links.filter((/** @type {string} */ l) => /40\.6|-73\.9|typed/i.test(l))).toEqual([]);
+		await context.close();
+	}
+});
+
 test('near me, district map: rough, too rough, and another district', async ({ browser }) => {
 	const { page, context, press, clean } = await open(browser, '/bk-cd9/map/', { ...CD9, accuracy: 88 });
 	const card = page.locator('.near-card');
