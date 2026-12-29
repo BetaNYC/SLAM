@@ -17,7 +17,7 @@
 
 <div class="page">
 	<h2 id="list-h">All {nDistricts} community districts, and the big parks and airports</h2>
-	<p>Pick a heading to sort by it. Pick a name to open that district.</p>
+	<p>Pick a heading to sort by it. Pick a name to open that district. At first, boroughs are in the City's own number order: Manhattan is 1, Staten Island is 5.</p>
 	<div class="table-scroll" use:scrollRegion>
 		<table>
 			<caption class="sr-only">Counts for each community district, park and airport</caption>

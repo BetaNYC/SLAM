@@ -19,9 +19,10 @@
 	/** Newest first, as on BoardStat. */
 	const years = $derived([...new Set(d.months.map((k) => k.slice(0, 4)))].reverse());
 	/** What the last pick moved. Gone once the dates change any other way (the bars, Reset, a link). */
-	let moved = $state.raw({ ends: [-1, -1], say: '' });
+	const NONE = { ends: [-1, -1], say: '' };
+	let moved = $state.raw(NONE);
 	$effect(() => {
-		if (moved.say && (moved.ends[0] !== d.from || moved.ends[1] !== d.end)) moved = { ends: [-1, -1], say: '' };
+		if (moved.say && (moved.ends[0] !== d.from || moved.ends[1] !== d.end)) moved = NONE;
 	});
 	/** @param {0 | 1} e @param {string} want YYYY-MM */
 	function pick(e, want) {
@@ -88,7 +89,7 @@
 			{/each}
 			<p>{sharedNote} {RING_NOTE} Tap one school or house of worship to see only its rings.</p>
 		</fieldset>
-		<button type="button" class="plain" onclick={onreset}>Reset to default</button>
+		<button type="button" class="plain" onclick={() => { moved = NONE; onreset(); }}>Reset to default</button>
 	</div>
 	<div class="part"><button type="button" class="plain" onclick={(e) => onreport(e.currentTarget)}>Report a data problem</button></div>
 	<AboutMap {manifest} {bufferFt} {basemapLine} />

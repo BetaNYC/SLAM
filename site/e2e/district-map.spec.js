@@ -183,6 +183,13 @@ for (const [through, calls] of /** @type {[string, number][]} */ ([['2026-12-31'
 			await pick(page, 'Start', '2026', 'December');
 			await expect(page.locator('.dates [role=status]')).toHaveText('');
 			await expect(page.locator('.strip b').first()).toHaveText(fmt(now.filter((f) => f.properties.d >= '2026-12').length));
+			// The end put back to the newest month by the menus: Reset changes no date, and still clears the message.
+			await page.getByRole('button', { name: 'Reset to default' }).click();
+			await pick(page, 'End', '2026', 'June');
+			await page.getByLabel('End Year').selectOption('2027');
+			await expect(page.locator('.dates [role=status]')).toHaveText(`There is no data for Jun 2027, so End is now ${months.at(-1)}.`);
+			await page.getByRole('button', { name: 'Reset to default' }).click();
+			await expect(page.locator('.dates [role=status]')).toHaveText('');
 		}
 		await expect(page.locator('body')).not.toContainText(/NaN|undefined|Invalid/);
 
