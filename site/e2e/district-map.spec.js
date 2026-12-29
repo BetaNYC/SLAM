@@ -678,48 +678,45 @@ const type = async (page) => {
 };
 
 for (const how of ['with no page of its own', 'with its own page', 'found on another district\'s map'])
-	test(`district map: a typed address, ${how}, is in the link only when someone asks for it`, async ({ browser }) => {
+	test(`district map: a looked-up address, ${how}, is in the link, and the link opens its card (#182)`, async ({ browser }) => {
 		const id = busiestAddress();
 		const a = JSON.parse(readFileSync(`static/data/address/${id}.json`, 'utf8'));
 		const other = districts().find((s) => s !== a.district && !M.districts[s].jia) ?? '';
 		const nearby = { label: '12 TYPED STREET, New York, NY', lon: a.lon + 0.0001, lat: a.lat }; // no page of its own
-		const secret = (/** @type {string} */ url) => /typed|sel=|pick=|q=|[?&]m=|lon=/i.test(decodeURIComponent(url)) || url.includes(a.lat.toFixed(4)) || url.includes(nearby.lon.toFixed(4));
 		/** @type {any} */
 		const at = how === 'with its own page' ? { ...nearby, label: a.street, bin: a.bin } : nearby;
 		const path = `/${how.startsWith('found') ? other : a.district}/map/`;
 		const { page, context } = await open(browser, path);
-		/** @type {string[]} */
-		const went = [];
-		page.on('framenavigated', (f) => f === page.mainFrame() && went.push(f.url()));
 		await finds(page, at);
 		await type(page);
 		await page.waitForURL(`**/${a.district}/map/**`);
 		await waitForMap(page);
 		await expect(page.locator('.panel h2')).toHaveText(a.street);
-		await expect(page.locator('.panel')).toContainText('What you looked up stays out of the link until you press this.');
+		await expect(page.locator('.panel')).not.toContainText('stays out of the link');
 		await expect.poll(() => hash(page)).toContain('v=17.00/');
 		await page.getByRole('button', { name: 'Zoom in' }).click(); // the map writes its place again
 		await expect.poll(() => hash(page)).toContain('v=18.00/');
-		expect([page.url(), ...went].filter(secret)).toEqual([]);
+		const shared = page.url();
+		expect(new URL(shared).search).toBe(''); // only after the #, which no server gets
+		expect(shared).toContain(`sel=${id}`);
+		expect(shared).toContain(`pick=at/${a.lat.toFixed(6)}/${at.lon.toFixed(6)}`);
+		if (!at.bin) expect(decodeURIComponent(shared)).toContain('q=12 TYPED STREET');
 		expect(await page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]))).not.toMatch(/typed|lon/i);
 
 		await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (/** @type {string} */ t) => void (/** @type {any} */ (window).copied = t) } })); // not every browser lets a test read the real one
 		await page.getByRole('button', { name: 'Copy a link to this address' }).click();
 		await expect(page.locator('.panel')).toContainText('Link copied. Anyone with it can see this address.');
-		expect(secret(page.url())).toBe(false);
-		const link = await page.evaluate(() => /** @type {any} */ (window).copied);
-		expect(link).toContain(`sel=${id}`);
-		expect(link).toContain('pick=at/');
-		// Closing the card does not give it away, and the copied link opens the same card, and keeps it.
+		expect(await page.evaluate(() => /** @type {any} */ (window).copied)).toBe(shared);
+		// With the card closed the link has no address, and the shared one opens the same card, and keeps it.
 		await page.keyboard.press('Escape');
 		await expect(page.locator('.card')).toHaveCount(0);
-		expect(secret(page.url())).toBe(false);
+		expect(page.url()).not.toMatch(/sel=|pick=|q=/);
 		await page.goto('about:blank');
-		await page.goto(link);
+		await page.goto(shared);
 		await waitForMap(page);
 		await expect(page.locator('.panel h2')).toHaveText(a.street);
 		if (!at.bin) await expect(page.locator('.panel')).toContainText('You searched for 12 TYPED STREET');
-		expect(await hash(page)).toContain('pick=at/');
+		expect(page.url()).toBe(shared);
 		expect(await axe(page)).toEqual([]);
 		await context.close();
 	});
@@ -755,7 +752,7 @@ for (const from of ['map/', ''])
 		await context.close();
 	});
 
-test('a typed address with nothing on file, from another page: the map opens on it, and the link does not say so', async ({ browser }) => {
+test('a typed address with nothing on file, from another page: the map opens on it, and so does its link (#182)', async ({ browser }) => {
 	const [lon, lat] = [-73.9691, 40.6613]; // in Prospect Park
 	const { page, context } = await open(browser, '/');
 	await page.goto('/glossary/');
@@ -765,7 +762,11 @@ test('a typed address with nothing on file, from another page: the map opens on 
 	await waitForMap(page);
 	await expect(page.locator('.panel h2')).toHaveText('THE TYPED LAWN, Brooklyn, NY');
 	await expect.poll(() => hash(page)).toContain('v=17.00/');
-	expect(page.url()).not.toMatch(/lon=|typed|pick=/i);
+	await expect.poll(() => hash(page)).toContain('pick=at/40.661300/-73.969100&q=THE%20TYPED%20LAWN');
+	expect(new URL(page.url()).search).toBe('');
+	await page.reload();
+	await waitForMap(page);
+	await expect(page.locator('.panel h2')).toHaveText('THE TYPED LAWN, Brooklyn, NY');
 	// An older link that holds the place still opens it.
 	await page.goto(`/bk-cd9/map/?lon=${lon}&lat=${lat}`);
 	await waitForMap(page);

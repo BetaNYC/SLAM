@@ -4,11 +4,14 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import { CLOSE } from '#lib/ui/icons.js';
 	import { MEASURES } from '#lib/cityMap.js';
+	import { foundLink } from '#lib/districtLink.js';
 	import { NOT_KEPT, roughWords } from '#lib/nearMe.js';
 
 	/** `at`: the address or the place that led here, if one did.
-	 * @type {{area: import('#lib/cityMap.js').Area, at?: {label?: string, href?: string, m?: number, maybe?: boolean}, onclose: () => void, card?: HTMLElement}} */
+	 * @type {{area: import('#lib/cityMap.js').Area, at?: {lon: number, lat: number, label?: string, href?: string, m?: number, maybe?: boolean}, onclose: () => void, card?: HTMLElement}} */
 	let { area, at, onclose, card = $bindable() } = $props();
+	/** An address someone looked up opens on the map too. */
+	const spot = $derived(at?.label ? foundLink({ ...at, label: at.label }) : '');
 	const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
 </script>
 
@@ -21,7 +24,7 @@
 	<dl>
 		{#each MEASURES as x, i (x.key)}<div><dt>{x.words}</dt><dd>{fmt(area.n[i])}</dd></div>{/each}
 	</dl>
-	<a class="go" href={resolve('/[district]/map', { district: area.slug })}>Open this district's map</a>
+	<a class="go" href={resolve('/[district]/map', { district: area.slug }) + spot}>Open this district's map</a>
 	<p class="more">
 		<a href={resolve('/[district]', { district: area.slug })}>See it as a list</a>
 		{#if at?.href}<a href={at.href}>What is at this address</a>{/if}

@@ -64,7 +64,7 @@
 		if (h && (document.activeElement === document.body || document.activeElement === null)) h.focus();
 	});
 
-	/** What became of the link to a typed address. */
+	/** What became of the link to a looked-up address. */
 	let copied = $state('');
 	$effect(() => {
 		void sel;
@@ -94,7 +94,7 @@
 {#snippet copyButton()}
 	{#if oncopy}
 		<p><button class="btn" type="button" onclick={copy}>Copy a link to this address</button></p>
-		<p class="small" role="status">{copied || 'What you looked up stays out of the link until you press this.'}</p>
+		<p class="small" role="status">{copied}</p>
 	{/if}
 {/snippet}
 

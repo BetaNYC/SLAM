@@ -174,6 +174,10 @@
 		visit counter or to an AI service.
 	</p>
 	<p>
+		An address you look up on a district's map goes in the page's link, after the <code>#</code>, so
+		you can share it. Anyone with the link can see that address.
+	</p>
+	<p>
 		No address you look up is part of the visit count. Every address page is counted as the same page,
 		<code>/address/</code>, with the title "Address", because the page's own title is the street. The
 		code for the address and the map's position are never sent.

@@ -4,7 +4,7 @@
 	// Suggestions come from GeoSearch /v2/autocomplete in the browser (keyless). Picking one
 	// finds the address page for its BIN, else the nearest page within the pipeline's radius, else none, and
 	// tells the page (`onarea`). Nothing typed or picked is kept: no localStorage, no cookies, fetches use no-store.
-	// (On its way to another district's map it is in this page's memory: districtLink.js.)
+	// (A district's map puts a found address in its link; on its way to another map it is in this page's memory: districtLink.js.)
 	import { onDestroy } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';

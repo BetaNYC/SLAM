@@ -41,6 +41,7 @@ test('near someone, the link says the address but never the place (#156)', () =>
 	const r = records.find((f) => f.properties.aid);
 	assert.deepEqual(cardLink(asRecord(r), records, places, () => true), { sel: r.properties.aid, pick: null, q: null, m: null });
 	assert.deepEqual(cardLink({ kind: 'address', at: [-73.95, 40.66], props: { label: 'my home', m: 3 } }, records, places, () => true), { sel: null, pick: null, q: null, m: null });
+	assert.equal(cardLink({ kind: 'address', aid: r.properties.aid, at: [-73.95, 40.66], props: { label: 'my home', m: 3 } }, records, places, () => true).sel, null, 'not the page of a neighbor');
 	assert.deepEqual(cardLink({ kind: 'area', props: { slug: 'qn-cd1' } }, records, places, never).pick, null);
 	assert.deepEqual(cardLink(null, records, places, never), { sel: null, pick: null, q: null, m: null });
 });

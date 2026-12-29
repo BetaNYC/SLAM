@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-29: A link to a map keeps the address you looked up
+
+- **Tags:** Site
+- **What changed:** When you look up an address on a district's map, the page's link has that address in it, as it does when you tap one. Copy the link from the top of your browser to share it, and it opens the same map with that address's card. Since December 27, an address you typed stayed out of the link until you pressed "Copy a link to this address"; that was a mistake. The button is still there. An address you look up on the front page now opens on the district's map too, when you press "Open this district's map". "Near me" has not changed: where you are is never in the link and never saved. The visit counter still never gets an address.
+- **If you used the old numbers:** No count changed. Old links work as before.
+- **More detail:** [Issue 182](https://github.com/BetaNYC/SLAM/issues/182)
+
 ## 2026-12-29: Pick 311 dates by year, then month
 
 - **Tags:** Site

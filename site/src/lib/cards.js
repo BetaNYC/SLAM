@@ -2,7 +2,7 @@
 // Plain functions, tested in tests/cards.test.js.
 import { pointSummaries } from './c311Display.js';
 
-/** @typedef {{kind: 'record' | 'address' | 'c311point' | 'sw' | 'area', aid?: string, props?: any, at?: [number, number], typed?: boolean}} Sel `typed`: an address someone typed here. */
+/** @typedef {{kind: 'record' | 'address' | 'c311point' | 'sw' | 'area', aid?: string, props?: any, at?: [number, number], typed?: boolean}} Sel `typed`: an address someone looked up here. */
 
 /** Same coordinates, to the 6 decimals the files and links have. @param {number[]} a @param {number[]} b */
 export const same = (a, b) => Math.abs(a[0] - b[0]) < 6e-7 && Math.abs(a[1] - b[1]) < 6e-7;
@@ -17,6 +17,13 @@ export const asRecord = (f) => ({ kind: 'record', aid: f.properties.aid || undef
 export const asPlace = (f) => ({ kind: 'sw', props: f.properties, at: f.geometry.coordinates });
 /** @param {any[]} calls @param {any} at @returns {Sel} */
 export const asSpot = (calls, at) => ({ kind: 'c311point', aid: summary(calls, at)?.aid || undefined, at });
+
+/** An address someone looked up. A page nearby stands in for one with none of its own: `m` is how far away it is (#59).
+ * @param {{label: string, lon: number, lat: number, href?: string}} o @returns {Sel} */
+export function asFound({ label, lon, lat, href }) {
+	const { id: aid, m } = Object.fromEntries(new URLSearchParams(href?.split('?')[1]));
+	return { kind: 'address', typed: true, aid, props: aid && !m ? undefined : { label, m: +m || null }, at: [lon, lat] };
+}
 
 /** What else is drawn at exactly the open dot's spot, under it. An address's own card lists all its records.
  * @param {Sel | null} sel @param {Record<string, boolean>} on @param {any[]} records @param {any[]} places @returns {Sel[]} */
@@ -37,7 +44,7 @@ export function cardLink(sel, records, places, hides) {
 	const list = sel?.kind === 'sw' ? places : sel?.kind === 'record' ? records : null;
 	const i = at && list ? atSpot(list, at).findIndex((f) => f.properties === sel?.props) : 0;
 	return {
-		sel: sel?.aid ?? null,
+		sel: (at || !sel?.props?.m ? sel?.aid : null) ?? null, // never a neighbor's page without saying so
 		pick: at && sel ? { kind: PICK[sel.kind], lon: at[0], lat: at[1], i } : null,
 		q: at && sel?.kind === 'address' ? sel.props?.label : null,
 		m: at && sel?.kind === 'address' ? sel.props?.m : null
