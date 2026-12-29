@@ -1,10 +1,13 @@
 // The front page (#152): the search always has a way back, the card never covers it, and the list
 // works with no map and with no JavaScript.
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { districts, waitForMap } from './pages.js';
 
 const d = districts()[0];
+/** The boroughs in this build. */
+const boroughs = Object.values(JSON.parse(readFileSync('build/data/manifest.json', 'utf8')).districts).map((x) => x.borough);
 const FIND = { name: 'Find an address or neighborhood' };
 const SIZES = [[377, 580], [669, 820], [951, 537], [390, 844], [1280, 620], [1440, 900]];
 
@@ -75,11 +78,24 @@ test('city map: opens on the whole city with no district picked, and says why th
 	await expect(page.locator('#area')).toHaveValue('');
 	await expect(page.locator('.card')).toHaveCount(0);
 	expect(new URL(page.url()).hash).toBe('');
+	const order = ['Manhattan', 'Bronx', 'Brooklyn', 'Queens', 'Staten Island'].filter((b) => boroughs.includes(b));
+	// Every borough is on the screen: the map names the district under the mouse.
+	const canvas = page.locator('#map canvas');
+	const r = /** @type {any} */ (await canvas.boundingBox());
+	const seen = new Set();
+	for (let x = 0.05; x < 1; x += 0.05)
+		for (let y = 0.05; y < 1; y += 0.05) {
+			await page.mouse.move(r.x + x * r.width, r.y + y * r.height);
+			seen.add(((await canvas.getAttribute('title')) ?? '').split(' CD ')[0]);
+		}
+	expect(order.filter((b) => !seen.has(b))).toEqual([]);
 	const options = page.getByRole('button', { name: 'Map options', exact: true });
 	if (await options.count()) await options.click();
 	await expect(page.locator('aside details[open], aside [aria-current]')).toHaveCount(0);
 	await expect(page.locator('aside')).toContainText('no dates to pick');
 	await expect(page.locator('aside')).toContainText("in the City's own number order");
+	expect(await page.locator('aside details:not(.about) summary').evaluateAll((l) => l.map((e) => e.firstChild?.textContent))).toEqual(order);
+	expect(await page.locator('#area optgroup').evaluateAll((l) => l.map((e) => /** @type {any} */ (e).label))).toEqual(order);
 });
 
 test('city map: the list sorts, keeps the map out of the way, and passes axe with the card and options open', async ({ page }) => {

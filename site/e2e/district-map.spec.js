@@ -100,7 +100,28 @@ test('district map: dates are a year, then a month, as on BoardStat; the other e
 	expect(await hash(page)).toContain('from=2025-03&to=2025-03');
 	await page.getByRole('button', { name: 'Reset to default' }).click();
 	await expect(said).toHaveText('');
+	// The same month, picked on the bars: nothing was moved, so the old message stays away.
+	const r = /** @type {any} */ (await page.locator('.bars').boundingBox());
+	const at = (2025 - 2022) * 12 + 2;
+	await page.mouse.click(r.x + ((at + 0.5) * r.width) / (await page.locator('.bars i').count()), r.y + 20);
+	expect(await picked(page)).toEqual(['2025', 'March', '2025', 'March']);
+	await expect(said).toHaveText('');
 	await context.close();
+});
+
+test('district map: going back with Shift+Tab, no date menu hides under the panel\'s heading (#180)', async ({ browser }) => {
+	for (const size of [[360, 740], [1366, 768]]) {
+		const { page, context } = await open(browser, `/${d}/map/`, size);
+		if (await page.getByRole('button', { name: 'Map options', exact: true }).count()) await page.getByRole('button', { name: 'Map options', exact: true }).click();
+		await page.getByRole('button', { name: 'Reset to default' }).focus();
+		for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement?.id === 'start-year')); i++) {
+			await page.keyboard.press('Shift+Tab');
+			const gap = await page.evaluate(() => /** @type {any} */ (document.activeElement).getBoundingClientRect().top - /** @type {any} */ (document.querySelector('aside .top')).getBoundingClientRect().bottom);
+			expect(gap).toBeGreaterThanOrEqual(0);
+		}
+		await expect(page.locator('#start-year')).toBeFocused();
+		await context.close();
+	}
 });
 
 test('district map: dates change 311 only, by menu and by dragging the bars', async ({ browser }) => {
@@ -158,9 +179,10 @@ for (const [through, calls] of /** @type {[string, number][]} */ ([['2026-12-31'
 			await pick(page, 'Start', '2026', 'June');
 			await page.getByLabel('Start Year').selectOption('2027');
 			await expect(page.locator('.dates [role=status]')).toHaveText(`There is no data for Jun 2027, so Start is now ${months.at(-1)}.`);
-			await page.getByLabel('Start Month').selectOption('January');
+			expect(await picked(page)).toEqual(['2027', MONTHS[+through.slice(5, 7) - 1], '2027', MONTHS[+through.slice(5, 7) - 1]]);
+			await pick(page, 'Start', '2026', 'December');
 			await expect(page.locator('.dates [role=status]')).toHaveText('');
-			await expect(page.locator('.strip b').first()).toHaveText(fmt(calls));
+			await expect(page.locator('.strip b').first()).toHaveText(fmt(now.filter((f) => f.properties.d >= '2026-12').length));
 		}
 		await expect(page.locator('body')).not.toContainText(/NaN|undefined|Invalid/);
 

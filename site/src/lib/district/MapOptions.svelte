@@ -18,9 +18,11 @@
 	const ENDS = ['Start', 'End'];
 	/** Newest first, as on BoardStat. */
 	const years = $derived([...new Set(d.months.map((k) => k.slice(0, 4)))].reverse());
-	/** What the last pick moved, for as long as those dates are the ones shown. */
+	/** What the last pick moved. Gone once the dates change any other way (the bars, Reset, a link). */
 	let moved = $state.raw({ ends: [-1, -1], say: '' });
-	const say = $derived(moved.ends[0] === d.from && moved.ends[1] === d.end ? moved.say : '');
+	$effect(() => {
+		if (moved.say && (moved.ends[0] !== d.from || moved.ends[1] !== d.end)) moved = { ends: [-1, -1], say: '' };
+	});
 	/** @param {0 | 1} e @param {string} want YYYY-MM */
 	function pick(e, want) {
 		moved = pickEnd(d.months, [d.from, d.end], e, want);
@@ -53,7 +55,7 @@
 				{#each MONTHS as name, n (name)}{@const k = String(n + 1).padStart(2, '0')}<option value={k} disabled={!d.months.includes(`${y}-${k}`)}>{name}</option>{/each}
 			</select></label>
 		{/each}
-		<p role="status">{say}</p>
+		<p role="status">{moved.say}</p>
 		<p>Dates change 311 complaints only. Everything else here is what is on file now, not what happened in a year or month, so it stays the same. 311 complaints go through {dayName(manifest.complaints_311.through)}.</p>
 	</fieldset>
 	<div class="part">
