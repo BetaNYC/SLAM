@@ -5,7 +5,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import { CLOSE } from '#lib/ui/icons.js';
 	import { C311_GROUPS, SOURCE_COLOR, SOURCE_HOLLOW, SW_COLOR } from '#lib/format.js';
-	import { dayName, monthName } from '#lib/months.js';
+	import { MONTHS, dayName, pickEnd } from '#lib/months.js';
 	import { LICENSE_GROUPS, RING_COLOR, RING_LAYER_NAME, RING_NOTE, groupRingSpecs, ringLegendText, ringSharedNote, ringSpecs } from '#lib/rings.js';
 
 	/** `d`: the switches and counts. `c`: the district's own counts. `search`: the search box, when it belongs here.
@@ -15,6 +15,17 @@
 	let { d, c, manifest, ringFt, bufferFt, basemapLine, search, onflip, onmonths, onchanged, onreset, onreport, onclose, panel = $bindable() } = $props();
 	const sharedNote = $derived(ringSharedNote(ringSpecs(ringFt, { liquor: d.on.rings_liquor, cannabis: d.on.rings_cannabis })));
 	const fmt = (/** @type {number} */ n) => n.toLocaleString('en-US');
+	const ENDS = ['Start', 'End'];
+	/** Newest first, as on BoardStat. */
+	const years = $derived([...new Set(d.months.map((k) => k.slice(0, 4)))].reverse());
+	/** What the last pick moved, for as long as those dates are the ones shown. */
+	let moved = $state.raw({ ends: [-1, -1], say: '' });
+	const say = $derived(moved.ends[0] === d.from && moved.ends[1] === d.end ? moved.say : '');
+	/** @param {0 | 1} e @param {string} want YYYY-MM */
+	function pick(e, want) {
+		moved = pickEnd(d.months, [d.from, d.end], e, want);
+		onmonths(moved.ends[0], moved.ends[1]);
+	}
 </script>
 
 {#snippet row(/** @type {string} */ k, /** @type {string} */ words, /** @type {string} */ color, /** @type {string} */ shape, /** @type {string | number} */ n)}
@@ -34,11 +45,16 @@
 	{#if search}<div class="part">{@render search()}</div>{/if}
 	<fieldset class="part dates">
 		<legend>Dates of 311 complaints</legend>
-		<label for="from">From</label>
-		<select id="from" value={d.from} onchange={(e) => onmonths(+e.currentTarget.value, d.end)}>{#each d.months as k, i (k)}<option value={i}>{monthName(k)}</option>{/each}</select>
-		<label for="to">To</label>
-		<select id="to" value={d.end} onchange={(e) => onmonths(d.from, +e.currentTarget.value)}>{#each d.months as k, i (k)}<option value={i}>{monthName(k)}</option>{/each}</select>
-		<p>Dates change 311 complaints only. The data goes through {dayName(manifest.complaints_311.through)}.</p>
+		{#each ENDS as word, i (word)}
+			{@const e = /** @type {0 | 1} */ (i)}
+			{@const [y, m] = d.months[e ? d.end : d.from].split('-')}
+			<label>{word} Year<select id="{word.toLowerCase()}-year" value={y} onchange={(ev) => pick(e, `${ev.currentTarget.value}-${m}`)}>{#each years as x (x)}<option>{x}</option>{/each}</select></label>
+			<label>{word} Month<select id="{word.toLowerCase()}-month" value={m} onchange={(ev) => pick(e, `${y}-${ev.currentTarget.value}`)}>
+				{#each MONTHS as name, n (name)}{@const k = String(n + 1).padStart(2, '0')}<option value={k} disabled={!d.months.includes(`${y}-${k}`)}>{name}</option>{/each}
+			</select></label>
+		{/each}
+		<p role="status">{say}</p>
+		<p>Dates change 311 complaints only. Everything else here is what is on file now, not what happened in a year or month, so it stays the same. 311 complaints go through {dayName(manifest.complaints_311.through)}.</p>
 	</fieldset>
 	<div class="part">
 		<h2>What the map shows</h2>
@@ -82,9 +98,11 @@
 	fieldset.part { padding: 12px 0; border-bottom: 1px solid #7f9fd0; }
 	legend { padding: 8px 0 2px; font: 700 14px var(--font-head); }
 	.part > h2, .dates legend { font-size: 15px; }
-	.dates { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 6px; }
-	.dates label { margin: 0; font: inherit; font-weight: 700; }
-	.dates p { grid-column: 1 / -1; font-size: 13px; }
+	.dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+	.dates label { min-width: 0; margin: 0; font: inherit; font-size: 13px; font-weight: 700; }
+	.dates select { display: block; margin-top: 3px; font-weight: 400; }
+	.dates p { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+	.dates p:empty { position: absolute; }
 	.k { display: flex; align-items: center; gap: 9px; min-height: max(32px, var(--h)); cursor: pointer; }
 	.k input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #14305e; }
 	.k b { margin-left: auto; font-variant-numeric: tabular-nums; }

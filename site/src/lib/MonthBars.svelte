@@ -1,5 +1,5 @@
 <script>
-	// 311 complaints by month, as bars (#142). Drag across them to pick months; the From and To menus do the
+	// 311 complaints by month, as bars (#142). Drag across them to pick months; the Start and End menus do the
 	// same for the keyboard and a screen reader, so to those this is one picture with a sentence.
 	import { monthName } from '#lib/months.js';
 
@@ -33,7 +33,7 @@
 	}
 </script>
 
-<div class="months" class:early={n.length - (years.at(-1)?.i ?? 0) < 12} role="img" aria-label="{span}: {total} 311 complaints. Use the From and To menus in Map options to change the months."
+<div class="months" class:early={n.length - (years.at(-1)?.i ?? 0) < 12} role="img" aria-label="{span}: {total} 311 complaints. Use the Start and End menus in Map options to change the months."
 	onpointerdown={down} onpointermove={(e) => drag && (drag = [drag[0], at(e)])} onpointerup={up} onpointercancel={() => (drag = null)}>
 	<div class="bars" bind:this={bars}>
 		{#each n as v, i (i)}<i class:on={i >= lo && i <= hi} class:part={part && i === n.length - 1} style="height:{(v / most) * 100}%" title="{monthName(months[i])}: {v.toLocaleString('en-US')}"></i>{/each}

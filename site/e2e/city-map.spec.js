@@ -69,6 +69,19 @@ test('city map: at 466x678, nothing to tap or read is under Safari\'s own button
 	await context.close();
 });
 
+test('city map: opens on the whole city with no district picked, and says why there are no dates (#180)', async ({ page }) => {
+	await page.goto('/');
+	await waitForMap(page);
+	await expect(page.locator('#area')).toHaveValue('');
+	await expect(page.locator('.card')).toHaveCount(0);
+	expect(new URL(page.url()).hash).toBe('');
+	const options = page.getByRole('button', { name: 'Map options', exact: true });
+	if (await options.count()) await options.click();
+	await expect(page.locator('aside details[open], aside [aria-current]')).toHaveCount(0);
+	await expect(page.locator('aside')).toContainText('no dates to pick');
+	await expect(page.locator('aside')).toContainText("in the City's own number order");
+});
+
 test('city map: the list sorts, keeps the map out of the way, and passes axe with the card and options open', async ({ page }) => {
 	await page.goto('/');
 	await waitForMap(page);
