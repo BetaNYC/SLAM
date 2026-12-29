@@ -7,6 +7,13 @@ This page lists the changes to SLAM, the Street License and Activity Map, that a
 
 To report a bug in SLAM, or to ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/SLAM/issues).
 
+## 2026-12-29: Pick 311 dates by year, then month
+
+- **Tags:** Site
+- **What changed:** On a district's map, the dates of 311 complaints are four menus now: start year, start month, end year and end month, as on BoardStat. Before, each menu had every month of every year in one long list. If you pick a start after the end, the other one moves with it and the map says so. Map options on the front page now says why it has no dates: licenses, outdoor dining and street events are lists of what is on file now. It also says why Manhattan is first in the lists of districts: the City numbers the boroughs that way. The map still opens on the whole city.
+- **If you used the old numbers:** No count changed. Old links with dates work as before.
+- **More detail:** [Issue 180](https://github.com/BetaNYC/SLAM/issues/180)
+
 ## 2026-12-27: The street map is the one BoardStat uses
 
 - **Tags:** Site

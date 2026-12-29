@@ -6,7 +6,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { busiestAddress, districts, smallStreets, waitForMap } from './pages.js';
 import { CALLS, pack, unpack } from '../src/lib/dotFile.js';
 import { C311_GROUPS } from '../src/lib/format.js';
-import { dayName, monthName, monthsBetween } from '../src/lib/months.js';
+import { MONTHS, dayName, monthName, monthsBetween } from '../src/lib/months.js';
 
 const M = JSON.parse(readFileSync('static/data/manifest.json', 'utf8'));
 const d = districts().includes('bk-cd9') ? 'bk-cd9' : districts()[0];
@@ -81,12 +81,55 @@ test('district map: opens with only liquor and 311 on, and a switch is in the li
 	await context.close();
 });
 
+/** Pick a year, then a month. @param {import('@playwright/test').Page} page @param {'Start' | 'End'} end @param {string} year @param {string} month */
+async function pick(page, end, year, month) {
+	await page.getByLabel(`${end} Year`).selectOption(year);
+	await page.getByLabel(`${end} Month`).selectOption(month);
+}
+/** What the four menus say. @param {import('@playwright/test').Page} page */
+const picked = (page) => page.locator('.dates select').evaluateAll((l) => l.map((e) => /** @type {HTMLSelectElement} */ (e).selectedOptions[0].text));
+
+test('district map: dates are a year, then a month, as on BoardStat; the other end follows; an older link still opens (#180)', async ({ browser }) => {
+	const { page, context } = await open(browser, `/${d}/map/#on=c311&from=2023-03&to=2024-05`);
+	expect(await page.locator('.dates label').evaluateAll((l) => l.map((e) => e.firstChild?.textContent))).toEqual(['Start Year', 'Start Month', 'End Year', 'End Month']);
+	expect(await picked(page)).toEqual(['2023', 'March', '2024', 'May']);
+	const said = page.locator('.dates [role=status]');
+	await page.getByLabel('Start Year').selectOption('2025');
+	expect(await picked(page)).toEqual(['2025', 'March', '2025', 'March']);
+	await expect(said).toHaveText('End moved to Mar 2025 too, because Start cannot be after End.');
+	expect(await hash(page)).toContain('from=2025-03&to=2025-03');
+	await page.getByRole('button', { name: 'Reset to default' }).click();
+	await expect(said).toHaveText('');
+	// The same month, picked on the bars: nothing was moved, so the old message stays away.
+	const r = /** @type {any} */ (await page.locator('.bars').boundingBox());
+	const at = (2025 - 2022) * 12 + 2;
+	await page.mouse.click(r.x + ((at + 0.5) * r.width) / (await page.locator('.bars i').count()), r.y + 20);
+	expect(await picked(page)).toEqual(['2025', 'March', '2025', 'March']);
+	await expect(said).toHaveText('');
+	await context.close();
+});
+
+test('district map: going back with Shift+Tab, no date menu hides under the panel\'s heading (#180)', async ({ browser }) => {
+	for (const size of [[360, 740], [1366, 768]]) {
+		const { page, context } = await open(browser, `/${d}/map/`, size);
+		if (await page.getByRole('button', { name: 'Map options', exact: true }).count()) await page.getByRole('button', { name: 'Map options', exact: true }).click();
+		await page.getByRole('button', { name: 'Reset to default' }).focus();
+		for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement?.id === 'start-year')); i++) {
+			await page.keyboard.press('Shift+Tab');
+			const gap = await page.evaluate(() => /** @type {any} */ (document.activeElement).getBoundingClientRect().top - /** @type {any} */ (document.querySelector('aside .top')).getBoundingClientRect().bottom);
+			expect(gap).toBeGreaterThanOrEqual(0);
+		}
+		await expect(page.locator('#start-year')).toBeFocused();
+		await context.close();
+	}
+});
+
 test('district map: dates change 311 only, by menu and by dragging the bars', async ({ browser }) => {
 	const { page, context } = await open(browser, `/${d}/map/`);
 	const calls = JSON.parse(readFileSync(`static/data/${d}/points-311.geojson`, 'utf8')).features;
 	const n = calls.filter((/** @type {any} */ f) => f.properties.d >= '2023-01' && f.properties.d < '2024-01').length;
-	await page.locator('#from').selectOption({ label: 'Jan 2023' });
-	await page.locator('#to').selectOption({ label: 'Dec 2023' });
+	await pick(page, 'Start', '2023', 'January');
+	await pick(page, 'End', '2023', 'December');
 	await expect(page.locator('.strip b').first()).toHaveText(fmt(n));
 	await expect(page.locator('.strip strong').first()).toHaveText(fmt(M.districts[d].counts.liquor_active));
 	expect(await hash(page)).toContain('from=2023-01&to=2023-12');
@@ -107,6 +150,7 @@ for (const [through, calls] of /** @type {[string, number][]} */ ([['2026-12-31'
 	test(`district map and address: 311 through ${through}`, async ({ browser }) => {
 		const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
 		const page = await context.newPage();
+		await page.clock.setFixedTime('2027-01-03T12:00:00-05:00');
 		/** Every page and file says the data goes through that day. @param {string} t */
 		const then = (t) => t.replaceAll(M.complaints_311.through, through).replaceAll(dayName(M.complaints_311.through), dayName(through));
 		await page.route((u) => /\/(map\/|address\/)$/.test(u.pathname), async (r) => r.fulfill({ contentType: 'text/html', body: then(await (await r.fetch()).text()) }));
@@ -116,8 +160,14 @@ for (const [through, calls] of /** @type {[string, number][]} */ ([['2026-12-31'
 		await page.goto(`/${d}/map/`);
 		await waitForMap(page);
 		const months = monthsBetween(M.complaints_311.start, through).map(monthName);
-		for (const id of ['#from', '#to']) expect(await page.locator(`${id} option`).allInnerTexts()).toEqual(months);
-		expect(await page.locator('#from, #to').evaluateAll((l) => l.map((e) => /** @type {HTMLSelectElement} */ (e).selectedOptions[0].text))).toEqual([months[0], months.at(-1)]);
+		const inMenus = [...new Set(months.map((m) => m.slice(-4)))].reverse();
+		for (const w of ['Start', 'End']) {
+			expect(await page.getByLabel(`${w} Year`).locator('option').allInnerTexts()).toEqual(inMenus); // no 2027 until there is data for it
+			expect(await page.getByLabel(`${w} Month`).locator('option').count()).toBe(12);
+		}
+		expect(await picked(page)).toEqual(['2022', 'January', through.slice(0, 4), MONTHS[+through.slice(5, 7) - 1]]);
+		// The months the City has not posted cannot be picked.
+		expect(await page.getByLabel('End Month').locator('option:not([disabled])').count()).toBe(+through.slice(5, 7));
 		await expect(page.locator('.bars i')).toHaveCount(months.length);
 		await expect(page.locator('.strip b').first()).toHaveText(fmt(now.length));
 		// The newest year's name is wider than its first bars, and the key is right beside it.
@@ -125,8 +175,21 @@ for (const [through, calls] of /** @type {[string, number][]} */ ([['2026-12-31'
 		const key = /** @type {any} */ (await page.locator('.strip ul').boundingBox());
 		expect(name.x + name.width).toBeLessThan(key.x);
 		if (calls) {
-			await page.locator('#from').selectOption({ label: 'Jan 2027' });
-			await expect(page.locator('.strip b').first()).toHaveText(fmt(calls));
+			// From June, straight to the new year: it has no June yet, so the menus say what they did instead.
+			await pick(page, 'Start', '2026', 'June');
+			await page.getByLabel('Start Year').selectOption('2027');
+			await expect(page.locator('.dates [role=status]')).toHaveText(`There is no data for Jun 2027, so Start is now ${months.at(-1)}.`);
+			expect(await picked(page)).toEqual(['2027', MONTHS[+through.slice(5, 7) - 1], '2027', MONTHS[+through.slice(5, 7) - 1]]);
+			await pick(page, 'Start', '2026', 'December');
+			await expect(page.locator('.dates [role=status]')).toHaveText('');
+			await expect(page.locator('.strip b').first()).toHaveText(fmt(now.filter((f) => f.properties.d >= '2026-12').length));
+			// The end put back to the newest month by the menus: Reset changes no date, and still clears the message.
+			await page.getByRole('button', { name: 'Reset to default' }).click();
+			await pick(page, 'End', '2026', 'June');
+			await page.getByLabel('End Year').selectOption('2027');
+			await expect(page.locator('.dates [role=status]')).toHaveText(`There is no data for Jun 2027, so End is now ${months.at(-1)}.`);
+			await page.getByRole('button', { name: 'Reset to default' }).click();
+			await expect(page.locator('.dates [role=status]')).toHaveText('');
 		}
 		await expect(page.locator('body')).not.toContainText(/NaN|undefined|Invalid/);
 
@@ -208,9 +271,9 @@ test('district map: an open 311 spot follows the dates, and its link opens the s
 	await page.waitForTimeout(500);
 	await middle(page);
 	await expect(page.locator('.panel')).toContainText(`${fmt(here.length)} 311 complaint`);
-	await page.locator('#from').focus();
-	await page.locator('#from').selectOption({ label: 'Jan 2025' });
-	await expect(page.locator('#from')).toBeFocused(); // the card changes without taking the keyboard
+	await page.getByLabel('Start Year').focus();
+	await page.getByLabel('Start Year').selectOption('2025');
+	await expect(page.getByLabel('Start Year')).toBeFocused(); // the card changes without taking the keyboard
 	await expect(page.locator('.panel')).toContainText(`${fmt(n)} 311 complaint`);
 	await page.locator('#dots').selectOption('dots');
 	expect(await hash(page)).toContain('pick=c311/');
@@ -437,7 +500,7 @@ test('district map: a 3D link opens with the disks it was shared with, from befo
 test('district map: the menu opens another district with the same layers, and the whole city', async ({ browser }) => {
 	const { page, context } = await open(browser, `/${d}/map/`);
 	await box(page, 'Outdoor dining permits').check();
-	await page.locator('#from').selectOption({ label: 'Jan 2024' });
+	await pick(page, 'Start', '2024', 'January');
 	const other = districts().find((s) => s !== d && !M.districts[s].jia) ?? '';
 	await page.locator('#area').selectOption(other);
 	await page.waitForURL(new RegExp(`/${other}/map/`));
@@ -481,7 +544,7 @@ test('district map: by keyboard, from the menu to a layer, and Escape puts thing
 		seen.push(f.name);
 		expect.soft(f.ring, `focus ring on "${f.name}"`).toBe(true);
 	}
-	for (const want of ['Community district', 'List', 'Zoom in', '3D', 'Close map options', 'Near me', 'From', 'Active licenses']) expect(seen.some((s) => s.startsWith(want)), `${want} in ${seen.join(' > ')}`).toBe(true);
+	for (const want of ['Community district', 'List', 'Zoom in', '3D', 'Close map options', 'Near me', 'Start Year', 'Start Month', 'End Year', 'End Month', 'Active licenses']) expect(seen.some((s) => s.startsWith(want)), `${want} in ${seen.join(' > ')}`).toBe(true);
 	await page.keyboard.press('Space');
 	await expect(box(page, 'Active licenses')).not.toBeChecked();
 	await page.keyboard.press('Escape');

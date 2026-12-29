@@ -24,8 +24,10 @@
 		<select id="by" value={k} onchange={(e) => onshade(+e.currentTarget.value)}>
 			{#each MEASURES as x, i (x.key)}<option value={i}>{x.title}</option>{/each}
 		</select>
+		<p>These counts are what is on file now, not what happened in a year or month, so there are no dates to pick. Each district's own map has 311 complaints by year and month.</p>
 	</div>
 	<h3>Pick a district</h3>
+	<p>Boroughs are in the City's own number order: Manhattan is 1, Staten Island is 5.</p>
 	{#each boroughs as b (b)}
 		<details>
 			<summary>{b}<small>{all.filter((a) => a.borough === b && a.cb).length} districts</small></summary>
@@ -44,6 +46,8 @@
 </aside>
 
 <style>
+	#by + p { margin-top: 8px; }
+	#by + p, h3 + p { font-size: 13px; }
 	summary small { margin-left: auto; font-weight: 400; font-size: 13px; }
 	details ul { margin: 0 0 10px; padding: 0; list-style: none; }
 	details li button { display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 44px; padding: 5px 6px; border: 0; border-top: 1px solid #7f9fd0; background: none; text-align: left; font-size: 14px; line-height: 1.25; }
